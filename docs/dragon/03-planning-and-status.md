@@ -10,7 +10,7 @@ What the agents do get:
 
 | They get | They do not get |
 |---|---|
-| The goal | The phases P0–P8 from [01](01-goal-and-game-plan.md#13-milestones-we-measure); those are for our measurements only |
+| The goal | The phases M0–M8 from [01](01-goal-and-game-plan.md#13-milestones-we-measure); those are for our measurements only |
 | Their own observations and memory | Item counts, routes, or a recommended order |
 | Lookup tools with game facts (recipes, what drops what, which tool mines what), like a player with a wiki | A planner that computes the plan for them |
 | What other agents tell them in person | Other agents' private plans or memories |

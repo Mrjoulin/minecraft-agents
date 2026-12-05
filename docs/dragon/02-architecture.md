@@ -137,29 +137,26 @@ works out by itself; it is never told:
 
 ## 2.7 Component map
 
-```
-src/
-  contracts/          typed interfaces shared by all lanes (skills, events, missions, observations)
-  body/               Mineflayer skills, executor chains, reflexes
-  knowledge/          fact lookup tools over minecraft-data (recipes, sources, materials)
-  planning/           plan schemas, versioned plan store, form checks, progress measurement
-  memory/             per-agent SQLite store
-  agents/             worker and commander minds (deliberation prompts, policies)
-  coordination/       speech bus, mission protocol, rendezvous planner
-  personas/           traits, motives, hooks, non-disclosure guard
-  gm/                 game master: world control over RCON, scenarios, scoring
-  llm/                gateway (live / record / replay / stub), budgets
-  telemetry/          event schema, JSONL writer, run registry
-sim/
-  scenarios/          scenario definitions per milestone and per skill
-  worlds/             world template manifests (worlds themselves are not in git)
-  runner/             single-run runner, parallel orchestrator, checkpoint capture
-  simbody/            fast abstract simulator implementing the skill API
-apps/
-  dashboard/          per-run spectator view (existing)
-  mission-control/    all runs at a glance, progress, comparisons
-  plan-view/          strategy, task board, worker plans, revision timeline
-```
+The folder layout, the public API of each module and which module may import which are defined
+in [CODE_GUIDELINES.md](../CODE_GUIDELINES.md#2-repository-layout) and checked by tools. In terms
+of this architecture:
+
+| Architecture part | Module |
+|---|---|
+| Skills, executor chains, reflexes | `src/body/` |
+| Deliberation, worker and commander minds, prompts | `src/agents/` |
+| Fact lookup tools | `src/knowledge/` |
+| Plan documents, form checks, progress measurement | `src/planning/` |
+| Memory | `src/memory/` |
+| Speech bus, mission protocol, rendezvous | `src/coordination/` |
+| Traits, motives, hooks, guard | `src/personas/` |
+| Game Master | `src/gm/` |
+| LLM gateway | `src/llm/` |
+| Event log and run registry | `src/telemetry/` |
+| Shared types and schemas | `src/contracts/` |
+| Scenarios, runner, orchestrator, SimBody | `sim/` |
+| Dashboards, Mission Control, Plan view | `apps/` |
 
 `contracts/` comes first: it lets lanes build against interfaces and stubs in parallel (see the
-[task graph](05-task-graph.md)).
+[task graph](05-task-graph.md)). The dependency rules also protect the experiment: `agents/` cannot
+import `personas/` or `gm/`, so no agent can read the hidden traits and motives.

@@ -49,34 +49,34 @@ contract.
 
 ### Movement and world
 
-| Skill | Phase | Notes |
+| Skill | First needed | Notes |
 |---|---|---|
 | `go_to(pos, range)` | all | Have. Hardened pathfinder, stuck detection, chunk-unload handling |
-| `explore(direction, radius, until)` | P1+ | Spiral/line search until a predicate (block, entity, biome) |
+| `explore(direction, radius, until)` | M1+ | Spiral/line search until a predicate (block, entity, biome) |
 | `return_to(poi)` | all | Uses memory; survives dimension changes |
-| `pillar_up(n)`, `bridge(dir, n)` | P2+, P8 | Needed for End pillars and Nether gaps |
-| `dig_down_safe(y)` | P2+ | Staircase down, checks for lava and caves below |
+| `pillar_up(n)`, `bridge(dir, n)` | M2+, M8 | Needed for End pillars and Nether gaps |
+| `dig_down_safe(y)` | M2+ | Staircase down, checks for lava and caves below |
 | `place_block`, `place_torch` | all | Have (placement), torches for the nyctophobe and caves |
-| `use_door`, `use_portal` | P4+ | Enter/leave Nether, record linked portal coordinates |
+| `use_door`, `use_portal` | M4+ | Enter/leave Nether, record linked portal coordinates |
 
 ### Resources
 
-| Skill | Phase | Notes |
+| Skill | First needed | Notes |
 |---|---|---|
-| `collect_logs(n)` | P1 | Have |
-| `mine_block(type, n)` | P1+ | Tool selection via `mineflayer-tool`; picks up drops |
-| `branch_mine(ore, y, n)` | P2–P3 | Iron near y 16, diamonds near y −58; lava checks on every step |
-| `hunt(animal, n)` / `breed(animal)` | P1–P2 | Food and wool; persona hook for the animal lover |
-| `shear(sheep)` | P2 | Wool without killing, an option the animal lover accepts |
-| `farm_crops()` | P1+ | Plant, wait, harvest wheat; bread |
-| `fill_bucket(water/lava)` | P2+ | Needed for portal casting and safety |
+| `collect_logs(n)` | M1 | Have |
+| `mine_block(type, n)` | M1+ | Tool selection via `mineflayer-tool`; picks up drops |
+| `branch_mine(ore, y, n)` | M2–M3 | Iron near y 16, diamonds near y −58; lava checks on every step |
+| `hunt(animal, n)` / `breed(animal)` | M1–M2 | Food and wool; persona hook for the animal lover |
+| `shear(sheep)` | M2 | Wool without killing, an option the animal lover accepts |
+| `farm_crops()` | M1+ | Plant, wait, harvest wheat; bread |
+| `fill_bucket(water/lava)` | M2+ | Needed for portal casting and safety |
 
 ### Crafting and items
 
-| Skill | Phase | Notes |
+| Skill | First needed | Notes |
 |---|---|---|
 | `craft(item, n)` | all | Crafts missing intermediates from recipe data (K1), places a table if needed; never gathers raw materials on its own |
-| `smelt(item, n, fuel)` | P2+ | Furnace management; can leave and come back |
+| `smelt(item, n, fuel)` | M2+ | Furnace management; can leave and come back |
 | `deposit`, `withdraw`, `read_chest` | all | Have |
 | `give(player, item, n)` | all | Have |
 | `equip_best()` | all | `mineflayer-armor-manager` + our tool choice |
@@ -84,27 +84,27 @@ contract.
 
 ### Combat
 
-| Skill | Phase | Notes |
+| Skill | First needed | Notes |
 |---|---|---|
-| `fight(entity)` | P1+ | Melee with sword timing and shield; based on `mineflayer-pvp` |
-| `shoot(entity\|pos)` | P5, P8 | Bow with ballistic aiming (`minecrafthawkeye`) |
+| `fight(entity)` | M1+ | Melee with sword timing and shield; based on `mineflayer-pvp` |
+| `shoot(entity\|pos)` | M5, M8 | Bow with ballistic aiming (`minecrafthawkeye`) |
 | `retreat(from)` | all | Danger chain; uses blocks and water |
-| `kill_blaze()` | P5 | Fight from cover; shield against fireballs |
-| `kill_enderman()` | P6 | Fight under a 2-block-high roof; never look at endermen by accident |
+| `kill_blaze()` | M5 | Fight from cover; shield against fireballs |
+| `kill_enderman()` | M6 | Fight under a 2-block-high roof; never look at endermen by accident |
 
 ### Nether, stronghold, End
 
-| Skill | Phase | Notes |
+| Skill | First needed | Notes |
 |---|---|---|
-| `build_portal_obsidian()` | P4 | Needs 10 obsidian (diamond pickaxe) |
-| `cast_portal_bucket()` | P4 | Water + lava casting, as AltoClef and unionclef do; no diamonds needed |
-| `find_fortress()` | P5 | Explore along the z axis in the Nether; recognise nether brick |
-| `barter(gold)` | P6 | Wear one gold armour piece; drop ingots near piglins; collect returns |
-| `throw_eye()` | P7 | `activateItem`, track the `eye_of_ender` entity, record its direction |
-| `triangulate()` | P7 | Two throws from points ~200+ blocks apart → intersection |
-| `open_end_portal()` | P7 | Find the portal room, place eyes in empty frames |
-| `destroy_crystal(c)` | P8 | Shoot open crystals; pillar up and break the two caged ones |
-| `fight_dragon()` | P8 | Detect perching, melee the head or use bed explosions; avoid dragon breath |
+| `build_portal_obsidian()` | M4 | Needs 10 obsidian (diamond pickaxe) |
+| `cast_portal_bucket()` | M4 | Water + lava casting, as AltoClef and unionclef do; no diamonds needed |
+| `find_fortress()` | M5 | Explore along the z axis in the Nether; recognise nether brick |
+| `barter(gold)` | M6 | Wear one gold armour piece; drop ingots near piglins; collect returns |
+| `throw_eye()` | M7 | `activateItem`, track the `eye_of_ender` entity, record its direction |
+| `triangulate()` | M7 | Two throws from points ~200+ blocks apart → intersection |
+| `open_end_portal()` | M7 | Find the portal room, place eyes in empty frames |
+| `destroy_crystal(c)` | M8 | Shoot open crystals; pillar up and break the two caged ones |
+| `fight_dragon()` | M8 | Detect perching, melee the head or use bed explosions; avoid dragon breath |
 
 ## 4.3 Libraries and how we use them
 

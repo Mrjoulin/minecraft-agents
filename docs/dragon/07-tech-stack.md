@@ -10,7 +10,8 @@ add a library only where it removes real work, and prefer one language end to en
 | Game | Minecraft Java Edition 1.21.4 | Same as prototype |
 | Server | Paper 1.21.4 + Chunky (pre-generation), RCON | Vanilla server + console pipe |
 | Bot bodies | Mineflayer 4.39 + plugins (pathfinder vendored, pvp, armor-manager, auto-eat, tool, collectblock, minecrafthawkeye) | Adds combat, eating, bow plugins |
-| Language and runtime | TypeScript on Node.js 22 LTS, run with `tsx`, checked with `tsc --noEmit` | JavaScript |
+| Language and runtime | TypeScript 6.0 on Node.js 22 LTS, run with `tsx`, checked with `tsc --noEmit` | JavaScript |
+| Code quality | Prettier, ESLint + typescript-eslint, dependency-cruiser, knip, git hooks ([CODE_GUIDELINES.md](../CODE_GUIDELINES.md)) | Nothing enforced |
 | Schemas | zod 4 | Hand-written validators |
 | LLM access | Own gateway over the OpenAI-compatible API; OpenCode Go (DeepSeek v4.1 flash for workers) | Same provider, new modes and budgets |
 | Agent loop | Own layered runtime (reflex / executor / deliberation) | Request-response loop |
@@ -68,9 +69,12 @@ our own work on pathfinding and combat, which is why the pathfinder is vendored 
   Python (Voyager's approach) would add a bridge process per agent and a second toolchain.
 * Five lanes developing in parallel against shared contracts (task P1) need the compiler to tell
   them when a contract changes. That is the main reason to move from JavaScript.
-* Migration is gradual: new modules are `.ts`, existing `.js` files keep working with `allowJs`
-  and are converted when touched.
+* The prototype is converted to TypeScript while it is moved into the new layout (task P0), so
+  there is no long period of mixed JavaScript and TypeScript.
 * `tsx` runs TypeScript directly without a build step; `tsc --noEmit` checks types in CI.
+* **TypeScript 6.0, not 7.** TypeScript 7 (the native compiler) is out, but typescript-eslint,
+  which runs our type-aware lint rules, supports only TypeScript below 6.1 (December 2026). We pin
+  6.0.x and move when typescript-eslint supports 7.
 
 ### Schemas: zod
 
@@ -134,6 +138,19 @@ missions and beliefs. For prompt debugging (inspecting individual LLM calls with
 self-hosted Langfuse can be attached to the gateway later; until then the `llm` events in JSONL
 are enough.
 
+### Code quality tooling
+
+The rules in [CODE_GUIDELINES.md](../CODE_GUIDELINES.md) are enforced by tools, so reviews can
+focus on design.
+
+| Need | Choice | Alternatives considered |
+|---|---|---|
+| Formatting | **Prettier 3** | Biome formats faster, but its linter cannot express our module-boundary rules, so we would run two tools anyway; neostandard keeps the prototype's style but formats through ESLint, which is slower and less common in editors |
+| Linting | **ESLint 10 + typescript-eslint** (strict, type-checked) | Biome: no type-aware rules such as `no-floating-promises`, which matter for an async, real-time code base |
+| Module boundaries | **dependency-cruiser** | `eslint-plugin-boundaries` covers part of it, but dependency-cruiser also finds cycles, checks package rules (`mineflayer` only in `body`/`gm`) and draws the module graph for the docs |
+| Dead code | **knip** | Manual review; unused exports pile up quickly when five people refactor in parallel |
+| Git hooks | **simple-git-hooks + lint-staged** | husky: same result with more setup |
+
 ### Tests: Vitest + scenario harness
 
 * **Vitest** for T1/T2: runs TypeScript without configuration, watch mode, coverage reports. The
@@ -147,14 +164,17 @@ are enough.
 
 | Package | Version | Task |
 |---|---|---|
-| `typescript`, `tsx` | 7.0, 4.23 | P1 |
-| `zod` | 4.6 | P1 |
+| `typescript`, `tsx` | 6.0, 4.23 | P0 |
+| `zod` | 4.6 | P0 |
 | `rcon-client` | 5.0 | P2 |
 | `p-queue` | 10.0 | P3 |
 | `better-sqlite3` | 13.2 | K4 |
 | `mineflayer-pvp`, `mineflayer-armor-manager`, `mineflayer-auto-eat`, `mineflayer-tool` | 1.3.2, 2.0.1, 5.0.3, 1.2.0 | S2, S6 |
 | `minecrafthawkeye` | 1.3.9 | S7 |
-| `vitest`, `@playwright/test` | 5.1, 1.65 | P9 |
+| `vitest`, `@vitest/coverage-v8`, `@playwright/test` | 5.1, 5.1, 1.65 | P0, P9 |
+| `prettier`, `eslint`, `typescript-eslint` | 3.10, 10.16, 8.74 | P0 |
+| `dependency-cruiser`, `knip` | 18.9, 6.52 | P0 |
+| `simple-git-hooks`, `lint-staged` | 2.14, 17.6 | P0 |
 
 Server side (not npm): Paper 1.21.4 and the Chunky plugin, downloaded by `scripts/` like the
 current `server.jar`.

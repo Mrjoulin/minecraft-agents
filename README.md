@@ -7,6 +7,8 @@ it has to work them out by watching, and it can only give orders in person.
 * `docs/RESEARCH.md`: prior art and technology choice (unionclef, Mindcraft, Project Sid, VillagerAgent, …)
 * `docs/ARCHITECTURE.md`: components and information boundaries
 * `docs/ROADMAP.md`: 5 stages × 2 weeks with demo and metrics per stage (the prototype phase)
+* `docs/CODE_GUIDELINES.md`: code structure and style rules for all new code
+* `AGENTS.md`: context for coding agents and new team members
 * `docs/dragon/`: the next goal, defeating the Ender Dragon: game plan, architecture, agent planning, skills, task graph,
   simulation and testing, technology stack, roadmap
 * `site/index.html` (`site/index.ru.html` in Russian): shareable plan page with the embedded demo

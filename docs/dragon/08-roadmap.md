@@ -11,7 +11,7 @@ A4 and E3–E5 to lane 1.
 
 | Lane | Tasks | Load |
 |---|---|---|
-| 1. Platform | P1, P5, P6, P7, P8, P9, P10, E1 | ≈ 9 weeks |
+| 1. Platform | P0 (lead), P1, P5, P6, P7, P8, P9, P10, E1 | ≈ 10 weeks |
 | 2. Skills: world | P4, S3, S5, S8, S9, S11, part of S0 | ≈ 9.5 weeks |
 | 3. Skills: combat and End | P2, S0 (lead), S1, S2, S6, S7, S10, S12 | ≈ 9 weeks |
 | 4. Minds and coordination | P3, A1, A2, A3, A5, A6, K4, E2 | ≈ 9 weeks |
@@ -25,7 +25,7 @@ learns the tooling early.
 
 | Sprint | Lane 1 Platform | Lane 2 World skills | Lane 3 Combat / End | Lane 4 Minds | Lane 5 Planning / results |
 |---|---|---|---|---|---|
-| 1 (w1–2) | P1, P5 | P4, spikes: portal travel, eyes, bartering | P2, S0 lead, S1 | P3, A2 | K1, K2 |
+| 1 (w1–2) | P0 (whole team, days 1–3), P1, P5 | P4, spikes: portal travel, eyes, bartering | P2, S0 lead, S1 | P3, A2 | K1, K2 |
 | 2 (w3–4) | P5 finish, P6, P9 | S3 | S2, S7 | A1, K4 | K3, S4 |
 | 3 (w5–6) | P7, P10 | S5 | S6, End-arrival checkpoint | A3 | A4 |
 | 4 (w7–8) | P8 | S9, S8 | S12 | A5, A6 | A4 tuning, chain tooling for E3 |
@@ -38,7 +38,8 @@ before the Nether operations (S10) in sprint 5, because it is on the critical pa
 ## 8.3 Sprint goals, demos and metrics
 
 ### Sprint 1: foundations and spikes
-* **Goal:** the shared contracts exist, a scenario can be described in a file and run, and the
+* **Goal:** the prototype is moved into the new structure with all checks in place (P0, first
+  days, whole team); the shared contracts exist, a scenario can be described in a file and run, and the
   risky questions about the End have answers.
 * **Demo:** `sim run p8-dragon-spike` starts a server, puts a bot in the End next to the dragon
   and shows whether it can damage it; the same for the other five spikes.
@@ -55,18 +56,18 @@ before the Nether operations (S10) in sprint 5, because it is on the critical pa
 ### Sprint 3: the team plans and plays the early game
 * **Goal:** given only "defeat the Ender Dragon", the commander writes its own strategy, assigns
   tasks in person, and workers plan and report on their tasks; the team gets from an empty world
-  to iron tools for everyone (P0–P2). Mission Control and the Plan view show every run live.
+  to iron tools for everyone (M0–M2). Mission Control and the Plan view show every run live.
 * **Demo:** a team run in the Plan view: the commander's first strategy, the tasks it handed out,
   each worker's step plan, a revision after something went wrong, and the status reports.
-* **Metrics:** L1 success for P0–P2; milestone times; plan quality and stability; report
+* **Metrics:** L1 success for M0–M2; milestone times; plan quality and stability; report
   accuracy; parallelism; idle share per agent.
 
 ### Sprint 4: the portal, and the dragon from a checkpoint
-* **Goal:** the team reaches a lit Nether portal (P4, with or without diamonds, depending on its
+* **Goal:** the team reaches a lit Nether portal (M4, with or without diamonds, depending on its
   own strategy); from the End-arrival checkpoint the team works out the fight and kills the dragon;
   personas affect every phase.
 * **Demo:** a recorded dragon fight from the checkpoint; a team run that ends in the Nether.
-* **Metrics:** L1 success for P3, P4 and first P8 numbers; deduction accuracy over longer runs;
+* **Metrics:** L1 success for M3, M4 and first M8 numbers; deduction accuracy over longer runs;
   refusals and audits per persona.
 
 ### Sprint 5: the Nether, the stronghold and the first chains
@@ -74,8 +75,8 @@ before the Nether operations (S10) in sprint 5, because it is on the critical pa
   End portal; chained runs across several milestones.
 * **Demo:** from the Nether checkpoint, the team plans how to get rods and pearls (blazes,
   bartering, endermen) and collects them; from "eyes ready" it finds and opens the portal; first
-  chained run P4 → P8.
-* **Metrics:** L1 success for P5–P7; P8 ≥ 50 %; first L2 numbers; deaths per run.
+  chained run M4 → M8.
+* **Metrics:** L1 success for M5–M7; M8 ≥ 50 %; first L2 numbers; deaths per run.
 
 ### Sprint 6: results and final demo
 * **Goal:** measured results and a final video.
@@ -100,7 +101,7 @@ Every report has the same five parts, so progress is easy to compare:
 |---|---|---|---|
 | Mineflayer cannot damage the dragon or hit crystals reliably | Medium | End phase blocked | S0 spike in week 1; fallbacks: bed explosions, pillaring, part-id attacks |
 | Pathfinding failures in caves, the Nether and the End | High | Every phase slower | Vendored pathfinder (S5), stuck watchdog, scenario success tracking per terrain |
-| Pearls too slow to collect | Medium | P6 dominates run time | Spike compares bartering and enderman hunting; Game Master assist in chained runs until solved |
+| Pearls too slow to collect | Medium | M6 dominates run time | Spike compares bartering and enderman hunting; Game Master assist in chained runs until solved |
 | LLM latency or rate limits with many parallel runs | Medium | Fewer runs per night | Global rate limit, replay mode, stub LLM for body tests |
 | The commander's strategies are poor or keep changing | High | Slow or stuck runs | Fact tools, plan form checks, revision limits, stall watchdog; strategy quality is measured and reported, never replaced by a hand-written plan |
 | Long runs die on one rare failure | High | Few L3 results | L2 chains from checkpoints; report per-milestone rates, not just full success |

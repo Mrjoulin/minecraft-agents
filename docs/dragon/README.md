@@ -6,7 +6,7 @@ orders, proximity speech, deduction by observation.
 
 | Document | What it covers |
 |---|---|
-| [01 Goal and game plan](01-goal-and-game-plan.md) | The goal as the only instruction, autonomy levels, milestones P0–P8 that we measure (agents never see them), an example strategy, metrics |
+| [01 Goal and game plan](01-goal-and-game-plan.md) | The goal as the only instruction, autonomy levels, milestones M0–M8 that we measure (agents never see them), an example strategy, metrics |
 | [02 Architecture](02-architecture.md) | Layered agent runtime that keeps agents busy, who plans what, mission protocol under the in-person rule, memory, personas in the long game |
 | [03 Planning and status](03-planning-and-status.md) | How the agents make and revise their own plans, status reports, reported vs measured progress, what code checks, the Plan view |
 | [04 Skills and tools](04-skills.md) | Skill contract, full skill catalogue, libraries and their state, risky skills to spike first |
@@ -14,6 +14,7 @@ orders, proximity speech, deduction by observation.
 | [06 Simulation and testing](06-simulation-and-testing.md) | Four test tiers, scenarios and checkpoints, speed-ups, parallel runs, Mission Control, comparing variants, CI |
 | [07 Technology stack](07-tech-stack.md) | Every library and tool, with the alternatives considered and why we chose what we chose |
 | [08 Roadmap](08-roadmap.md) | 6 sprints × 2 weeks, lanes per person, demos and metrics per sprint, report template, risks |
+| [Code guidelines](../CODE_GUIDELINES.md) | Repository layout, module dependency rules, TypeScript and style rules, how they are enforced, how the prototype is moved (task P0) |
 
 ## Key decisions in one page
 

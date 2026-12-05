@@ -19,8 +19,9 @@ goal is to make the team defeat the Ender Dragon.** The plan for that is in
 | Document | Read it when |
 |---|---|
 | [docs/dragon/README.md](docs/dragon/README.md) | Always: one-page summary of the key decisions |
-| [01 Goal and game plan](docs/dragon/01-goal-and-game-plan.md) | You need the goal, autonomy levels (L1–L3), measured milestones P0–P8, metrics |
-| [02 Architecture](docs/dragon/02-architecture.md) | You touch agent runtime, coordination, memory, personas; target folder layout in §2.7 |
+| [docs/CODE_GUIDELINES.md](docs/CODE_GUIDELINES.md) | Always, before writing code: layout, module dependency rules, TypeScript, style, errors, enforcement |
+| [01 Goal and game plan](docs/dragon/01-goal-and-game-plan.md) | You need the goal, autonomy levels (L1–L3), measured milestones M0–M8, metrics |
+| [02 Architecture](docs/dragon/02-architecture.md) | You touch agent runtime, coordination, memory, personas |
 | [03 Planning and status](docs/dragon/03-planning-and-status.md) | You touch anything about plans, tasks, status reports, progress, the Plan view |
 | [04 Skills](docs/dragon/04-skills.md) | You write or change a body skill (skill contract in §4.1) |
 | [05 Task graph](docs/dragon/05-task-graph.md) | You pick up work: task IDs, dependencies, "done when" |
@@ -42,7 +43,7 @@ These are what make the research result valid. Code review rejects changes that 
    missing materials) are allowed, like a player's wiki. Plan checks may reject a malformed plan
    (unknown items, unmeasurable done-criteria, cycles, size limits) but never rewrite it. The Game
    Master never edits plans.
-3. **P0–P8 are for measurement only.** The milestones in doc 01 are what the Game Master measures
+3. **M0–M8 are for measurement only.** The milestones in doc 01 are what the Game Master measures
    and where checkpoints are saved. Agents never see them.
 4. **Information boundaries.** Only the Game Master knows traits and motives. The commander learns
    only from its own sight (28-block radius in `src/config.js`), what it hears, and chest audits.
@@ -81,10 +82,11 @@ docs/                   plans (see above)
 site/                   shareable plan pages (English, Russian)
 ```
 
-The target layout for the dragon work (`src/contracts`, `src/body`, `src/planning`, `sim/`,
-`apps/`) is in [02 Architecture §2.7](docs/dragon/02-architecture.md#27-component-map). Moving to
-it, and from JavaScript to TypeScript, happens task by task; new modules go where the target
-layout says.
+This flat layout is the prototype and is **not** the pattern to follow. The target layout
+(`src/<module>/index.ts` modules, `sim/`, `apps/`) and the rules for which module may import which
+are in [CODE_GUIDELINES.md](docs/CODE_GUIDELINES.md#2-repository-layout). Task P0 moves the
+prototype into it and converts it to TypeScript before other work starts; until P0 is merged, do
+not add new files to the flat layout.
 
 ## Setup
 
@@ -152,6 +154,8 @@ target rate, not when it worked once.
 
 ## Working on tasks
 
+* Task IDs start with the lane letter (P, K, S, A, E); game milestones are M0–M8. P0 (structure
+  and tooling) comes before everything else.
 * Pick tasks from the [task graph](docs/dragon/05-task-graph.md). Check that their dependencies
   are done, or build against the stub named in "start early with".
 * The shared contracts (P1: skill API, events, mission packet, plan documents, scenario schema)
@@ -160,23 +164,33 @@ target rate, not when it worked once.
 * Commits use conventional commits: `feat: …`, `fix: …`, `docs: …`, `test: …`, `refactor: …`,
   `chore: …`. Mention the task ID in the body.
 * A pull request says which task it closes, what was tested and the scenario success rate if one
-  applies.
+  applies, and passes the checklist in [CODE_GUIDELINES.md §12](docs/CODE_GUIDELINES.md#12-pull-request-checklist).
 * Integrate into `main` at least weekly. A part of the game that is not ready may be skipped by a
   Game Master assist, which must be logged as `gm.assist` and is never counted as success.
 
 ## Code conventions
 
-* ES modules, two-space indent, no semicolons, single quotes, a space before function parentheses
-  (`function name (args)`), as in the existing code.
-* Small focused modules; functions under ~50 lines; named constants instead of magic numbers
-  (see the top of `src/skills.js`).
-* Prefer returning new objects over mutating inputs.
-* Every skill is cancellable, has a timeout and cleans up after itself (pathfinder goal, collect
-  tasks, held items). Failures return a typed code, not a thrown string.
-* Every important action emits an event through `record(kind, data)` in `src/events.js`; the
-  dashboards and metrics read only events.
-* LLM replies are JSON and are validated before use (today by validators in `src/llm.js`; zod once
-  P1 lands). Handle invalid replies explicitly.
+The full rules are in [docs/CODE_GUIDELINES.md](docs/CODE_GUIDELINES.md); tools enforce most of
+them (`npm run check` once P0 is merged). The ones that matter most:
+
+* **Modules by domain** under `src/`, `sim/`, `apps/`; import other modules only through their
+  `index.ts`; follow the dependency table (for example, `agents` never imports `body`, `personas`
+  or `gm`; only `body` and `gm` import `mineflayer`).
+* **TypeScript 6.0, strict**, no `any`; types of external data come from zod schemas; validate
+  everything that enters the process (LLM replies, env, scenario files, RCON output, HTTP).
+* **No global state**: components are created by `create…` factories that receive their
+  dependencies, clock and randomness; nothing is stored at module level except constants.
+* **Pure core, thin edges**: decisions are pure functions; Mineflayer, RCON, LLM, files and time
+  sit in small adapters.
+* **Small units**: files ≤ 300 lines (400 hard), functions ≤ 50 lines, nesting ≤ 3, named
+  constants instead of magic numbers, kebab-case file names.
+* **Errors**: expected failures are typed result values; never `.catch(() => {})`; every I/O wait
+  has a timeout and takes an `AbortSignal`; components with resources have `close()`.
+* **Only `src/config/` reads `process.env`; only `cli/` and `sim/runner` print**; everything else
+  emits events through telemetry.
+* **Prompts** live in `src/agents/prompts/` with a reply schema each, and never contain strategy.
+* Formatting is Prettier's (`semi: false`, `singleQuote: true`, `printWidth: 110`); do not format
+  by hand.
 
 ## Mineflayer pitfalls already hit (keep the fixes)
 
