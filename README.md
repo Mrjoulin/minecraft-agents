@@ -6,7 +6,9 @@ it has to work them out by watching, and it can only give orders in person.
 
 * `docs/RESEARCH.md`: prior art and technology choice (unionclef, Mindcraft, Project Sid, VillagerAgent, …)
 * `docs/ARCHITECTURE.md`: components and information boundaries
-* `docs/ROADMAP.md`: 5 stages × 2 weeks with demo and metrics per stage
+* `docs/ROADMAP.md`: 5 stages × 2 weeks with demo and metrics per stage (the prototype phase)
+* `docs/dragon/`: the next goal, defeating the Ender Dragon: game plan, architecture, agent planning, skills, task graph,
+  simulation and testing, technology stack, roadmap
 * `site/index.html` (`site/index.ru.html` in Russian): shareable plan page with the embedded demo
 * Demo videos, run logs and the Minecraft server are not in the repository (too large, or not redistributable).
   `scripts/render-overlay.js` and `scripts/compose-video.sh` rebuild a demo video from a recording and its `logs/run-*.jsonl`.

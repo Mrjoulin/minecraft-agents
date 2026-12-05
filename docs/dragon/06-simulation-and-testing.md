@@ -1,0 +1,213 @@
+# 6. Simulation and testing
+
+## 6.1 The problem
+
+Today a test means: reset the world, start the server, start all bots, wait for the whole
+scenario, read the log. That costs 5–10 minutes per attempt, runs one attempt at a time, and
+always starts from the beginning. For a dragon run that would mean hours to test a change to the
+End fight. We need to:
+
+1. start at any point of the game (a checkpoint) instead of from an empty world;
+2. test most logic without Minecraft at all;
+3. run many attempts at once and see them all live;
+4. compare variants with numbers, not impressions.
+
+## 6.2 Four tiers of tests
+
+| Tier | What runs | Minecraft? | LLM | Time per run | When |
+|---|---|---|---|---|---|
+| T1 Unit | Pure logic: fact tools, plan checks and progress measurement, mission protocol, speech bus, guard, belief scoring | No | None or stub | ms | Every save / every push |
+| T2 SimBody | Worker and commander minds against the fast abstract simulator (P8) | No | Stub, replay or live | seconds | Every push (stub/replay), on demand (live) |
+| T3 Scenario | Real server + real bots from a checkpoint: a team milestone, one worker task, or one skill | Yes | Replay or live | 1–20 min | Per pull request (smoke set), nightly (full set), on demand |
+| T4 Chain | Milestones back to back (L2) or a full run (L3) | Yes | Live | 1–4 h | Nightly / weekly |
+
+Most iterations happen in T1–T2 for mind logic and in T3 for skills. T4 is for measuring, not for
+debugging.
+
+### SimBody (T2)
+
+SimBody implements the same skill API as the real body (see
+[04-skills.md](04-skills.md#41-skill-contract)) but over an abstract world state: an inventory,
+a position graph of named places (camp, iron vein, fortress…), a clock. Each skill call advances
+the clock by a duration and succeeds with a probability, both taken from real T3 runs (the
+`skill.end` events give us the distributions). Persona hooks and the speech bus run unchanged.
+
+It is not a Minecraft simulator; it cannot tell whether a pathfinder fix works. It answers the
+questions the minds are responsible for: does the commander's strategy cover everything the
+dragon needs, does it assign the nyctophobe to the surface, does it revise the strategy when a task
+fails, does a worker re-plan after `NO_TOOL`, does the team ever deadlock waiting for a meeting.
+The body costs almost nothing in SimBody, so the time per run is the LLM's time: a whole game is a
+few minutes with a cheap live model and seconds in replay. The stub LLM (scripted answers) is
+used only to test the runtime and protocol code, since it cannot test planning.
+
+## 6.3 Scenarios and checkpoints (T3)
+
+A scenario is a TypeScript module validated by a zod schema (task P5). There are three kinds,
+and none of them hands the team a plan:
+
+| Kind | What the agents are told | What it tests |
+|---|---|---|
+| **Milestone** (team) | The usual goal, "defeat the Ender Dragon", from a later start (a checkpoint) | Whether the team works out what to do next and gets there |
+| **Task** (one worker) | A mission packet from a scripted commander, for example "bring 7 blaze rods to the portal" | The worker's own planning, re-planning and status reports on top of the skills |
+| **Skill** (no LLM) | Nothing; the test calls a skill directly | The skill itself |
+
+A milestone scenario:
+
+```ts
+export default defineScenario({
+  id: 'nether-ingredients',
+  kind: 'milestone',
+  world: 'seed-fortress-01',            // template in sim/worlds/, with named places
+  start: { checkpoint: 'nether-entry' }, // or a synthetic start: positions + kits
+  goal: 'Defeat the Ender Dragon',       // always the same sentence for team scenarios
+  team: { commander: 'Commander', workers: 3, personas: 'random' },
+  measure: ['blaze_rods_7', 'ender_pearls_12'],  // Game Master milestones, never shown to agents
+  success: ({ reached }) => reached('blaze_rods_7') && reached('ender_pearls_12'),
+  fail: ({ team }) => team.deaths >= 2,
+  timeout: { gameMinutes: 40 },
+  llm: 'live',
+})
+```
+
+The team decides by itself whether to hunt blazes, barter, or do both at once. The Game Master
+only watches whether the measured milestones are reached.
+
+Kits (`sim/kits.ts`) are named inventories ("iron age", "nether fighter", "End team"). Places come
+from the world template manifest, which is generated once per seed with `/locate`.
+
+Two ways to start a scenario:
+
+* **Synthetic start.** Clone the template world, teleport the bots, give kits, run setup commands.
+  Fast and repeatable; good for skill tests.
+* **Checkpoint start.** Restore a real end state of an earlier phase: world, inventories, chests,
+  agent memories and mission queues. Needed for chained runs (L2) and for realistic tests of the
+  commander, which depends on what happened before.
+
+### Capturing and restoring a checkpoint
+
+When a measured milestone is reached (or on demand from Mission Control) the runner:
+
+1. sends `save-off` and `save-all flush` over RCON;
+2. copies the world folders (Paper keeps `world`, `world_nether` and `world_the_end` separately;
+   player inventories live in `world/playerdata/`, and offline-mode UUIDs are derived from the
+   player name, so they restore with the world);
+3. copies each agent's memory database and serialises its current plans (strategy, tasks, step
+   plans), beliefs and mission queue to JSON, so restored agents continue their own plan;
+4. sends `save-on` and writes `checkpoint.json` (milestone, time, team inventory summary, source run).
+
+Restoring is the reverse, plus a clone of the folders instead of a copy: `cp -c` on macOS (APFS)
+and `cp --reflink=auto` on Linux (btrfs/XFS) make a 300 MB world clone take well under a second.
+
+## 6.4 Making runs faster
+
+| Technique | Effect | Caveat |
+|---|---|---|
+| Start from checkpoints | Skips everything before the milestone under test; the biggest win | Checkpoints must be refreshed when skills change what a phase produces |
+| Pre-generated worlds (Chunky) | No chunk generation during runs; steady TPS | Templates take disk space (≈ 200–500 MB each), kept outside git |
+| Lean server profile | `view-distance 6`, `simulation-distance 6`, no spawn protection, Paper | Mobs farther than 6 chunks do not exist; fine for our tests |
+| Game rules per scenario | `doDaylightCycle`, `doWeatherCycle`, `doInsomnia`, `doMobSpawning` off when not under test | Nights and mobs must stay on in survival scenarios |
+| `/tick sprint <ticks>` | Fast-forwards the server: smelting, crop growth, night | Only while bots stand still: Mineflayer runs its physics on a 50 ms timer, so bots do not speed up with the server |
+| LLM replay | Removes LLM latency and cost when only the body changed | Replay breaks as soon as prompts or observations change; falls back to live |
+| Game Master assists | Skip a part of the game that is not under test ("give 7 blaze rods") | Logged as `gm.assist`; never counted as success |
+
+## 6.5 Running many simulations at once
+
+### One server per run (default)
+
+The orchestrator (P6) takes a queue of `(scenario, variant, seed)` jobs and for each job:
+
+1. allocates a free game port, RCON port and dashboard port;
+2. clones the template or checkpoint into `runs/<id>/world`;
+3. starts a Paper server with that folder;
+4. starts the agent process (all bots of one run in one Node process);
+5. collects `events.jsonl`, `result.json`, the checkpoint (if any) and the server log into `runs/<id>/`;
+6. kills both processes and frees the ports.
+
+Approximate resources per run, estimated from the prototype (vanilla server, 4 bots); P6 measures
+the real numbers for Paper:
+
+| Part | Memory | CPU |
+|---|---|---|
+| Paper server, view distance 6, pre-generated | 1.0–1.5 GB | 1 core under load |
+| Node process with 4 bots + pathfinding | 0.4–0.6 GB | 0.5–1 core |
+
+So a 16 GB laptop runs about 4 jobs at once, a 32 GB machine 8–10, a 64 GB lab server about 20.
+The LLM is the other limit: the orchestrator has a global request budget per minute that matches
+the OpenCode Go plan's rate limit, and jobs wait for tokens rather than failing.
+
+### Arena mode (cheap, for overworld skill tests)
+
+Several scenarios share one server and are placed 10,000 blocks apart. Proximity speech and
+sight radii guarantee they cannot interact. One JVM then serves 4–8 small skill tests. It only
+works for scenarios with the same game rules and the same time of day, so it is used for skill
+tests, not for milestone or chain runs.
+
+### Docker for the lab server and CI
+
+The same jobs can run in containers (`itzg/minecraft-server` with `TYPE=PAPER`,
+`VERSION=1.21.4`) when the team shares a lab machine. On laptops plain processes are simpler and
+faster to start, so Docker is optional.
+
+## 6.6 Watching runs live
+
+Every run writes the same event stream (schema in P1). The important event kinds:
+
+| Event | Used for |
+|---|---|
+| `milestone` (measured milestone reached, with game time) | Progress bars, milestone times |
+| `plan.strategy`, `plan.task`, `plan.worker`, `plan.report`, `plan.revision` | Plan view, plan metrics ([03](03-planning-and-status.md#37-seeing-the-plan)) |
+| `skill.start` / `skill.end` (with result code and duration) | Skill success rates, SimBody statistics |
+| `mission.*` (issued, accepted, refused, reported, done, failed) | Coordination metrics |
+| `speech`, `thought`, `observation`, `belief` | The existing per-run dashboard |
+| `llm` (agent, model, tokens, latency) | Cost and latency |
+| `agent.idle`, `agent.stuck`, `death`, `gm.assist` | Alerts |
+
+**Mission Control** (P7) is a web page that lists every running and finished run:
+
+* one row per run: scenario, variant, seed, elapsed game time, milestone progress bar, LLM cost so far;
+* the commander's current approach in one line, its last revision reason, and a link to the Plan view;
+* per agent: current task and step, last status report, last line said, health, idle/stuck flag;
+* alerts: stuck for more than 60 s, deaths, repeated failures, LLM errors;
+* a link to the per-run spectator dashboard (3D view, speech, beliefs) that already exists;
+* buttons: stop run, capture checkpoint now, open the log.
+
+The collector tails `runs/*/events.jsonl` instead of receiving events over the network, so a
+crashed run never takes the dashboard down and finished runs can be replayed the same way.
+
+## 6.7 Comparing ideas
+
+Testing a new idea is a **variant**: a named set of config overrides (for example
+`commander-model=strong`, `deliberation=async`, `personas=oracle`). A batch is
+`scenarios × variants × seeds`:
+
+```bash
+npx sim run --suite milestone-iron --variant baseline,async-deliberation --seeds 10 --parallel 8
+```
+
+```bash
+npx sim report runs/batch-2026-12-14 --by variant
+```
+
+The report prints success rates with 95 % Wilson intervals, median milestone times, idle share,
+deaths, plan revisions, report accuracy and LLM cost per variant. Ten runs per cell is the minimum; with ten runs a success rate is
+only known to about ±30 points, so a variant only counts as better when the intervals separate or
+the effect holds over two batches.
+
+Variants change the agents' setup (model, tools, runtime settings, persona mix), never their
+plans; a variant that inserts a strategy into a prompt is not allowed.
+
+LLM output varies between runs even at temperature 0, so every claim is about a rate over many
+runs, never about one run.
+
+## 6.8 Continuous integration
+
+| Trigger | Runs | Where |
+|---|---|---|
+| Every push | Type check, T1 unit tests, T2 SimBody tests with the stub LLM | GitHub-hosted runner |
+| Nightly | T3 smoke suite (about 10 short scenarios, LLM replay with live fallback) | Self-hosted runner on the lab machine (needs Java 21 and memory) |
+| Nightly | One L2 chain, live LLM | Lab machine |
+| Weekly | Full scenario suite × 10 seeds, one L3 attempt, report to the team | Lab machine |
+
+The nightly report (success rates per scenario and their change since the previous night) is the
+first thing the team looks at on a working day. A drop points straight at the scenario and the
+commit range.

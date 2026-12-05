@@ -1,5 +1,8 @@
 # Execution plan — 5 stages × 2 weeks
 
+> This roadmap covered the prototype. The plan for the next goal (defeating the Ender Dragon) is in
+> [dragon/08-roadmap.md](dragon/08-roadmap.md); see [dragon/README.md](dragon/README.md) for all documents.
+
 Each stage ends with a progress report at the university class: a short live/recorded demo,
 the metric(s) listed, and what moves to the next stage. Stages are sized to be roughly equal
 (~1 demoable capability + 1 measurable result each).
