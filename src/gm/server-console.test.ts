@@ -65,14 +65,18 @@ describe('createRconConsole', () => {
 })
 
 describe('createFifoConsole', () => {
-  it('writes commands to the pipe file and cannot answer queries', async () => {
-    const file = path.join(tempDir(), 'console.fifo')
-    execFileSync('mkfifo', [file])
-    const fifo = createFifoConsole(file, () => undefined)
-    await expect(fifo.ready()).resolves.toBeUndefined()
-    await expect(fifo.query('list')).rejects.toThrow(/RCON_PASSWORD/)
-    await fifo.close()
-  })
+  // mkfifo does not exist on Windows; the fifo console is only used when RCON is unset, and CI runs Linux
+  it.skipIf(process.platform === 'win32')(
+    'writes commands to the pipe file and cannot answer queries',
+    async () => {
+      const file = path.join(tempDir(), 'console.fifo')
+      execFileSync('mkfifo', [file])
+      const fifo = createFifoConsole(file, () => undefined)
+      await expect(fifo.ready()).resolves.toBeUndefined()
+      await expect(fifo.query('list')).rejects.toThrow(/RCON_PASSWORD/)
+      await fifo.close()
+    },
+  )
 
   it('reports a missing pipe and failed writes', async () => {
     const dir = tempDir()
