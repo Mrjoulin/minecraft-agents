@@ -142,6 +142,17 @@ world clone), `--checkpoint-at-end` (save `checkpoints/<id>/`). Drop `{"kind":"s
 "at":"<iso time>"}` into `runs/<id>/requests/` to stop a run or save a checkpoint during it.
 
 ```bash
+npm run sim -- batch craft-planks --seeds 6 --parallel 6
+```
+
+Runs scenarios × variants × seeds in parallel, each on its own server and ports (26000–26999). Pick
+scenarios by id or path, `--suite smoke` (tag `suite:smoke`) or `--tag phase:m5`; `--variant a,b` (names from
+`sim/variants.ts`), `--seeds n` (1..n), `--parallel n` (default: one per 2.5 GB free memory, at most the CPU
+count), `--retries n` (server start-up failures only, default 1). Writes `runs/batch-<time>/batch.json`
+(job list, run ids, statuses, server memory); Ctrl-C stops every job and server, a second Ctrl-C kills them.
+Exit code 0 only when every job passed.
+
+```bash
 ./scripts/reset-world.sh
 ```
 
@@ -153,6 +164,16 @@ npm run summarize
 
 Prints a readable timeline of the latest run log.
 
+```bash
+npm run mission-control
+```
+
+Mission Control: one page with every run in `runs/` (http://127.0.0.1:3200, `MISSION_CONTROL_PORT`). It
+tails each `events.jsonl`, reads `result.json`, and its Stop and Checkpoint buttons drop a file into
+`runs/<id>/requests/`. `npm run mission-control -- --demo` shows seven fake runs, no Minecraft needed. Each run's **Plan** link opens the
+Plan view (`apps/plan-view/`, `/plan/<runId>`): strategy versions with diffs, task board (reported / measured /
+believed), worker plans, timeline and a replay slider; the demo run `demo-plan-story-7` has a full scripted story.
+
 ## Testing
 
 ```bash
@@ -163,6 +184,12 @@ Runs everything CI runs: Prettier, ESLint, dependency rules, `tsc`, knip and the
 with coverage (≥ 80 % lines for the pure-logic modules). It must pass before every push; the git
 hooks run Prettier and ESLint on each commit and the type check and tests before each push.
 `npm test` runs only the unit tests; `npm run test:watch` keeps them running.
+
+GitHub Actions runs `npm run check` on every push to `main` and every pull request
+(`.github/workflows/ci.yml`). The nightly workflow (`nightly.yml`) runs the `smoke` scenario suite
+with `npm run sim -- batch` on a self-hosted runner labelled `minecraft`, which needs Java 21 and
+`MINECRAFT_HOME` pointing at a folder with `server/` and `world-backup/`; it can also be started by
+hand from the Actions tab.
 
 Unit tests sit next to the code (`*.test.ts`). The planned test tiers (unit, SimBody, scenarios
 from checkpoints, chained runs) are in [doc 06](docs/dragon/06-simulation-and-testing.md); until
@@ -261,6 +288,10 @@ Facts that already shaped the plan:
 - When `collectBlock` fails, cancel its task, or a stray task keeps steering the bot.
 - Craft one recipe unit per call and retry on "updateSlot timeout" (`craftWithRetry` in
   `src/body/crafting.ts`); bulk crafts failed with "missing ingredient".
+- In the 2×2 inventory grid, `bot.craft` races the server: it clicks the result slot before the
+  server has filled it, so back-to-back crafts lost logs or made the wrong item (`craft-planks`
+  passed 6 of 12). `craftInInventory` (`src/body/inventory-craft.ts`) waits for the server at each
+  step; use it for crafts without a table.
 - Placement occupancy checks must exclude `bot.entity` itself (the door bug).
 - In `record()`, spread `data` first so a field named `kind` cannot overwrite the event kind
   (`src/telemetry/run-log.ts`).

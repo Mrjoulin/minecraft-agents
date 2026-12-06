@@ -132,5 +132,5 @@ export async function startServerProcess(options: ServerStartOptions): Promise<S
     return { ok: false, message: `server started but RCON is unreachable: ${errorMessage(err)}` }
   }
   const stop = createStop(state, rcon, options.stopTimeoutMs)
-  return { ok: true, server: Object.freeze({ console: rcon, waitForLog, stop }) }
+  return { ok: true, server: Object.freeze({ pid: state.child.pid, console: rcon, waitForLog, stop }) }
 }

@@ -65,6 +65,8 @@ export type RunReport =
 
 /** A running server and the ways to talk to it. */
 export interface ServerHandle {
+  /** Process id of the server, for the orchestrator's memory sampling and cleanup; absent in fakes. */
+  readonly pid?: number
   readonly console: ServerConsole
   /** Waits until the server log has a line matching `pattern`. */
   readonly waitForLog: (pattern: RegExp, timeoutMs: number, signal?: AbortSignal) => Promise<LogWait>

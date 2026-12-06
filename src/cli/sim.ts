@@ -2,6 +2,9 @@
 import { loadConfig, readProcessEnv } from '../config/index.js'
 import { defaultRunPaths, parseRunArgs, runScenario, USAGE } from '../../sim/runner/index.js'
 import { listScenarios } from '../../sim/suite/index.js'
+import { runBatchCommand } from './sim-batch.js'
+
+if (process.argv[2] === 'batch') process.exit(await runBatchCommand(process.argv.slice(3)))
 
 if (process.argv[2] === 'list') {
   const listed = await listScenarios(

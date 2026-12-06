@@ -32,6 +32,12 @@ a position graph of named places (camp, iron vein, fortress…), a clock. Each s
 the clock by a duration and succeeds with a probability, both taken from real T3 runs (the
 `skill.end` events give us the distributions). Persona hooks and the speech bus run unchanged.
 
+Skill names and argument shapes are the real skills' (the zod schemas in `src/body/skills/`; the real
+schema wins when the two differ). Where a real skill takes something SimBody has no model for, SimBody
+accepts the same shape and maps it: a position falls into the named place it is near (`go_to`, chest
+positions), an entity id stands for a mob kind at the place (`look().entities` lists the ids). Skills
+that no real branch has yet keep provisional shapes (`n` for counts) until their lane lands them.
+
 It is not a Minecraft simulator; it cannot tell whether a pathfinder fix works. It answers the
 questions the minds are responsible for: does the commander's strategy cover everything the
 dragon needs, does it assign the nyctophobe to the surface, does it revise the strategy when a task
@@ -39,6 +45,20 @@ fails, does a worker re-plan after `NO_TOOL`, does the team ever deadlock waitin
 The body costs almost nothing in SimBody, so the time per run is the LLM's time: a whole game is a
 few minutes with a cheap live model and seconds in replay. The stub LLM (scripted answers) is
 used only to test the runtime and protocol code, since it cannot test planning.
+
+**Where it is and how to use it** (`sim/simbody/`, task P8). `createSimWorld({ seed, agents, record? })`
+makes one simulated game. Each agent mind gets `world.bodyFor(name)`: `call(skill, args, signal?)`,
+`estimate(skill, args)` and `look()` (its own place, items and health only). Agents run as ordinary
+async functions at the same time; `await world.runUntilIdle()` jumps the simulated clock from one
+skill completion to the next, so a whole game takes milliseconds of wall time. The same seed and the
+same calls give the same game. Every call records `skill.start` / `skill.end` through `record`, and
+`world.measure()` (Game Master side, not part of the body handle) records `milestone` events for M0–M8.
+Durations and success rates are a table of estimates (`DEFAULT_TIMINGS`); `timingsFromEvents(events)`
+derives the real ones from `skill.end` events of T3 runs. Skills that need a place (mining, hunting)
+check the features of the place the agent stands in; `explore` discovers named places; portals, eyes of
+ender, the End portal frames, the crystals and the dragon are modelled with the numbers of
+[09 Game mechanics](09-game-mechanics.md). A scripted three-agent team (a test fixture, never shown to
+agents) plays M0–M8 in about 30 ms.
 
 ## 6.3 Scenarios and checkpoints (T3)
 
@@ -181,7 +201,7 @@ Testing a new idea is a **variant**: a named set of config overrides (for exampl
 `scenarios × variants × seeds`:
 
 ```bash
-npx sim run --suite milestone-iron --variant baseline,async-deliberation --seeds 10 --parallel 8
+npm run sim -- batch --suite milestone-iron --variant baseline,async-deliberation --seeds 10 --parallel 8
 ```
 
 ```bash
