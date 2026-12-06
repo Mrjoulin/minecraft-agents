@@ -1,6 +1,7 @@
 import { LOGS, PLANKS, PLANKS_PER_LOG } from '../knowledge/index.js'
 import type { Position } from '../runtime/index.js'
 import { countItems, type Block, noteBodyIssue, toVec3, type BodyContext } from './context.js'
+import { craftInInventory } from './inventory-craft.js'
 import { goNear } from './movement.js'
 
 const CRAFT_ATTEMPTS = 3
@@ -8,12 +9,13 @@ const CRAFT_RETRY_MS = 700
 
 type Recipe = ReturnType<BodyContext['bot']['recipesFor']>[number]
 
-/** bot.craft sometimes times out waiting for the inventory update; stand still and retry. */
+/** A craft sometimes fails on a late server answer; stand still and retry. */
 async function craftWithRetry(ctx: BodyContext, recipe: Recipe, table: Block | null): Promise<void> {
   for (let attempt = 1; attempt <= CRAFT_ATTEMPTS; attempt++) {
     ctx.bot.pathfinder.setGoal(null)
     try {
-      await ctx.bot.craft(recipe, 1, table ?? undefined)
+      if (table) await ctx.bot.craft(recipe, 1, table)
+      else await craftInInventory(ctx, recipe)
       return
     } catch (err) {
       if (attempt === CRAFT_ATTEMPTS) throw err
