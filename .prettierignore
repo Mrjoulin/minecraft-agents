@@ -1,0 +1,8 @@
+node_modules
+server
+world-backup
+logs
+recordings
+coverage
+site
+package-lock.json

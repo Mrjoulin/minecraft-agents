@@ -16,19 +16,19 @@ goal is to make the team defeat the Ender Dragon.** The plan for that is in
 
 ## Read before you change anything
 
-| Document | Read it when |
-|---|---|
-| [docs/dragon/README.md](docs/dragon/README.md) | Always: one-page summary of the key decisions |
-| [docs/CODE_GUIDELINES.md](docs/CODE_GUIDELINES.md) | Always, before writing code: layout, module dependency rules, TypeScript, style, errors, enforcement |
-| [01 Goal and game plan](docs/dragon/01-goal-and-game-plan.md) | You need the goal, autonomy levels (L1–L3), measured milestones M0–M8, metrics |
-| [02 Architecture](docs/dragon/02-architecture.md) | You touch agent runtime, coordination, memory, personas |
-| [03 Planning and status](docs/dragon/03-planning-and-status.md) | You touch anything about plans, tasks, status reports, progress, the Plan view |
-| [04 Skills](docs/dragon/04-skills.md) | You write or change a body skill (skill contract in §4.1) |
-| [05 Task graph](docs/dragon/05-task-graph.md) | You pick up work: task IDs, dependencies, "done when" |
-| [06 Simulation and testing](docs/dragon/06-simulation-and-testing.md) | You add scenarios, run things in parallel, add events |
-| [07 Tech stack](docs/dragon/07-tech-stack.md) | You want to add a dependency or change a tool |
-| [08 Roadmap](docs/dragon/08-roadmap.md) | You need the sprint plan or the report template |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/RESEARCH.md](docs/RESEARCH.md) | Background from the prototype phase and prior art |
+| Document                                                                           | Read it when                                                                                         |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| [docs/dragon/README.md](docs/dragon/README.md)                                     | Always: one-page summary of the key decisions                                                        |
+| [docs/CODE_GUIDELINES.md](docs/CODE_GUIDELINES.md)                                 | Always, before writing code: layout, module dependency rules, TypeScript, style, errors, enforcement |
+| [01 Goal and game plan](docs/dragon/01-goal-and-game-plan.md)                      | You need the goal, autonomy levels (L1–L3), measured milestones M0–M8, metrics                       |
+| [02 Architecture](docs/dragon/02-architecture.md)                                  | You touch agent runtime, coordination, memory, personas                                              |
+| [03 Planning and status](docs/dragon/03-planning-and-status.md)                    | You touch anything about plans, tasks, status reports, progress, the Plan view                       |
+| [04 Skills](docs/dragon/04-skills.md)                                              | You write or change a body skill (skill contract in §4.1)                                            |
+| [05 Task graph](docs/dragon/05-task-graph.md)                                      | You pick up work: task IDs, dependencies, "done when"                                                |
+| [06 Simulation and testing](docs/dragon/06-simulation-and-testing.md)              | You add scenarios, run things in parallel, add events                                                |
+| [07 Tech stack](docs/dragon/07-tech-stack.md)                                      | You want to add a dependency or change a tool                                                        |
+| [08 Roadmap](docs/dragon/08-roadmap.md)                                            | You need the sprint plan or the report template                                                      |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/RESEARCH.md](docs/RESEARCH.md) | Background from the prototype phase and prior art                                                    |
 
 ## Rules of the experiment (do not break these)
 
@@ -37,7 +37,7 @@ These are what make the research result valid. Code review rejects changes that 
 1. **The goal is the only instruction.** Agents are told "Defeat the Ender Dragon" and nothing else.
    Never put a strategy, phase list, item counts or an order of work into a prompt, a config, a
    scenario or a variant. The commander writes its own strategy; workers plan their own tasks.
-   The prototype still has a hand-written brief (`HUT_BRIEF` in `src/agents/commander.js`); it is
+   The prototype still has a hand-written brief (`HUT_BRIEF` in `src/agents/prompts/commander-prompts.ts`); it is
    to be removed, not copied.
 2. **Code gives facts and checks form, never content.** Lookup tools (recipes, drop sources,
    missing materials) are allowed, like a player's wiki. Plan checks may reject a malformed plan
@@ -46,47 +46,45 @@ These are what make the research result valid. Code review rejects changes that 
 3. **M0–M8 are for measurement only.** The milestones in doc 01 are what the Game Master measures
    and where checkpoints are saved. Agents never see them.
 4. **Information boundaries.** Only the Game Master knows traits and motives. The commander learns
-   only from its own sight (28-block radius in `src/config.js`), what it hears, and chest audits.
+   only from its own sight (28-block radius in `src/config/load-config.ts`), what it hears, and chest audits.
    Workers do not share memory; information moves only through speech. Never give the commander
    or another worker access to `personas.js` data, other agents' memories or private plans.
 5. **Proximity is enforced in code, not in prompts.** Speech goes through the bus in
-   `src/speech.js` (whisper 4, talk 14, shout 40 blocks); orders count only within 6 blocks.
+   `src/coordination/speech-bus.ts` (whisper 4, talk 14, shout 40 blocks); orders count only within 6 blocks.
    New communication features (mission packets, reports, couriers) must go through the bus.
 6. **Personas are visible through behaviour.** Trait and motive effects are code hooks in skills
    and the worker loop (a refusal returns `REFUSED`), so the commander has something to observe.
-   Outgoing speech passes the non-disclosure guard (`src/guard.js`).
+   Outgoing speech passes the non-disclosure guard (`src/personas/guard.ts`). Persona effects are
+   in `src/personas/hooks.ts` and are injected into workers.
 7. **Reported and measured progress stay separate.** Agents report status; the Game Master
    measures progress from the game state. Never feed measured progress back to agents.
 
-## Repository map (prototype, today)
+## Repository map
 
 ```
-src/index.js            entry point: spawns commander + workers, session timer, reveal
-src/config.js           radii, ports, model, server address (env overrides)
-src/llm.js              OpenAI-compatible JSON client (askJson + validators)
-src/speech.js           proximity speech bus
-src/guard.js            non-disclosure guard
-src/personas.js         trait / motive catalogue + demo roster
-src/skills.js           Mineflayer body actions (move, collect logs, chests, give, follow)
-src/building.js         crafting, placing blocks, door; src/blueprint.js hut layout
-src/agents/worker.js    worker mind + persona hooks
-src/agents/commander.js commander mind
-src/agents/observer.js  commander's evidence extractor (what it can see)
-src/gm.js               Game Master: console commands, world setup, sunset, reveal, scoring
-src/startGate.js        WAIT_FOR_START gate for recording with a real client
-src/events.js           JSONL event log + emitter (logs/run-*.jsonl)
-src/dashboard/          spectator UI (3D viewer + speech + beliefs), SSE
-scripts/                server start/reset, recording, log summary, video overlay, skill test scripts
-test/                   node:test unit tests
-docs/                   plans (see above)
-site/                   shareable plan pages (English, Russian)
+src/runtime/       clock, timeouts, error messages, positions (shared by all)
+src/config/        the only place that reads the environment (zod-validated AppConfig)
+src/contracts/     shared types and schemas: Body API, events, personas, speech, LLM replies
+src/telemetry/     run log: record(kind, data) → logs/run-*.jsonl + live subscribers; readEvents
+src/llm/           OpenAI-compatible JSON client (askJson with a parse function per reply schema)
+src/knowledge/     game facts (items, animals, night) and the demo hut blueprint
+src/coordination/  proximity speech bus
+src/personas/      trait/motive catalogue, behaviour hooks, non-disclosure guard (ground truth)
+src/body/          Mineflayer: connection and skills, assembled into the Body interface
+src/agents/        worker/, commander/ (incl. observer), prompts/
+src/gm/            Game Master: server console, world setup, announcements, start gate, scoring, roster
+src/cli/           entry points: demo, summarize, record, title-card, render-overlay, patch-viewer
+apps/dashboard/    spectator UI (3D viewer + speech + beliefs), SSE
+sim/checks/        manual checks against a running server (build, door, deposit, stop latch, probes)
+scripts/           shell only: start/reset server, video composition
+docs/              plans and rules (see above)
+site/              shareable plan pages (English, Russian)
 ```
 
-This flat layout is the prototype and is **not** the pattern to follow. The target layout
-(`src/<module>/index.ts` modules, `sim/`, `apps/`) and the rules for which module may import which
-are in [CODE_GUIDELINES.md](docs/CODE_GUIDELINES.md#2-repository-layout). Task P0 moves the
-prototype into it and converts it to TypeScript before other work starts; until P0 is merged, do
-not add new files to the flat layout.
+Modules are imported only through their `index.ts`, and which module may import which is fixed in
+[CODE_GUIDELINES.md §3](docs/CODE_GUIDELINES.md#3-dependency-rules); `npm run lint:deps` checks it.
+Later modules (`planning`, `memory`, `sim/runner`, `apps/mission-control`…) go where
+[§2](docs/CODE_GUIDELINES.md#2-repository-layout) says.
 
 ## Setup
 
@@ -133,7 +131,7 @@ Starts the team; the dashboard is at http://127.0.0.1:3100. Useful environment v
 Stops the server and restores the clean world. Run it before every new session.
 
 ```bash
-node scripts/summarize.js
+npm run summarize
 ```
 
 Prints a readable timeline of the latest run log.
@@ -141,80 +139,86 @@ Prints a readable timeline of the latest run log.
 ## Testing
 
 ```bash
-npm test
+npm run check
 ```
 
-Unit tests (`node:test`) for the speech bus, guard and blueprint. They must pass before every
-commit. The planned test tiers (unit, SimBody, scenarios from checkpoints, chained runs) are in
-[doc 06](docs/dragon/06-simulation-and-testing.md); until the scenario runner (P5) exists, skill
-changes are checked with the scripts in `scripts/*-test.js` against a running server.
+Runs everything CI runs: Prettier, ESLint, dependency rules, `tsc`, knip and the Vitest unit tests
+with coverage (≥ 80 % lines for the pure-logic modules). It must pass before every push; the git
+hooks run Prettier and ESLint on each commit and the type check and tests before each push.
+`npm test` runs only the unit tests; `npm run test:watch` keeps them running.
+
+Unit tests sit next to the code (`*.test.ts`). The planned test tiers (unit, SimBody, scenarios
+from checkpoints, chained runs) are in [doc 06](docs/dragon/06-simulation-and-testing.md); until
+the scenario runner (P5) exists, skill changes are checked against a running server with the
+scripts in `sim/checks/` (for example `npx tsx sim/checks/door-check.ts`).
 
 Every task ships with a test or a scenario; a skill is done when its scenario passes at the
 target rate, not when it worked once.
 
 ## Working on tasks
 
-* Task IDs start with the lane letter (P, K, S, A, E); game milestones are M0–M8. P0 (structure
+- Task IDs start with the lane letter (P, K, S, A, E); game milestones are M0–M8. P0 (structure
   and tooling) comes before everything else.
-* Pick tasks from the [task graph](docs/dragon/05-task-graph.md). Check that their dependencies
+- Pick tasks from the [task graph](docs/dragon/05-task-graph.md). Check that their dependencies
   are done, or build against the stub named in "start early with".
-* The shared contracts (P1: skill API, events, mission packet, plan documents, scenario schema)
+- The shared contracts (P1: skill API, events, mission packet, plan documents, scenario schema)
   change only through a pull request that every lane approves.
-* Name branches `<task-id>-<short-name>` (for example `s7-bow-combat`).
-* Commits use conventional commits: `feat: …`, `fix: …`, `docs: …`, `test: …`, `refactor: …`,
+- Name branches `<task-id>-<short-name>` (for example `s7-bow-combat`).
+- Commits use conventional commits: `feat: …`, `fix: …`, `docs: …`, `test: …`, `refactor: …`,
   `chore: …`. Mention the task ID in the body.
-* A pull request says which task it closes, what was tested and the scenario success rate if one
+- A pull request says which task it closes, what was tested and the scenario success rate if one
   applies, and passes the checklist in [CODE_GUIDELINES.md §12](docs/CODE_GUIDELINES.md#12-pull-request-checklist).
-* Integrate into `main` at least weekly. A part of the game that is not ready may be skipped by a
+- Integrate into `main` at least weekly. A part of the game that is not ready may be skipped by a
   Game Master assist, which must be logged as `gm.assist` and is never counted as success.
 
 ## Code conventions
 
 The full rules are in [docs/CODE_GUIDELINES.md](docs/CODE_GUIDELINES.md); tools enforce most of
-them (`npm run check` once P0 is merged). The ones that matter most:
+them (`npm run check`). The ones that matter most:
 
-* **Modules by domain** under `src/`, `sim/`, `apps/`; import other modules only through their
+- **Modules by domain** under `src/`, `sim/`, `apps/`; import other modules only through their
   `index.ts`; follow the dependency table (for example, `agents` never imports `body`, `personas`
   or `gm`; only `body` and `gm` import `mineflayer`).
-* **TypeScript 6.0, strict**, no `any`; types of external data come from zod schemas; validate
+- **TypeScript 6.0, strict**, no `any`; types of external data come from zod schemas; validate
   everything that enters the process (LLM replies, env, scenario files, RCON output, HTTP).
-* **No global state**: components are created by `create…` factories that receive their
+- **No global state**: components are created by `create…` factories that receive their
   dependencies, clock and randomness; nothing is stored at module level except constants.
-* **Pure core, thin edges**: decisions are pure functions; Mineflayer, RCON, LLM, files and time
+- **Pure core, thin edges**: decisions are pure functions; Mineflayer, RCON, LLM, files and time
   sit in small adapters.
-* **Small units**: files ≤ 300 lines (400 hard), functions ≤ 50 lines, nesting ≤ 3, named
+- **Small units**: files ≤ 300 lines (400 hard), functions ≤ 50 lines, nesting ≤ 3, named
   constants instead of magic numbers, kebab-case file names.
-* **Errors**: expected failures are typed result values; never `.catch(() => {})`; every I/O wait
+- **Errors**: expected failures are typed result values; never `.catch(() => {})`; every I/O wait
   has a timeout and takes an `AbortSignal`; components with resources have `close()`.
-* **Only `src/config/` reads `process.env`; only `cli/` and `sim/runner` print**; everything else
+- **Only `src/config/` reads `process.env`; only `cli/` and `sim/runner` print**; everything else
   emits events through telemetry.
-* **Prompts** live in `src/agents/prompts/` with a reply schema each, and never contain strategy.
-* Formatting is Prettier's (`semi: false`, `singleQuote: true`, `printWidth: 110`); do not format
+- **Prompts** live in `src/agents/prompts/` with a reply schema each, and never contain strategy.
+- Formatting is Prettier's (`semi: false`, `singleQuote: true`, `printWidth: 110`); do not format
   by hand.
 
 ## Mineflayer pitfalls already hit (keep the fixes)
 
-* `bot.pathfinder.stop()` latches when the bot is idle and cancels the *next* walk. Use
-  `bot.pathfinder.setGoal(null)` (tested by `scripts/stop-latch-test.js`).
-* Always set the path search radius on `Movements` (64). Unlimited A* ran out of memory.
-* `canDig` is on, so protect built blocks with `blocksCantBreak` (`PROTECTED_BLOCKS` in
-  `src/skills.js`), or bots tunnel through the hut.
-* Only chop logs at or above foot level; digging below the feet left bots stuck in pits.
-* When `collectBlock` fails, cancel its task, or a stray task keeps steering the bot.
-* Craft one recipe unit per call and retry on "updateSlot timeout" (`craftWithRetry` in
-  `src/building.js`); bulk crafts failed with "missing ingredient".
-* Placement occupancy checks must exclude `bot.entity` itself (the door bug).
-* In `record()`, spread `data` first so a field named `kind` cannot overwrite the event kind.
-* Give the LLM enough `maxTokens` for JSON replies; truncated JSON was a common failure.
-* prismarine-viewer has no lighting (night is a dashboard overlay); its chase camera is patched
-  on `npm install` by `scripts/patch-viewer.js`. Use `127.0.0.1`, not `localhost`, in viewer URLs.
+- `bot.pathfinder.stop()` latches when the bot is idle and cancels the _next_ walk. Use
+  `bot.pathfinder.setGoal(null)` (shown by `sim/checks/stop-latch-check.ts`).
+- Always set the path search radius on `Movements` (64). Unlimited A* ran out of memory.
+- `canDig` is on, so protect built blocks with `blocksCantBreak` (`PROTECTED_BLOCKS` in
+  `src/body/connection.ts`), or bots tunnel through the hut.
+- Only chop logs at or above foot level; digging below the feet left bots stuck in pits.
+- When `collectBlock` fails, cancel its task, or a stray task keeps steering the bot.
+- Craft one recipe unit per call and retry on "updateSlot timeout" (`craftWithRetry` in
+  `src/body/crafting.ts`); bulk crafts failed with "missing ingredient".
+- Placement occupancy checks must exclude `bot.entity` itself (the door bug).
+- In `record()`, spread `data` first so a field named `kind` cannot overwrite the event kind
+  (`src/telemetry/run-log.ts`).
+- Give the LLM enough `maxTokens` for JSON replies; truncated JSON was a common failure.
+- prismarine-viewer has no lighting (night is a dashboard overlay); its chase camera is patched
+  on `npm install` by `src/cli/patch-viewer.ts`. Use `127.0.0.1`, not `localhost`, in viewer URLs.
 
 ## Safety and housekeeping
 
-* Never commit or print secrets: `.env`, API keys, RCON passwords. Read keys from the environment.
-* Never commit `server/`, `world-backup/`, `logs/`, `recordings/` (except `recordings/assets/*.html`)
+- Never commit or print secrets: `.env`, API keys, RCON passwords. Read keys from the environment.
+- Never commit `server/`, `world-backup/`, `logs/`, `recordings/` (except `recordings/assets/*.html`)
   or videos; `.gitignore` covers them. Mojang's `server.jar` may not be redistributed.
-* Run only one server per world folder. A second start fails on `session.lock` and adds a second
+- Run only one server per world folder. A second start fails on `session.lock` and adds a second
   reader to `console.fifo`, which swallows commands. Check with `pgrep -f server.jar` first.
-* LLM calls cost money and share one rate limit. Do not start live batches of runs without a
+- LLM calls cost money and share one rate limit. Do not start live batches of runs without a
   reason; use replay or stub modes for body-only changes once P3 exists.

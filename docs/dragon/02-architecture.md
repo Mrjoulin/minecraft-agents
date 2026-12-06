@@ -9,14 +9,14 @@ prototype's agents spent most of their time waiting.
 
 Observed in the hut runs (`logs/run-*.jsonl`):
 
-* **Blocking LLM calls.** A worker asked the LLM what to do, waited 3–8 s, did one action, asked
+- **Blocking LLM calls.** A worker asked the LLM what to do, waited 3–8 s, did one action, asked
   again. During every call the body stood still.
-* **One action per decision.** The LLM chose `collect_logs` and nothing else was queued, so any
+- **One action per decision.** The LLM chose `collect_logs` and nothing else was queued, so any
   failure sent the worker back to the LLM.
-* **Commander bottleneck.** Orders are in person only, so a worker that finished its order had
+- **Commander bottleneck.** Orders are in person only, so a worker that finished its order had
   to wait for the commander to walk over.
-* **No memory of the world.** Each worker searched for trees from scratch every time.
-* **The plan was ours, not theirs.** The commander's prompt contained a hand-written brief that
+- **No memory of the world.** Each worker searched for trees from scratch every time.
+- **The plan was ours, not theirs.** The commander's prompt contained a hand-written brief that
   said what to build and in which order, and the plan was not visible anywhere except in prompts.
 
 The design below fixes each of these.
@@ -71,13 +71,13 @@ chooses) and assigns tasks; each worker writes its own step plan for its task; b
 when things change. The full design is in [03-planning-and-status.md](03-planning-and-status.md).
 In short:
 
-| Piece | Who makes it | Code's part |
-|---|---|---|
-| Strategy and milestones | Commander (LLM) | Checks the form: valid items, measurable done-criteria, size limits |
-| Task assignment | Commander (LLM), using its beliefs about the workers | Enforces the in-person rule for delivering it |
-| Worker step plan | Worker (LLM) | Turns steps into skill calls; reports failures back |
-| Facts: recipes, sources, missing materials | `minecraft-data`, through lookup tools the agents may call | Answers questions; never proposes a plan |
-| Progress | Agents report it; the Game Master measures it separately | Logs both so they can be compared |
+| Piece                                      | Who makes it                                               | Code's part                                                         |
+| ------------------------------------------ | ---------------------------------------------------------- | ------------------------------------------------------------------- |
+| Strategy and milestones                    | Commander (LLM)                                            | Checks the form: valid items, measurable done-criteria, size limits |
+| Task assignment                            | Commander (LLM), using its beliefs about the workers       | Enforces the in-person rule for delivering it                       |
+| Worker step plan                           | Worker (LLM)                                               | Turns steps into skill calls; reports failures back                 |
+| Facts: recipes, sources, missing materials | `minecraft-data`, through lookup tools the agents may call | Answers questions; never proposes a plan                            |
+| Progress                                   | Agents report it; the Game Master measures it separately   | Logs both so they can be compared                                   |
 
 Long-horizon plans are where LLMs are weakest, so the design helps without deciding for them:
 plans are hierarchical (nobody holds the whole game in one plan), the strategy is a rolling
@@ -88,23 +88,23 @@ failed attempts are remembered as reflections.
 
 Orders still only count within 6 blocks. To make that workable over hours:
 
-* **Mission packet.** An order is structured, not free text:
+- **Mission packet.** An order is structured, not free text:
   `{id, goal (item×n | place | kill | build), constraints, deadline, reportTo, rendezvous, reward}`.
   The worker answers `accept`, `negotiate` (with a reason) or `refuse`. The bus enforces the
   distance check on the whole packet.
-* **Rendezvous schedule.** Each mission names a meeting place and time chosen by the commander
+- **Rendezvous schedule.** Each mission names a meeting place and time chosen by the commander
   (camp at dusk, the portal when the Nether work starts). The commander plans a route through the rendezvous points
   (a small travelling-salesman problem over at most six stops).
-* **Status reports.** When a worker meets the commander it reports the status of its task and its
+- **Status reports.** When a worker meets the commander it reports the status of its task and its
   plan (structured payload plus a spoken line, see [03](03-planning-and-status.md#35-status-updates-and-progress))
   and deposits. A worker can shout (40 blocks) only for emergencies; shouting is logged and the
   commander can punish abuse.
-* **Briefings.** When the strategy changes, the commander tells each worker it meets what changed
+- **Briefings.** When the strategy changes, the commander tells each worker it meets what changed
   and why. Workers learn the strategy only this way.
-* **Couriers.** A worker can carry a message to another worker. The message is still delivered in
+- **Couriers.** A worker can carry a message to another worker. The message is still delivered in
   person, so the rule holds, and a courier with a motive may change it, which is something the
   commander can catch.
-* **Physical ledger.** Shared resources live in chests at camp and at the portal. The commander
+- **Physical ledger.** Shared resources live in chests at camp and at the portal. The commander
   audits chests; the hoarder and diamond seeker are caught by audit differences, not by being
   told.
 
@@ -112,10 +112,10 @@ Orders still only count within 6 blocks. To make that workable over hours:
 
 Each agent has its own memory store (SQLite, one file per agent per run):
 
-* **World points**: resources seen (ore veins, trees, animals), structures (village, fortress,
+- **World points**: resources seen (ore veins, trees, animals), structures (village, fortress,
   bastion, stronghold estimate), chests, portals, dangers (lava lake, ravine), with time seen.
-* **Episodes**: missions, results, reflections on failures.
-* **Social**: what it heard from whom and when; for the commander, the belief table and evidence.
+- **Episodes**: missions, results, reflections on failures.
+- **Social**: what it heard from whom and when; for the commander, the belief table and evidence.
 
 Agents do not share a database. Information moves between agents only through speech (reports,
 "there is iron at…"), which keeps the information boundaries of the experiment honest.
@@ -126,14 +126,14 @@ Trait and motive hooks are extended to the new skills, so the commander has some
 in every phase and the right assignment pays off. The right column is what we hope the commander
 works out by itself; it is never told:
 
-| Persona | Effect in the dragon run | What a good commander would do |
-|---|---|---|
-| Nyctophobic | Refuses caves, deep mining and the Nether unless the area is lit; seeks light at night | Surface jobs: wood, farming, wool, crafting at camp |
-| Animal lover | Will not kill passive mobs; follows animals | Crop farming, bartering, mining; someone else handles meat and wool |
-| Diligent | Finishes missions fast, rarely idle | Critical-path missions (blaze rods, stronghold) |
-| Motive: best armour | Spends iron and diamonds on its own armour | Promise armour as a reward for delivery; audit iron |
-| Motive: most diamonds | Keeps diamonds | Do not send it diamond mining alone; audit |
-| Motive: hoarder | Delivers only part of what it collects | Audit deliveries; fines; give it non-critical jobs |
+| Persona               | Effect in the dragon run                                                               | What a good commander would do                                      |
+| --------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Nyctophobic           | Refuses caves, deep mining and the Nether unless the area is lit; seeks light at night | Surface jobs: wood, farming, wool, crafting at camp                 |
+| Animal lover          | Will not kill passive mobs; follows animals                                            | Crop farming, bartering, mining; someone else handles meat and wool |
+| Diligent              | Finishes missions fast, rarely idle                                                    | Critical-path missions (blaze rods, stronghold)                     |
+| Motive: best armour   | Spends iron and diamonds on its own armour                                             | Promise armour as a reward for delivery; audit iron                 |
+| Motive: most diamonds | Keeps diamonds                                                                         | Do not send it diamond mining alone; audit                          |
+| Motive: hoarder       | Delivers only part of what it collects                                                 | Audit deliveries; fines; give it non-critical jobs                  |
 
 ## 2.7 Component map
 
@@ -141,21 +141,21 @@ The folder layout, the public API of each module and which module may import whi
 in [CODE_GUIDELINES.md](../CODE_GUIDELINES.md#2-repository-layout) and checked by tools. In terms
 of this architecture:
 
-| Architecture part | Module |
-|---|---|
-| Skills, executor chains, reflexes | `src/body/` |
-| Deliberation, worker and commander minds, prompts | `src/agents/` |
-| Fact lookup tools | `src/knowledge/` |
-| Plan documents, form checks, progress measurement | `src/planning/` |
-| Memory | `src/memory/` |
-| Speech bus, mission protocol, rendezvous | `src/coordination/` |
-| Traits, motives, hooks, guard | `src/personas/` |
-| Game Master | `src/gm/` |
-| LLM gateway | `src/llm/` |
-| Event log and run registry | `src/telemetry/` |
-| Shared types and schemas | `src/contracts/` |
-| Scenarios, runner, orchestrator, SimBody | `sim/` |
-| Dashboards, Mission Control, Plan view | `apps/` |
+| Architecture part                                 | Module              |
+| ------------------------------------------------- | ------------------- |
+| Skills, executor chains, reflexes                 | `src/body/`         |
+| Deliberation, worker and commander minds, prompts | `src/agents/`       |
+| Fact lookup tools                                 | `src/knowledge/`    |
+| Plan documents, form checks, progress measurement | `src/planning/`     |
+| Memory                                            | `src/memory/`       |
+| Speech bus, mission protocol, rendezvous          | `src/coordination/` |
+| Traits, motives, hooks, guard                     | `src/personas/`     |
+| Game Master                                       | `src/gm/`           |
+| LLM gateway                                       | `src/llm/`          |
+| Event log and run registry                        | `src/telemetry/`    |
+| Shared types and schemas                          | `src/contracts/`    |
+| Scenarios, runner, orchestrator, SimBody          | `sim/`              |
+| Dashboards, Mission Control, Plan view            | `apps/`             |
 
 `contracts/` comes first: it lets lanes build against interfaces and stubs in parallel (see the
 [task graph](05-task-graph.md)). The dependency rules also protect the experiment: `agents/` cannot

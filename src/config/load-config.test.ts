@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest'
+import { loadConfig } from './load-config.js'
+
+describe('loadConfig', () => {
+  it('applies defaults for an empty environment', () => {
+    const config = loadConfig({})
+    expect(config.mc).toEqual({ host: '127.0.0.1', port: 25565, version: '1.21.4' })
+    expect(config.llm.model).toBe('deepseek-v4.1-flash')
+    expect(config.llm.apiKey).toBeNull()
+    expect(config.hearing).toEqual({ whisper: 4, talk: 14, shout: 40 })
+    expect(config.demo).toEqual({
+      sessionMs: 450000,
+      sunsetAtMs: 240000,
+      waitForStart: false,
+      mirrorChat: true,
+    })
+    expect(config.consoleFifo.endsWith('server/console.fifo')).toBe(true)
+    expect(Object.isFrozen(config)).toBe(true)
+  })
+
+  it('reads and coerces environment values', () => {
+    const config = loadConfig({
+      MC_PORT: '25570',
+      OPENCODE_API_KEY: 'test-key',
+      WAIT_FOR_START: '1',
+      MIRROR_CHAT: '0',
+      SESSION_MS: '1000',
+      MC_CONSOLE_FIFO: '/tmp/fifo',
+    })
+    expect(config.mc.port).toBe(25570)
+    expect(config.llm.apiKey).toBe('test-key')
+    expect(config.demo.waitForStart).toBe(true)
+    expect(config.demo.mirrorChat).toBe(false)
+    expect(config.demo.sessionMs).toBe(1000)
+    expect(config.consoleFifo).toBe('/tmp/fifo')
+  })
+
+  it('rejects invalid values with a readable error', () => {
+    expect(() => loadConfig({ MC_PORT: 'not-a-port' })).toThrow(/Invalid configuration.*MC_PORT/s)
+    expect(() => loadConfig({ LLM_BASE_URL: 'nope' })).toThrow(/LLM_BASE_URL/)
+  })
+})
