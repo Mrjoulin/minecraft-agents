@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events'
+import minecraftData from 'minecraft-data'
 import type { Bot } from 'mineflayer'
 import { Vec3 } from 'vec3'
 import { describe, expect, it, vi } from 'vitest'
@@ -12,6 +13,24 @@ function fixture(distance = 2) {
   const entities: Record<number, typeof target> = { [TARGET_ID]: target }
   let time = 0
   const stages: string[] = []
+  let goal: unknown = null
+  const originalMovements = { canDig: true }
+  let movements: unknown = originalMovements
+  const pathfinder = {
+    get goal() {
+      return goal
+    },
+    get movements() {
+      return movements
+    },
+    setGoal: vi.fn<(next: unknown, dynamic?: boolean) => void>((next) => {
+      goal = next
+    }),
+    setMovements: vi.fn((next: unknown) => {
+      movements = next
+    }),
+  }
+  const blockAt = vi.fn<(pos: Vec3) => { name: string }>(() => ({ name: 'stone' }))
   const sleep = vi.fn((ms: number) => {
     time += ms
     return Promise.resolve()
@@ -23,6 +42,9 @@ function fixture(distance = 2) {
     inventory: { slots: [{ name: 'shield' }] },
     getEquipmentDestSlot: () => 0,
     lookAt: () => Promise.resolve(),
+    blockAt,
+    pathfinder,
+    registry: minecraftData('1.21.4'),
     attack: vi.fn(() => {
       stages.push('attack')
     }),
@@ -40,7 +62,7 @@ function fixture(distance = 2) {
     record: (kind, data) => ({ ...data, kind, t: time }),
     onPathError: vi.fn(),
   }
-  return { ctx, bot, stages, sleep, target }
+  return { ctx, bot, stages, sleep, target, originalMovements }
 }
 
 describe('fight', () => {
@@ -103,8 +125,104 @@ describe('fight', () => {
     })
   })
 
-  it('does not swing at an out-of-reach target or with a non-sword equipped', async () => {
+  it('pursues only the selected moving target and swings after reaching it', async () => {
+    const test = fixture(5)
+    test.bot.entities[TARGET_ID + 1] = { ...test.target, id: TARGET_ID + 1, position: new Vec3(1, 64, 0) }
+    const { ctx, bot, target, sleep, originalMovements } = test
+    sleep.mockImplementationOnce(() => {
+      expect(bot.attack).not.toHaveBeenCalled()
+      expect(bot.pathfinder.goal).toMatchObject({ entity: target })
+      expect(bot.pathfinder.movements).toMatchObject({ canDig: false, allowParkour: false })
+      target.position.x += 1
+      bot.entity.position.x = target.position.x - 2
+      return Promise.resolve()
+    })
+    bot.attack.mockImplementationOnce(() => {
+      bot.emit('entityDead', target)
+    })
+
+    await expect(fight.run(ctx, { id: TARGET_ID }, new AbortController().signal)).resolves.toMatchObject({
+      ok: true,
+      out: { swings: 1 },
+    })
+    expect(bot.attack).toHaveBeenCalledExactlyOnceWith(target)
+    expect(bot.pathfinder.setGoal).toHaveBeenLastCalledWith(null)
+    expect(bot.pathfinder.movements).toBe(originalMovements)
+  })
+
+  it.each([{ replaced: false }, { replaced: true }])(
+    'clears only its own goal on abort (replaced: $replaced)',
+    async ({ replaced }) => {
+      const { ctx, bot, sleep } = fixture(5)
+      let releaseSleep: () => void = () => undefined
+      sleep.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            releaseSleep = resolve
+          }),
+      )
+      const controller = new AbortController()
+      const result = fight.run(ctx, { id: TARGET_ID }, controller.signal)
+      const next = { name: 'a later goal' }
+      try {
+        expect(bot.pathfinder.setGoal).toHaveBeenCalledOnce()
+        if (replaced) bot.pathfinder.setGoal(next)
+        controller.abort()
+        await expect(result).resolves.toMatchObject({ ok: false, code: 'CANCELLED' })
+        expect(bot.pathfinder.goal).toBe(replaced ? next : null)
+        expect(bot.pathfinder.setGoal).toHaveBeenLastCalledWith(replaced ? next : null)
+        expect(bot.listenerCount('path_update')).toBe(0)
+        expect(bot.attack).not.toHaveBeenCalled()
+      } finally {
+        controller.abort()
+        releaseSleep()
+      }
+    },
+  )
+
+  it('clears its own stalled goal and reports a bounded pursuit timeout', async () => {
+    const { ctx, bot } = fixture(5)
+    await expect(fight.run(ctx, { id: TARGET_ID }, new AbortController().signal)).resolves.toMatchObject({
+      ok: false,
+      code: 'TIMEOUT',
+    })
+    expect(bot.pathfinder.setGoal).toHaveBeenLastCalledWith(null)
+    expect(bot.attack).not.toHaveBeenCalled()
+  })
+
+  it('enforces a pursuit deadline even if the clock wait never responds', async () => {
+    vi.useFakeTimers()
+    try {
+      const { ctx, bot, sleep } = fixture(5)
+      sleep.mockImplementationOnce(() => new Promise<void>(() => undefined))
+      const pending = fight.run(ctx, { id: TARGET_ID }, new AbortController().signal)
+      await vi.advanceTimersByTimeAsync(5_000)
+      await expect(pending).resolves.toMatchObject({ ok: false, code: 'TIMEOUT' })
+      expect(bot.pathfinder.goal).toBeNull()
+      expect(bot.listenerCount('path_update')).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not pursue the selected target into hazardous terrain', async () => {
+    const { ctx, bot } = fixture(5)
+    bot.blockAt.mockImplementation((pos) => ({ name: pos.x >= 5 ? 'lava' : 'stone' }))
+    await expect(fight.run(ctx, { id: TARGET_ID }, new AbortController().signal)).resolves.toMatchObject({
+      ok: false,
+      code: 'DANGER',
+    })
+    expect(bot.pathfinder.setGoal).not.toHaveBeenCalled()
+    expect(bot.attack).not.toHaveBeenCalled()
+  })
+
+  it('does not swing without a path or with a non-sword equipped', async () => {
     const far = fixture(5)
+    const setGoal = far.bot.pathfinder.setGoal.getMockImplementation()
+    far.bot.pathfinder.setGoal.mockImplementationOnce((goal, dynamic) => {
+      setGoal?.(goal, dynamic)
+      far.bot.emit('path_update', { status: 'noPath' })
+    })
     const unarmed = fixture()
     unarmed.bot.heldItem.name = 'bread'
     const signal = new AbortController().signal

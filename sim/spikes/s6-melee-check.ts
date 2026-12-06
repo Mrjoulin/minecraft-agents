@@ -1,4 +1,4 @@
-// Checks the in-range sword and shield primitive on one isolated zombie in Java 1.21.4.
+// Checks pursuit followed by sword and shield use on one isolated zombie in Java 1.21.4.
 import assert from 'node:assert/strict'
 import { Vec3 } from 'vec3'
 import { fight } from '../../src/body/index.js'
@@ -11,10 +11,13 @@ const BOT = 'S6MeleeCheck'
 const TAG = 'lane3_s6_melee_probe'
 const TARGET = `@e[type=minecraft:zombie,tag=${TAG},limit=1]`
 const FLOOR_MIN = new Vec3(2594, 309, 2578)
-const FLOOR_SIZE = 6
-const FLOOR_MAX = FLOOR_MIN.offset(FLOOR_SIZE - 1, 0, FLOOR_SIZE - 1)
+const FLOOR_LENGTH = 11
+const FLOOR_WIDTH = 6
+const FLOOR_MAX = FLOOR_MIN.offset(FLOOR_LENGTH - 1, 0, FLOOR_WIDTH - 1)
 const START = FLOOR_MIN.offset(2, 1, 2)
-const MOB = START.offset(2, 0, 0)
+const START_DISTANCE = 5
+const MIN_PURSUIT_DISTANCE = 1
+const MOB = START.offset(START_DISTANCE, 0, 0)
 const LOAD_MS = 15_000
 const ENTITY_MS = 5_000
 const POLL_MS = 100
@@ -50,11 +53,11 @@ async function waitForZombie(kit: CheckKit) {
 async function duel(kit: CheckKit): Promise<void> {
   const { console: server, clock, record } = kit.world
   const { bot } = kit.handle
-  await server.query(`tp ${BOT} ${coords(START)}`)
   await server.query(`clear ${BOT}`)
   await server.query(`give ${BOT} iron_sword`)
   await server.query(`give ${BOT} shield`)
   await server.query(`gamemode survival ${BOT}`)
+  await server.query(`execute in minecraft:overworld run tp ${BOT} ${coords(START)}`)
   await clock.sleep(500)
   const sword = bot.inventory.items().find((item) => item.name === 'iron_sword')
   const shield = bot.inventory.items().find((item) => item.name === 'shield')
@@ -62,13 +65,19 @@ async function duel(kit: CheckKit): Promise<void> {
   await bot.equip(sword, 'hand')
   await bot.equip(shield, 'off-hand')
   const zombie = await waitForZombie(kit)
+  const initialPosition = bot.entity.position.clone()
+  const initialDistance = initialPosition.distanceTo(zombie.position)
+  assert(initialDistance >= START_DISTANCE - 0.5, `Zombie started only ${initialDistance} blocks away`)
   const result = await fight.run(
     { bot, clock, record, onPathError: () => undefined },
     { id: zombie.id },
     new AbortController().signal,
   )
   assert(result.ok, result.ok ? undefined : `${result.code}: ${result.detail}`)
-  report('s6-melee', { swings: result.out.swings, took: result.took })
+  const moved = initialPosition.distanceTo(bot.entity.position)
+  assert(moved >= MIN_PURSUIT_DISTANCE, `Bot only moved ${moved} blocks during pursuit`)
+  assert.equal(bot.pathfinder.goal, null, 'Pursuit goal remained set after the fight')
+  report('s6-melee', { initialDistance, moved, swings: result.out.swings, took: result.took })
 }
 
 async function main(): Promise<void> {
