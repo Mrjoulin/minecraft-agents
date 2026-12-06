@@ -78,6 +78,7 @@ src/agents/        worker/, commander/ (incl. observer), prompts/
 src/gm/            Game Master: server console, world setup, announcements, start gate, scoring, roster
 src/cli/           entry points: demo, summarize, record, title-card, render-overlay, patch-viewer
 apps/dashboard/    spectator UI (3D viewer + speech + beliefs), SSE
+sim/runner/        scenario runner: one run, checkpoints (P5); sim/scenarios/, sim/worlds/, sim/kits.ts
 sim/checks/        manual checks against a running server (build, door, deposit, stop latch, probes)
 sim/spikes/        S0 experiments (dragon damage, crystals, eyes, portals, bartering, beds)
 scripts/           shell only: start/reset/configure server, wiki lookup, video composition
@@ -129,6 +130,16 @@ npm run demo
 Starts the team; the dashboard is at http://127.0.0.1:3100. Useful environment variables:
 `WAIT_FOR_START=1` (wait for `!start` in game chat), `MIRROR_CHAT=0`, `SESSION_MS`,
 `SUNSET_AT_MS`.
+
+```bash
+npm run sim -- run craft-planks
+```
+
+Runs one scenario (id from `sim/scenarios/**` or a file path) on its own server in `runs/<id>/`
+(game port 25600, RCON 25601, so it never clashes with the normal server). Writes `events.jsonl`
+and `result.json`; exit code 0 only on `passed`. Flags: `--port`, `--rcon-port`, `--variant`, `--seed`, `--keep-server` (keep the
+world clone), `--checkpoint-at-end` (save `checkpoints/<id>/`). Drop `{"kind":"stop"|"checkpoint",
+"at":"<iso time>"}` into `runs/<id>/requests/` to stop a run or save a checkpoint during it.
 
 ```bash
 ./scripts/reset-world.sh
