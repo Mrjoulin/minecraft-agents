@@ -10,6 +10,7 @@ import type {
 } from '../../src/contracts/index.js'
 import type { ServerConsole } from '../../src/gm/index.js'
 import type { Clock } from '../../src/runtime/index.js'
+import type { ServerFlavour } from '../../src/config/index.js'
 import type { SkillInvocation, SkillInvokerFactory } from './skill-invoker.js'
 
 /** Where the runner reads templates from and writes runs to. All absolute. */
@@ -21,6 +22,13 @@ export interface RunPaths {
   readonly scenariosDir: string
   /** Template server folder: `server.jar` and `server.properties`. Its world is never touched. */
   readonly serverDir: string
+}
+
+/** Which server a run starts: the flavour (vanilla or Paper) and the jar that runs it. */
+export interface ServerSpec {
+  readonly flavour: ServerFlavour
+  /** Absolute path of the jar `java -jar` starts. */
+  readonly jarPath: string
 }
 
 export interface RunPorts {
@@ -49,6 +57,8 @@ export interface RunOptions {
   readonly ports: RunPorts
   readonly paths: RunPaths
   readonly mcVersion: string
+  /** Flavour and jar of the server; default is the vanilla `server.jar` in `paths.serverDir`. */
+  readonly server?: ServerSpec
   /** Keep `runs/<id>/server/` (the world clone) after the run; it is deleted by default. */
   readonly keepServer?: boolean
   /** Capture a checkpoint just before the server stops. */
@@ -60,13 +70,22 @@ export interface RunOptions {
 }
 
 export type RunReport =
-  | { readonly ok: true; readonly result: RunResult; readonly runDir: string; readonly resultPath: string }
+  | {
+      readonly ok: true
+      readonly result: RunResult
+      readonly runDir: string
+      readonly resultPath: string
+      /** Milliseconds from starting the server process to its "Done" line; null if it never got that far. */
+      readonly serverStartMs: number | null
+    }
   | { readonly ok: false; readonly message: string }
 
 /** A running server and the ways to talk to it. */
 export interface ServerHandle {
   /** Process id of the server, for the orchestrator's memory sampling and cleanup; absent in fakes. */
   readonly pid?: number
+  /** Milliseconds from spawning the process to the "Done" line; absent in fakes. */
+  readonly startMs?: number
   readonly console: ServerConsole
   /** Waits until the server log has a line matching `pattern`. */
   readonly waitForLog: (pattern: RegExp, timeoutMs: number, signal?: AbortSignal) => Promise<LogWait>
@@ -83,6 +102,7 @@ export interface StopResult {
 
 export interface ServerStartOptions {
   readonly serverFolder: string
+  readonly flavour: ServerFlavour
   readonly jarPath: string
   readonly logFile: string
   readonly ports: RunPorts

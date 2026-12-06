@@ -197,5 +197,11 @@ export async function runScenario(
   })
   release()
   const resultPath = await writeResult(ctx.runDir, result)
-  return { ok: true, result, runDir: ctx.runDir, resultPath }
+  return {
+    ok: true,
+    result,
+    runDir: ctx.runDir,
+    resultPath,
+    serverStartMs: handles.server?.startMs ?? null,
+  }
 }

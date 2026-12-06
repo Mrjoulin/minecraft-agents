@@ -130,6 +130,33 @@ and `cp --reflink=auto` on Linux (btrfs/XFS) make a 300 MB world clone take well
 | LLM replay                    | Removes LLM latency and cost when only the body changed                                    | Replay breaks as soon as prompts or observations change; falls back to live                                        |
 | Game Master assists           | Skip a part of the game that is not under test ("give 7 blaze rods")                       | Logged as `gm.assist`; never counted as success                                                                    |
 
+### Paper test profile
+
+Vanilla is the default server; `MC_SERVER_FLAVOUR=paper` or `--flavour paper` switches a run or batch
+to Paper (`scripts/get-paper.sh` fetches the jar; see AGENTS.md, Setup). What the runner does for Paper
+(`sim/runner/paper-config.ts`, `world-layout.ts`, `paper-cache.ts`):
+
+- **Worlds.** A world source is the path of the main folder; its Paper companions sit beside it with
+  `_nether` and `_the_end` appended (`world-backup`, `world-backup_nether`, `world-backup_the_end`; a
+  checkpoint holds `world`, `world_nether`, `world_the_end`). All three are cloned into the run's
+  `world`, `world_nether`, `world_the_end` and captured into checkpoints; a missing nether or end
+  folder is skipped. A vanilla template (one `world` with `DIM-1` and `DIM1`) also starts on Paper,
+  which migrates it on that first start, but it pays the migration every run. Convert once: start
+  Paper on the template, stop it, and save the three folders as the Paper template.
+- **Config written per run** (four small commented files; only keys that differ from Paper's defaults,
+  or that are pinned so a Paper update cannot change a test): vanilla explosions, redstone, global mob
+  cap (`per-player-mob-spawns: false`) and entity collisions; entities stay active and tracked across
+  the simulation distance (Spigot's activation and tracking ranges would freeze or hide far mobs and
+  the dragon from bots); item and XP merging as in vanilla; no join throttle for four to six bots from
+  one address; no restart on crash; timings off; two chunk worker threads so parallel servers do not
+  oversubscribe the machine. `view-distance` and `simulation-distance` stay 6 in `server.properties`.
+- **Launcher cache.** Paper's launcher downloads and patches Mojang's jar into `cache/`, `libraries/`
+  and `versions/` of the folder it starts in. Runs link those folders from `server/` (made by
+  `get-paper.sh --prime-cache` or by starting Paper once there) so no run downloads anything.
+- **Start time.** Each run records the time from spawning the server to its "Done" line (`serverStartMs`
+  in the run's `gm` event, the run report and `batch.json`; a column in the batch table). Target for a
+  template world: under 15 s.
+
 ## 6.5 Running many simulations at once
 
 ### One server per run (default)

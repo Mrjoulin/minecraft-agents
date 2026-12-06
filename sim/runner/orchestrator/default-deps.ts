@@ -2,12 +2,13 @@
 // the scenarios folder. The CLI builds them once and hands them to `prepareBatch` and `runBatch`.
 import fs from 'node:fs/promises'
 import os from 'node:os'
+import type { ServerFlavour } from '../../../src/config/index.js'
 import { systemClock } from '../../../src/runtime/index.js'
 import { findVariant, variantNames } from '../../variants.js'
 import { loadScenario, listScenarioFiles } from '../scenario-loader.js'
 import { runScenario } from '../run-scenario.js'
 import { createDefaultServices } from '../services.js'
-import type { RunPaths } from '../types.js'
+import type { RunPaths, ServerSpec } from '../types.js'
 import type { BatchDeps } from './run-batch.js'
 import type { PrepareEnv } from './prepare-batch.js'
 import { createPortAllocator, type PortRange } from './ports.js'
@@ -17,12 +18,13 @@ import { bytesToMb, createSystemProbe, readFreeMemoryBytes } from './system.js'
 export interface DefaultOptions {
   readonly paths: RunPaths
   readonly mcVersion: string
+  readonly server: ServerSpec
   readonly portRange: PortRange
   readonly onJobChange?: BatchDeps['onJobChange']
 }
 
 /** What `prepareBatch` needs from this machine: scenarios, variants, free memory and CPUs. */
-export async function createPrepareEnv(paths: RunPaths): Promise<PrepareEnv> {
+export async function createPrepareEnv(paths: RunPaths, defaultFlavour: ServerFlavour): Promise<PrepareEnv> {
   return {
     source: {
       load: (ref) => loadScenario(ref, paths.scenariosDir),
@@ -32,6 +34,7 @@ export async function createPrepareEnv(paths: RunPaths): Promise<PrepareEnv> {
     variantNames,
     freeMemoryBytes: await readFreeMemoryBytes(),
     cpus: os.availableParallelism(),
+    defaultFlavour,
   }
 }
 
@@ -43,6 +46,7 @@ export async function createBatchDeps(options: DefaultOptions): Promise<BatchDep
     services: createDefaultServices(),
     paths: options.paths,
     mcVersion: options.mcVersion,
+    server: options.server,
     clock: systemClock,
     ports: createPortAllocator(options.portRange),
     tracker: createServerTracker({ probe: createSystemProbe() }),

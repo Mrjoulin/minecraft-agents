@@ -6,6 +6,7 @@ import { createServerTracker } from './server-tracker.js'
 
 const START: ServerStartOptions = {
   serverFolder: '/x',
+  flavour: 'vanilla',
   jarPath: '/x/server.jar',
   logFile: '/x/log',
   ports: { game: 1, rcon: 2 },

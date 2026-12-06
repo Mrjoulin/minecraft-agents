@@ -69,3 +69,30 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ LLM_AGENT_MODELS: 'Commander' })).toThrow(/Agent=model/)
   })
 })
+
+describe('server profile', () => {
+  it('defaults to the vanilla jar in server/', () => {
+    const { server } = loadConfig({})
+    expect(server.flavour).toBe('vanilla')
+    expect(server.jar.endsWith('/server/server.jar')).toBe(true)
+    expect(server.jarIsExplicit).toBe(false)
+  })
+
+  it('uses server/paper.jar for Paper', () => {
+    const { server } = loadConfig({ MC_SERVER_FLAVOUR: 'paper' })
+    expect(server.flavour).toBe('paper')
+    expect(server.jar.endsWith('/server/paper.jar')).toBe(true)
+  })
+
+  it('takes an explicit jar path, resolved against the repository root', () => {
+    expect(loadConfig({ MC_SERVER_JAR: '/opt/mc/my.jar' }).server).toMatchObject({
+      jar: '/opt/mc/my.jar',
+      jarIsExplicit: true,
+    })
+    expect(loadConfig({ MC_SERVER_JAR: 'jars/p.jar' }).server.jar.endsWith('/jars/p.jar')).toBe(true)
+  })
+
+  it('rejects an unknown flavour', () => {
+    expect(() => loadConfig({ MC_SERVER_FLAVOUR: 'spigot' })).toThrow(/MC_SERVER_FLAVOUR/)
+  })
+})

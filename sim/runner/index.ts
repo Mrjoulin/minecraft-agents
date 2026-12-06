@@ -5,6 +5,7 @@ export { loadScenario } from './scenario-loader.js'
 export { loadWorldManifest, resolvePlace, type WorldManifest } from './world-manifest.js'
 export { defaultRunPaths } from './paths.js'
 export { parseRunArgs, USAGE, type RunArgs, type ParsedArgs } from './cli-args.js'
+export { resolveCheckedServer } from './server-spec.js'
 export { DEFAULT_PORTS, DEFAULT_LIMITS } from './run-context.js'
 export {
   unavailableSkillInvoker,
@@ -26,6 +27,7 @@ export {
 } from './services.js'
 export type {
   RunOptions,
+  ServerSpec,
   RunPaths,
   RunPorts,
   RunLimits,

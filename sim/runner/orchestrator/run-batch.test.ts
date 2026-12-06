@@ -23,6 +23,7 @@ function plan(over: Partial<BatchPlan['args']> = {}, seeds = 4, scenarios = ['al
       seeds,
       parallel: 2,
       retries: 1,
+      flavour: 'vanilla',
       portRange: { from: 26_000, to: 26_999 },
       ...over,
     },
@@ -217,6 +218,7 @@ describe('runBatch: cancellation', () => {
       runScenario: async (o, services) => {
         await services.startServer({
           serverFolder: '/x',
+          flavour: 'vanilla',
           jarPath: '/x/server.jar',
           logFile: '/x/log',
           ports: o.ports,

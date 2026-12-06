@@ -5,6 +5,7 @@ import type { ActState } from './end-state.js'
 import { fetchGameTicks, fetchInventories } from './game-state.js'
 import { ticksToMinutes } from './evaluate.js'
 import type { Handles, RunContext } from './run-context.js'
+import { serverSpecOf } from './server-spec.js'
 import { bindInvoker } from './skill-invoker.js'
 
 export interface ActRunner {
@@ -74,6 +75,7 @@ export async function saveCheckpoint(
     const captured = await captureCheckpoint({
       console: server.console,
       serverFolder: ctx.serverFolder,
+      flavour: serverSpecOf(ctx.options).flavour,
       checkpointsDir: ctx.options.paths.checkpointsDir,
       id: checkpointId(ctx.runId, milestone, handles.checkpointCount),
       sourceRun: ctx.runId,

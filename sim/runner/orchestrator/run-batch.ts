@@ -3,7 +3,7 @@
 import path from 'node:path'
 import { errorMessage, type Clock } from '../../../src/runtime/index.js'
 import { formatStamp } from '../run-id.js'
-import type { RunPaths, RunServices } from '../types.js'
+import type { RunPaths, RunServices, ServerSpec } from '../types.js'
 import {
   BATCH_FOLDER_PREFIX,
   isFinished,
@@ -33,6 +33,8 @@ export interface BatchDeps {
   readonly services: RunServices
   readonly paths: RunPaths
   readonly mcVersion: string
+  /** Flavour and jar for every job; default is the vanilla jar in `paths.serverDir`. */
+  readonly server?: ServerSpec
   readonly clock: Clock
   readonly ports: PortAllocator
   readonly tracker: ServerTracker
@@ -87,6 +89,7 @@ function queuedRecord(spec: JobSpec): JobRecord {
     gameMinutes: null,
     wallMs: null,
     peakRssMb: null,
+    serverStartMs: null,
     attempts: [],
   }
 }
@@ -125,6 +128,7 @@ export async function runBatch(plan: BatchPlan, deps: BatchDeps, signal: AbortSi
       services: deps.services,
       paths: deps.paths,
       mcVersion: deps.mcVersion,
+      server: deps.server,
       ports: deps.ports,
       tracker: deps.tracker,
       retries: plan.args.retries,

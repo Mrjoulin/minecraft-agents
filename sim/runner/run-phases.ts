@@ -14,6 +14,7 @@ import {
   type StartPlan,
 } from './setup.js'
 import type { StepResult } from './setup.js'
+import { serverSpecOf } from './server-spec.js'
 import type { ServerHandle } from './types.js'
 import { loadWorldManifest } from './world-manifest.js'
 
@@ -59,21 +60,26 @@ export type Booted =
 /** Prepares the server folder (world clone, properties, restored agent state) and starts the server. */
 export async function bootServer(ctx: RunContext, start: StartResolution): Promise<Booted> {
   const { options, services } = ctx
+  const server = serverSpecOf(options)
   const rconPassword = services.randomId(PASSWORD_LENGTH)
   const prepared = await prepareServerFolder({
     serverFolder: ctx.serverFolder,
     templateServerDir: options.paths.serverDir,
     worldSource: start.worldSource,
+    server,
     ports: options.ports,
     rconPassword,
     cloneFolder: services.cloneFolder,
   })
   if (!prepared.ok) return prepared
-  ctx.say(`world cloned (${prepared.clone.method}); starting the server on port ${options.ports.game}`)
+  ctx.say(
+    `world cloned (${prepared.clone.method}); starting the ${server.flavour} server on port ${options.ports.game}`,
+  )
   if (start.restoreDir) await services.agentState.restore(path.join(start.restoreDir, CHECKPOINT_AGENTS))
   const started = await services.startServer({
     serverFolder: ctx.serverFolder,
-    jarPath: path.join(options.paths.serverDir, 'server.jar'),
+    flavour: server.flavour,
+    jarPath: server.jarPath,
     logFile: path.join(ctx.runDir, RUN_FILES.serverLog),
     ports: options.ports,
     rconPassword,
@@ -81,7 +87,14 @@ export async function bootServer(ctx: RunContext, start: StartResolution): Promi
     stopTimeoutMs: ctx.limits.serverStopMs,
     signal: ctx.signal,
   })
-  return started.ok ? { ok: true, server: started.server } : { ok: false, message: started.message }
+  if (!started.ok) return { ok: false, message: started.message }
+  if (started.server.startMs !== undefined) {
+    ctx.log.record('gm', {
+      text: `${server.flavour} server ready in ${started.server.startMs} ms`,
+      serverStartMs: started.server.startMs,
+    })
+  }
+  return { ok: true, server: started.server }
 }
 
 /** Connects the agents: bots for skill scenarios, the team launcher for the others. */

@@ -2,10 +2,12 @@
 // what the agents were carrying, so a later run can start from the same moment.
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import type { ServerFlavour } from '../../src/config/index.js'
 import { CheckpointSchema, RUN_FILES, type Checkpoint } from '../../src/contracts/index.js'
 import type { ServerConsole } from '../../src/gm/index.js'
 import { errorMessage, withTimeout } from '../../src/runtime/index.js'
 import { WORLD_FOLDER } from './prepare-server.js'
+import { cloneWorld } from './world-layout.js'
 import type { AgentStateStore, CheckpointCapture, CloneResult } from './types.js'
 
 const CHECKPOINT_WORLD = 'world'
@@ -19,8 +21,9 @@ export function checkpointId(runId: string, milestone: string | null, n: number)
 
 export interface CaptureOptions {
   readonly console: ServerConsole
-  /** `runs/<id>/server`; its `world` folder is copied. */
+  /** `runs/<id>/server`; its `world` folder (and, for Paper, `world_nether` and `world_the_end`) is copied. */
   readonly serverFolder: string
+  readonly flavour: ServerFlavour
   readonly checkpointsDir: string
   readonly id: string
   readonly sourceRun: string
@@ -40,7 +43,7 @@ async function saveWorld(console_: ServerConsole): Promise<string | null> {
 
 async function writeCheckpoint(o: CaptureOptions, dir: string): Promise<Checkpoint> {
   const world = path.join(o.serverFolder, WORLD_FOLDER)
-  await o.cloneFolder(world, path.join(dir, CHECKPOINT_WORLD))
+  await cloneWorld(o.flavour, world, path.join(dir, CHECKPOINT_WORLD), o.cloneFolder)
   const agentsDir = path.join(dir, CHECKPOINT_AGENTS)
   await fs.mkdir(agentsDir, { recursive: true })
   await o.store.capture(agentsDir)
