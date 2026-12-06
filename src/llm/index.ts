@@ -4,5 +4,8 @@ export {
   type LlmClientDeps,
   type LlmSettings,
   type AskJsonOptions,
+  type StubPolicy,
 } from './client.js'
+export { LlmFatalError, type CompletionRequest } from './transport.js'
 export { parseJsonReply } from './parse-json.js'
+export { cassetteKey, openCassette, type Cassette } from './cassette.js'

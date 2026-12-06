@@ -3,6 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { config as loadDotenv } from 'dotenv'
 import { z } from 'zod'
+import { LLM_MODES } from '../contracts/index.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const HEARING_RADII = Object.freeze({ whisper: 4, talk: 14, shout: 40 })
@@ -14,6 +15,20 @@ const DEFAULT_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Ch
 
 const port = (fallback: number) => z.coerce.number().int().min(1).max(65535).default(fallback)
 const durationMs = (fallback: number) => z.coerce.number().int().positive().default(fallback)
+const optionalLimit = z.coerce.number().int().positive().optional()
+
+/** "Commander=model-a,Bram=model-b" → { Commander: 'model-a', Bram: 'model-b' } */
+const AgentModelsSchema = z
+  .string()
+  .default('')
+  .transform((v, ctx) => {
+    const pairs = v.split(',').filter((p) => p.trim() !== '')
+    const entries = pairs.map((p) => p.split('=').map((x) => x.trim()))
+    if (entries.some((e) => e.length !== 2 || !e[0] || !e[1])) {
+      ctx.addIssue({ code: 'custom', message: 'expected Agent=model pairs separated by commas' })
+    }
+    return Object.freeze(Object.fromEntries(entries)) as Readonly<Record<string, string>>
+  })
 
 const EnvSchema = z.object({
   MC_HOST: z.string().min(1).default('127.0.0.1'),
@@ -24,6 +39,14 @@ const EnvSchema = z.object({
   LLM_BASE_URL: z.url().default('https://opencode.ai/inference/go/openai/v1'),
   LLM_MODEL: z.string().min(1).default('deepseek-v4.1-flash'),
   LLM_TIMEOUT_MS: durationMs(60000),
+  LLM_MODE: z.enum(LLM_MODES).default('live'),
+  LLM_AGENT_MODELS: AgentModelsSchema,
+  LLM_CASSETTE: z.string().min(1).optional(),
+  LLM_MAX_CALLS: optionalLimit,
+  LLM_MAX_TOKENS: optionalLimit,
+  LLM_RATE_PER_MIN: z.coerce.number().int().positive().default(60),
+  LLM_CONCURRENCY: z.coerce.number().int().positive().default(4),
+  LLM_STUB_LATENCY_MS: z.coerce.number().int().min(0).default(1500),
   VIEWER_PORT: port(3007),
   DASHBOARD_PORT: port(3100),
   SESSION_MS: durationMs(450000),
@@ -40,7 +63,20 @@ export interface AppConfig {
   readonly logDir: string
   readonly consoleFifo: string
   readonly mc: Readonly<{ host: string; port: number; version: string }>
-  readonly llm: Readonly<{ baseUrl: string; model: string; timeoutMs: number; apiKey: string | null }>
+  readonly llm: Readonly<{
+    mode: (typeof LLM_MODES)[number]
+    baseUrl: string
+    model: string
+    agentModels: Readonly<Record<string, string>>
+    timeoutMs: number
+    apiKey: string | null
+    cassette: string
+    maxCalls: number | null
+    maxTokens: number | null
+    ratePerMinute: number
+    concurrency: number
+    stubLatencyMs: number
+  }>
   readonly hearing: Readonly<{ whisper: number; talk: number; shout: number }>
   readonly sightRadius: number
   readonly orderRadius: number
@@ -72,10 +108,18 @@ export function loadConfig(env: Env): AppConfig {
     consoleFifo: e.MC_CONSOLE_FIFO ?? path.join(ROOT, 'server', 'console.fifo'),
     mc: Object.freeze({ host: e.MC_HOST, port: e.MC_PORT, version: e.MC_VERSION }),
     llm: Object.freeze({
+      mode: e.LLM_MODE,
       baseUrl: e.LLM_BASE_URL,
       model: e.LLM_MODEL,
+      agentModels: e.LLM_AGENT_MODELS,
       timeoutMs: e.LLM_TIMEOUT_MS,
       apiKey: e.OPENCODE_API_KEY ?? null,
+      cassette: e.LLM_CASSETTE ?? path.join(ROOT, 'logs', 'cassettes', 'default.jsonl'),
+      maxCalls: e.LLM_MAX_CALLS ?? null,
+      maxTokens: e.LLM_MAX_TOKENS ?? null,
+      ratePerMinute: e.LLM_RATE_PER_MIN,
+      concurrency: e.LLM_CONCURRENCY,
+      stubLatencyMs: e.LLM_STUB_LATENCY_MS,
     }),
     hearing: HEARING_RADII,
     sightRadius: SIGHT_RADIUS_BLOCKS,

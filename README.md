@@ -62,6 +62,10 @@ npm run demo                       # terminal 2, then open http://127.0.0.1:3100
 npm run record -- 370 recordings/raw/run.webm   # optional, terminal 3
 ```
 
+Without model access, `LLM_MODE=stub npm run demo` runs the same session with scripted replies.
+`LLM_MODE=record` saves real replies to a cassette and `LLM_MODE=replay` plays them back without
+network or cost; see `.env.example` for budgets, rate limits and per-agent models.
+
 To record with a real Minecraft client, start the demo with a start gate:
 
 ```bash
