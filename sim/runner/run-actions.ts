@@ -5,6 +5,7 @@ import type { ActState } from './end-state.js'
 import { fetchGameTicks, fetchInventories } from './game-state.js'
 import { ticksToMinutes } from './evaluate.js'
 import type { Handles, RunContext } from './run-context.js'
+import { bindInvoker } from './skill-invoker.js'
 
 export interface ActRunner {
   readonly state: () => ActState
@@ -36,6 +37,7 @@ export function startAct(ctx: RunContext, handles: Handles): ActRunner {
     clock: ctx.services.clock,
     record: ctx.log.record,
     signal: abort.signal,
+    invokeSkill: bindInvoker(ctx.services.createSkillInvoker(bodies), abort.signal),
   }).then(
     () => {
       state = { state: 'done', atMs: ctx.services.clock.now() }
