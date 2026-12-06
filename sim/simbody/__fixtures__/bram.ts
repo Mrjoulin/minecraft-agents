@@ -24,7 +24,7 @@ async function buildFurnace(b: SimBodyHandle): Promise<void> {
   await must(b, 'collect_logs', { count: LOGS })
   await goToPlace(b, 'camp')
   await must(b, 'craft', { item: 'wooden_pickaxe', count: 1 })
-  await must(b, 'mine_block', { block: 'stone', n: STONE })
+  await must(b, 'mine_block', { block: 'stone', count: STONE })
   for (const tool of ['stone_pickaxe', 'stone_axe', 'stone_sword', 'furnace']) {
     await must(b, 'craft', { item: tool, count: 1 })
   }
@@ -68,7 +68,7 @@ async function huntPearls(b: SimBodyHandle, gates: Gates): Promise<void> {
   await goToPlace(b, 'nether_portal_site')
   await must(b, 'use_portal')
   await must(b, 'explore', { target: 'enderman' })
-  await until(b, { item: 'ender_pearl', count: PEARLS_EACH }, 'kill_enderman', { n: 4 })
+  await until(b, { item: 'ender_pearl', count: PEARLS_EACH }, 'kill_enderman', { count: 4 })
   await goToPlace(b, 'nether_hub')
   await must(b, 'use_portal')
   await goToPlace(b, 'camp')

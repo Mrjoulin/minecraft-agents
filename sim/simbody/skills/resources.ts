@@ -87,7 +87,7 @@ function requiredTool(facts: Facts, block: string): string | null {
 interface DigJob {
   readonly skill: string
   readonly block: string
-  readonly n: number
+  readonly count: number
   /** Multiplies the time per block (a diamond takes longer than coal). */
   readonly effort: number
   /** Multiplies the success rate: lava and cave-ins are likelier deeper down. */
@@ -101,11 +101,11 @@ function digPlan(ctx: SimCtx, job: DigJob): Planned<Inventory> {
     return refuse('TARGET_GONE', `no ${job.block} at ${view.place.name}`)
   const timing = ctx.sim.timing(job.skill)
   return {
-    seconds: job.n * timing.seconds * job.effort * toolSpeedFactor(view.me.inventory, 'pickaxe'),
+    seconds: job.count * timing.seconds * job.effort * toolSpeedFactor(view.me.inventory, 'pickaxe'),
     successRate: timing.successRate * job.safety,
     failDamage: job.safety < 1 ? DIG_LAVA_DAMAGE : 0,
     commit(state) {
-      const drops = rollBlockDrops(ctx.sim.rng, job.block, job.n)
+      const drops = rollBlockDrops(ctx.sim.rng, job.block, job.count)
       return done(gain(state, ctx.agent, drops), drops)
     },
   }
@@ -140,20 +140,20 @@ export const collectLogs = defineSimSkill({
 
 export const mineBlock = defineSimSkill({
   name: 'mine_block',
-  description: 'Mine n blocks of one type at this place; needs the right pickaxe tier',
-  args: z.object({ block: z.string().min(1), n: COUNT }),
+  description: 'Mine count blocks of one type at this place; needs the right pickaxe tier',
+  args: z.strictObject({ block: z.string().min(1), count: COUNT }),
   failsWith: 'TARGET_GONE',
   failDetail: 'the blocks could not be reached',
   preconditions: (ctx, args) =>
     toolMissing(viewOf(ctx).me.inventory, requiredTool(ctx.sim.facts, args.block)),
   plan: (ctx, args) =>
-    digPlan(ctx, { skill: 'mine_block', block: args.block, n: args.n, effort: 1, safety: 1 }),
+    digPlan(ctx, { skill: 'mine_block', block: args.block, count: args.count, effort: 1, safety: 1 }),
 })
 
 export const branchMine = defineSimSkill({
   name: 'branch_mine',
-  description: 'Tunnel for an ore and bring back n pieces; ore is coal, iron, gold or diamond',
-  args: z.object({ ore: z.enum(ORE_NAMES), n: COUNT, y: z.number().int().optional() }),
+  description: 'Tunnel for an ore and bring back count pieces; ore is coal, iron, gold or diamond',
+  args: z.strictObject({ ore: z.enum(ORE_NAMES), count: COUNT, y: z.number().int().optional() }),
   failsWith: 'DANGER',
   failDetail: 'lava or a cave-in stopped the tunnel',
   preconditions: (ctx, args) =>
@@ -164,7 +164,7 @@ export const branchMine = defineSimSkill({
     return digPlan(ctx, {
       skill: 'branch_mine',
       block: info.block,
-      n: args.n,
+      count: args.count,
       effort: info.effort,
       safety: info.safety,
     })
@@ -173,8 +173,8 @@ export const branchMine = defineSimSkill({
 
 export const hunt = defineSimSkill({
   name: 'hunt',
-  description: 'Kill n animals of one kind (cow, pig, sheep, chicken) and collect the drops',
-  args: z.object({ animal: z.enum(['cow', 'pig', 'sheep', 'chicken']), n: COUNT }),
+  description: 'Kill count animals of one kind (cow, pig, sheep, chicken) and collect the drops',
+  args: z.strictObject({ animal: z.enum(['cow', 'pig', 'sheep', 'chicken']), count: COUNT }),
   failsWith: 'TARGET_GONE',
   failDetail: 'the animals ran away',
   preconditions: () => [],
@@ -184,9 +184,9 @@ export const hunt = defineSimSkill({
     if (!hasFeature(view.place, args.animal))
       return refuse('TARGET_GONE', `no ${args.animal} at ${view.place.name}`)
     return {
-      seconds: args.n * ctx.sim.timing('hunt').seconds,
+      seconds: args.count * ctx.sim.timing('hunt').seconds,
       commit(state) {
-        const loot = rollAnimalLoot(ctx.sim.rng, drops, args.n)
+        const loot = rollAnimalLoot(ctx.sim.rng, drops, args.count)
         return done(gain(state, ctx.agent, loot), loot)
       },
     }
@@ -203,8 +203,8 @@ function rollAnimalLoot(rng: Rng, drops: readonly AnimalDrop[], animals: number)
 
 export const shear = defineSimSkill({
   name: 'shear',
-  description: 'Shear n sheep for wool without killing them',
-  args: z.object({ n: COUNT }),
+  description: 'Shear count sheep for wool without killing them',
+  args: z.strictObject({ count: COUNT }),
   failsWith: 'TARGET_GONE',
   failDetail: 'the sheep ran off',
   preconditions: (ctx) => needItems(viewOf(ctx), 'shears'),
@@ -212,9 +212,9 @@ export const shear = defineSimSkill({
     const view = viewOf(ctx)
     if (!hasFeature(view.place, 'sheep')) return refuse('TARGET_GONE', `no sheep at ${view.place.name}`)
     return {
-      seconds: args.n * ctx.sim.timing('shear').seconds,
+      seconds: args.count * ctx.sim.timing('shear').seconds,
       commit(state) {
-        const wool = Array.from({ length: args.n }, () =>
+        const wool = Array.from({ length: args.count }, () =>
           ctx.sim.rng.int(WOOL_PER_SHEEP_MIN, WOOL_PER_SHEEP_MAX),
         ).reduce((a, b) => a + b, 0)
         return done(gain(state, ctx.agent, { white_wool: wool }), { wool })
@@ -226,7 +226,7 @@ export const shear = defineSimSkill({
 export const farmCrops = defineSimSkill({
   name: 'farm_crops',
   description: 'Plant, wait for and harvest wheat on farmland',
-  args: z.object({}),
+  args: z.strictObject({}),
   failsWith: 'TARGET_GONE',
   failDetail: 'the crops did not grow',
   preconditions: () => [],
@@ -246,7 +246,7 @@ export const farmCrops = defineSimSkill({
 export const fillBucket = defineSimSkill({
   name: 'fill_bucket',
   description: 'Fill an empty bucket from a water or lava source at this place',
-  args: z.object({ liquid: z.enum(['water', 'lava']) }),
+  args: z.strictObject({ liquid: z.enum(['water', 'lava']) }),
   failsWith: 'DANGER',
   failDetail: 'the liquid splashed back',
   preconditions: (ctx) => needItems(viewOf(ctx), 'bucket'),

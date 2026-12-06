@@ -15,15 +15,26 @@ import {
 } from '../state.js'
 import { needItems, viewOf, type View } from './view.js'
 
-const PlaceArgs = z.object({ place: z.string().min(1) })
+const PlaceArgs = z.strictObject({ place: z.string().min(1) })
 // The shape of the real `go_to` (`src/body/skills/prototype/skills.ts` on s1-skill-runtime).
 const GoToArgs = z.object({
   position: PositionSchema,
   range: z.number().optional(),
   timeoutMs: z.number().positive().optional(),
 })
-const ExploreArgs = z.object({ target: z.string().min(1) })
-const PlaceBlockArgs = z.object({ item: z.string().min(1) })
+// Shared with the scenario suite (sim/scenarios/README.md, "Skill argument shapes"). Provisional: no real
+// skill implements these yet; when a lane lands one, it changes the shape here and in the scenarios.
+const ExploreArgs = z.strictObject({
+  /** A place name or a feature to look for (village, fortress, lava...). */
+  target: z.string().min(1),
+  /** How far to search; SimBody has no distances inside a dimension, so it is accepted and ignored. */
+  radius: z.number().positive().optional(),
+})
+const PlaceBlockArgs = z.strictObject({
+  item: z.string().min(1),
+  /** Where to put it; SimBody places at the agent's place, so it is accepted and ignored. */
+  position: PositionSchema.optional(),
+})
 
 /** True when walking into the portal at `from` takes you somewhere (it is lit, or the End frames are full). */
 function portalUsable(state: SimState, from: Place): boolean {
@@ -177,7 +188,7 @@ export const usePortal = defineSimSkill({
   name: 'use_portal',
   description:
     'Step through the portal you stand at (Nether portal, or the End portal once its frames are full)',
-  args: z.object({}),
+  args: z.strictObject({}),
   failsWith: 'NO_PATH',
   failDetail: 'the portal did not take the agent',
   preconditions: () => [],

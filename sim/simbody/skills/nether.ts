@@ -23,7 +23,7 @@ const COUNT = z.number().int().min(1).max(256)
 const BLAZE_DAMAGE = 5
 const ENDERMAN_DAMAGE = 6
 const ANY_SWORD = 'wooden_sword'
-const NO_ARGS = z.object({})
+const NO_ARGS = z.strictObject({})
 
 /** Lights the portal at the portal site by spending `cost`; `returned` goes back to the inventory. */
 function lightPortal(
@@ -84,15 +84,15 @@ function countHits(rng: Rng, tries: number, chance: number): number {
   return Array.from({ length: tries }, () => rng.chance(chance)).filter(Boolean).length
 }
 
-function mobHunt(ctx: SimCtx, args: { n: number }, spec: HuntSpec): Planned<{ killed: number }> {
+function mobHunt(ctx: SimCtx, args: { count: number }, spec: HuntSpec): Planned<{ killed: number }> {
   const view = viewOf(ctx)
   if (!hasFeature(view.place, spec.mob)) return refuse('TARGET_GONE', `no ${spec.mob} at ${view.place.name}`)
   return {
-    seconds: args.n * ctx.sim.timing(spec.skill).seconds,
+    seconds: args.count * ctx.sim.timing(spec.skill).seconds,
     failDamage: spec.damage,
     commit(state) {
-      const drops = countHits(ctx.sim.rng, args.n, spec.dropChance)
-      return done(gain(state, ctx.agent, { [spec.drop]: drops }), { killed: args.n, [spec.drop]: drops })
+      const drops = countHits(ctx.sim.rng, args.count, spec.dropChance)
+      return done(gain(state, ctx.agent, { [spec.drop]: drops }), { killed: args.count, [spec.drop]: drops })
     },
   }
 }
@@ -122,8 +122,8 @@ const ENDERMAN: HuntSpec = {
 
 export const killBlaze = defineSimSkill({
   name: 'kill_blaze',
-  description: 'Kill n blazes at a fortress; each drops a blaze rod about half the time',
-  args: z.object({ n: COUNT }),
+  description: 'Kill count blazes at a fortress; each drops a blaze rod about half the time',
+  args: z.strictObject({ count: COUNT }),
   failsWith: 'DANGER',
   failDetail: 'the blazes overwhelmed the agent',
   preconditions: (ctx) => toolMissing(viewOf(ctx).me.inventory, ANY_SWORD),
@@ -132,8 +132,8 @@ export const killBlaze = defineSimSkill({
 
 export const killEnderman = defineSimSkill({
   name: 'kill_enderman',
-  description: 'Kill n endermen; each drops an ender pearl about half the time',
-  args: z.object({ n: COUNT }),
+  description: 'Kill count endermen; each drops an ender pearl about half the time',
+  args: z.strictObject({ count: COUNT }),
   failsWith: 'DANGER',
   failDetail: 'the enderman teleported and struck back',
   preconditions: (ctx) => toolMissing(viewOf(ctx).me.inventory, ANY_SWORD),
