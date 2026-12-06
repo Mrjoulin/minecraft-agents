@@ -51,6 +51,10 @@ Download the official 1.21.4 `server.jar` from Mojang into `server/`, create `se
 `eula=true` once you have read and accepted the Minecraft EULA, and use `online-mode=false` with `server-ip=127.0.0.1`.
 
 ```bash
+./scripts/configure-server.sh      # once: RCON (password saved to .env) and the lean test profile
+```
+
+```bash
 ./scripts/start-server.sh          # terminal 1
 ```
 

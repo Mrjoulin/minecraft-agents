@@ -22,4 +22,4 @@ console.log(
   kit.handle.body.isBuilt(door.bottom, DOOR),
 )
 console.log('heap MB', Math.round(process.memoryUsage().heapUsed / 1e6))
-finish(kit)
+await finish(kit)

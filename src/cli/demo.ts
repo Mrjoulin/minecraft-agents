@@ -10,7 +10,7 @@ import { createSpeechBus } from '../coordination/index.js'
 import {
   DEMO_ROSTER,
   announce,
-  createFifoConsole,
+  createServerConsole,
   manageSpectators,
   mirrorToGameChat,
   revealTruth,
@@ -58,7 +58,10 @@ function createSession(): Session {
   const config = loadConfig(readProcessEnv())
   const clock = systemClock
   const log = createRunLog({ logDir: config.logDir, clock })
-  const world: WorldDeps = { console: createFifoConsole(config.consoleFifo), record: log.record, clock }
+  const serverConsole = createServerConsole(config, (command, err) => {
+    log.record('error', { where: 'server-console', command, message: errorMessage(err) })
+  })
+  const world: WorldDeps = { console: serverConsole, record: log.record, clock }
   const bus = createSpeechBus({
     radii: config.hearing,
     orderRadius: config.orderRadius,
@@ -151,6 +154,7 @@ async function playSession(s: Session, crew: Crew): Promise<void> {
 
 async function main(): Promise<void> {
   const session = createSession()
+  await session.world.console.ready()
   const dashboard = startDashboard({
     subscribe: session.log.subscribe,
     port: session.config.dashboardPort,
@@ -173,6 +177,7 @@ async function main(): Promise<void> {
     throw err
   } finally {
     dashboard.close()
+    await session.world.console.close()
   }
 }
 

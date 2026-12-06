@@ -35,6 +35,9 @@ const EnvSchema = z.object({
   MC_PORT: port(25565),
   MC_VERSION: z.string().min(1).default('1.21.4'),
   MC_CONSOLE_FIFO: z.string().min(1).optional(),
+  RCON_HOST: z.string().min(1).optional(),
+  RCON_PORT: port(25575),
+  RCON_PASSWORD: z.string().min(1).optional(),
   OPENCODE_API_KEY: z.string().min(1).optional(),
   LLM_BASE_URL: z.url().default('https://opencode.ai/inference/go/openai/v1'),
   LLM_MODEL: z.string().min(1).default('deepseek-v4.1-flash'),
@@ -62,6 +65,8 @@ export interface AppConfig {
   readonly root: string
   readonly logDir: string
   readonly consoleFifo: string
+  /** Null when no RCON password is set; the console pipe is used instead. */
+  readonly rcon: Readonly<{ host: string; port: number; password: string }> | null
   readonly mc: Readonly<{ host: string; port: number; version: string }>
   readonly llm: Readonly<{
     mode: (typeof LLM_MODES)[number]
@@ -106,6 +111,9 @@ export function loadConfig(env: Env): AppConfig {
     root: ROOT,
     logDir: path.join(ROOT, 'logs'),
     consoleFifo: e.MC_CONSOLE_FIFO ?? path.join(ROOT, 'server', 'console.fifo'),
+    rcon: e.RCON_PASSWORD
+      ? Object.freeze({ host: e.RCON_HOST ?? e.MC_HOST, port: e.RCON_PORT, password: e.RCON_PASSWORD })
+      : null,
     mc: Object.freeze({ host: e.MC_HOST, port: e.MC_PORT, version: e.MC_VERSION }),
     llm: Object.freeze({
       mode: e.LLM_MODE,

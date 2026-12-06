@@ -24,4 +24,4 @@ console.log(
   'pathError',
   body.lastPathError(),
 )
-finish(kit)
+await finish(kit)

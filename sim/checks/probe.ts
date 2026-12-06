@@ -24,4 +24,4 @@ console.log(
     .join(' '),
 )
 console.log('standing on', bot.blockAt(p.offset(0, -1, 0))?.name)
-finish(kit)
+await finish(kit)
