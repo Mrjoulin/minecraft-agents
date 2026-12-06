@@ -18,7 +18,7 @@ const HEADROOM = 2
 type Bot = BodyContext['bot']
 type ShelterOutcome = 'sheltered' | 'blocked' | 'interrupted'
 
-function fullBlock(block: Block | null): boolean {
+export function fullBlock(block: Block | null): boolean {
   return (
     block?.boundingBox === 'block' &&
     block.shapes.some(

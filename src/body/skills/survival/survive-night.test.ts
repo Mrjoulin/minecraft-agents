@@ -75,6 +75,8 @@ function fixture(refuge = START, start = START, hasBed = false) {
     thunderState: 0,
     isSleeping: false,
     getControlState: () => false,
+    currentWindow: null,
+    inventory: { items: () => [], selectedItem: null },
     isABed: (block: Block) => block.name.endsWith('_bed'),
     findBlocks: () => (hasBed ? [bed.position] : []),
     blockAt,

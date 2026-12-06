@@ -1,7 +1,8 @@
-import { failed, succeeded, type SkillSpec } from '../../../contracts/index.js'
+import { failed, succeeded, type SkillResult, type SkillSpec } from '../../../contracts/index.js'
 import { isNight } from '../../../knowledge/index.js'
 import { errorMessage } from '../../../runtime/index.js'
 import type { BodyContext } from '../../context.js'
+import { buildShelter, canLeaveShelter, type BuiltShelter } from './build-shelter.js'
 import { observeHazard } from './hazards.js'
 import { NO_ARGS } from './inventory.js'
 import { isSheltered, reachShelter } from './shelter.js'
@@ -13,6 +14,7 @@ const WAKE_CONFIRMATION_MS = 1_500
 const NIGHT_TIMEOUT_MS = 25 * 60_000
 const MS_PER_SECOND = 1_000
 
+type Refuge = 'observed' | BuiltShelter
 type Outcome = { readonly method: 'sleep' | 'shelter'; readonly day: number }
 type ObservedTime = { readonly day: number; readonly timeOfDay: number; readonly isDay: boolean }
 
@@ -53,9 +55,23 @@ async function tryBed(ctx: BodyContext, day: number, signal: AbortSignal) {
   return dawnAfter(ctx.bot.time, day)
 }
 
+async function seekRefuge(ctx: BodyContext, signal: AbortSignal): Promise<SkillResult<Refuge>> {
+  const refuge = await reachShelter(ctx, signal)
+  if (refuge === 'interrupted') return failed('CANCELLED', 'Refuge movement was interrupted', 0)
+  if (refuge === 'sheltered') return succeeded('observed', 0)
+
+  const built = await buildShelter(ctx, signal)
+  if (built === 'interrupted') return failed('CANCELLED', 'Refuge construction was interrupted', 0)
+  if (built === 'timeout') return failed('TIMEOUT', 'Shelter block placement was not confirmed', 0)
+  if (built === 'unsafe') return failed('DANGER', 'Refuge construction no longer has safe footing', 0)
+  if (built === 'blocked')
+    return failed('NO_PATH', 'No usable bed, observed refuge, or safe construction site', 0)
+  return succeeded(built, 0)
+}
+
 async function awaitDawn(ctx: BodyContext, signal: AbortSignal) {
   const { bot } = ctx
-  let sheltered = false
+  let sheltered: Refuge | undefined
   let triedBed = false
   let nightDay: number | undefined
   for (;;) {
@@ -67,6 +83,10 @@ async function awaitDawn(ctx: BodyContext, signal: AbortSignal) {
     if (sheltered && !isSheltered(bot, bot.entity.position.floored())) {
       return failed('DANGER', 'The observed refuge lost cover before dawn', 0)
     }
+    if (sheltered && sheltered !== 'observed') {
+      if (bot.pathfinder.goal !== null) return failed('CANCELLED', 'Refuge stance was interrupted', 0)
+      if (!canLeaveShelter(bot, sheltered)) return failed('DANGER', 'The refuge exit is no longer clear', 0)
+    }
     if (sheltered && dawnAfter(time, nightDay))
       return succeeded<Outcome>({ method: 'shelter', day: time.day }, 0)
     if (!triedBed && nightDay !== undefined && canSleepHere(ctx)) {
@@ -75,10 +95,9 @@ async function awaitDawn(ctx: BodyContext, signal: AbortSignal) {
         return succeeded<Outcome>({ method: 'sleep', day: time.day }, 0)
     }
     if (!sheltered) {
-      const refuge = await reachShelter(ctx, signal)
-      if (refuge === 'interrupted') return failed('CANCELLED', 'Refuge movement was interrupted', 0)
-      if (refuge === 'blocked') return failed('NO_PATH', 'No nearby observed refuge or usable bed', 0)
-      sheltered = true
+      const refuge = await seekRefuge(ctx, signal)
+      if (!refuge.ok) return refuge
+      sheltered = refuge.out
     }
     await waitToObserve(ctx, signal)
   }
@@ -87,7 +106,7 @@ async function awaitDawn(ctx: BodyContext, signal: AbortSignal) {
 /** Sleeps or waits under observed cover until the next dawn after a night has been observed. */
 export const surviveNightSkill: SkillSpec<BodyContext, Record<string, never>, Outcome> = {
   name: 'survive_night',
-  description: 'Rest in a nearby bed or shelter under known cover until dawn',
+  description: 'Rest in a nearby bed, known shelter, or refuge built from carried blocks until dawn',
   args: NO_ARGS,
   preconditions: () => [],
   estimate: () => ({ seconds: NIGHT_TIMEOUT_MS / MS_PER_SECOND }),
