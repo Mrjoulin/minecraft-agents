@@ -1,6 +1,7 @@
 // Demo scenario: Commander + 3 hidden-persona workers build a hut next to camp; night falls mid-session.
 // This file only wires modules together; all logic lives in the modules.
 import { startDashboard } from '../../apps/dashboard/index.js'
+import { createHutStubPolicy } from '../../sim/stubs/index.js'
 import { createCommander, createWorker, type Commander, type Worker } from '../agents/index.js'
 import { createBotBody, startViewer, type BotBody } from '../body/index.js'
 import { loadConfig, readProcessEnv, type AppConfig } from '../config/index.js'
@@ -69,7 +70,8 @@ function createSession(): Session {
     onListenerError: (name, err) =>
       log.record('error', { agent: name, where: 'hear', message: errorMessage(err) }),
   })
-  const llm = createLlmClient({ settings: config.llm, record: log.record, clock })
+  const stub = config.llm.mode === 'stub' ? createHutStubPolicy() : undefined
+  const llm = createLlmClient({ settings: config.llm, record: log.record, clock, stub })
   return { config, log, world, bus, llm, blueprint: createHutBlueprint(CAMP.hut) }
 }
 

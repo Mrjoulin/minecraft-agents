@@ -1,51 +1,83 @@
-import { describe, expect, it, vi } from 'vitest'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import type { EventData, EventKind } from '../contracts/index.js'
-import { createLlmClient, type LlmSettings } from './client.js'
+import { createLlmClient, type LlmSettings, type StubPolicy } from './client.js'
+import { openCassette } from './cassette.js'
 import { parseJsonBody, parseJsonReply } from './parse-json.js'
 
-const settings: LlmSettings = { baseUrl: 'http://llm.test/v1', model: 'm', timeoutMs: 1000, apiKey: 'k' }
-const clock = { now: () => 0, sleep: () => Promise.resolve() }
+const dirs: string[] = []
+afterEach(() => {
+  dirs.splice(0).forEach((d) => {
+    fs.rmSync(d, { recursive: true, force: true })
+  })
+})
+const tempCassette = () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mas-llm-'))
+  dirs.push(dir)
+  return path.join(dir, 'c', 'tape.jsonl')
+}
+
+const base: LlmSettings = {
+  mode: 'live',
+  baseUrl: 'http://llm.test/v1',
+  model: 'm',
+  agentModels: {},
+  timeoutMs: 1000,
+  apiKey: 'k',
+  cassette: '/nonexistent/tape.jsonl',
+  maxCalls: null,
+  maxTokens: null,
+  ratePerMinute: 1000,
+  concurrency: 4,
+  stubLatencyMs: 0,
+}
+const clock = { now: () => 0, sleep: vi.fn(() => Promise.resolve()) }
 
 const reply = (content: string | null, status = 200) =>
   new Response(JSON.stringify({ choices: [{ message: { content } }], usage: { total_tokens: 42 } }), {
     status,
   })
 
-function setup(responses: Response[], overrides: Partial<LlmSettings> = {}) {
+function setup(responses: Response[], overrides: Partial<LlmSettings> = {}, stub?: StubPolicy) {
   const events: { kind: EventKind; data?: EventData }[] = []
   const record = (kind: EventKind, data?: EventData) => {
     events.push({ kind, data })
     return { t: 0, kind, ...data }
   }
-  const fetch = vi.fn(() => Promise.resolve(responses.shift() ?? reply(null)))
-  const client = createLlmClient({ settings: { ...settings, ...overrides }, record, clock, fetch })
+  const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(responses.shift() ?? reply(null)))
+  const client = createLlmClient({ settings: { ...base, ...overrides }, record, clock, fetch, stub })
   return { client, events, fetch }
 }
 
 const ReplySchema = z.object({ a: z.number() })
 const ask = { agent: 'Bram', system: 's', user: 'u', parse: (raw: unknown) => ReplySchema.parse(raw) }
+const sentModel = (fetch: ReturnType<typeof setup>['fetch']) => {
+  const body = fetch.mock.calls[0]?.[1]?.body
+  return (JSON.parse(typeof body === 'string' ? body : '{}') as { model?: string }).model
+}
 
-describe('parseJsonReply', () => {
-  it('tolerates fences and prose', () => {
+describe('parsing', () => {
+  it('tolerates fences and prose in replies and non-JSON bodies', () => {
     expect(parseJsonReply('```json\n{"a":1}\n```')).toEqual({ a: 1 })
     expect(parseJsonReply('Sure! {"a": {"b": 2}} done')).toEqual({ a: { b: 2 } })
     expect(() => parseJsonReply('no json here')).toThrow(/No JSON/)
-  })
-
-  it('parses HTTP bodies leniently', () => {
     expect(parseJsonBody('')).toBeNull()
     expect(parseJsonBody('<html>')).toBeNull()
-    expect(parseJsonBody('{"x":1}')).toEqual({ x: 1 })
   })
 })
 
-describe('createLlmClient', () => {
-  it('returns the validated reply and records the call', async () => {
-    const { client, events, fetch } = setup([reply('{"a": 1}')])
+describe('live mode', () => {
+  it('returns the validated reply, records the call and uses per-agent models', async () => {
+    const { client, events, fetch } = setup([reply('{"a": 1}')], { agentModels: { Bram: 'strong' } })
     await expect(client.askJson(ask)).resolves.toEqual({ a: 1 })
-    expect(events).toEqual([{ kind: 'llm', data: { agent: 'Bram', ms: 0, tokens: 42 } }])
-    expect(fetch).toHaveBeenCalledWith('http://llm.test/v1/chat/completions', expect.anything())
+    expect(events).toEqual([
+      { kind: 'llm', data: { agent: 'Bram', model: 'strong', mode: 'live', ms: 0, tokens: 42 } },
+    ])
+    expect(sentModel(fetch)).toBe('strong')
+    expect(client.usage()).toEqual({ calls: 1, tokens: 42 })
   })
 
   it('retries invalid replies and HTTP errors, then gives up', async () => {
@@ -55,14 +87,67 @@ describe('createLlmClient', () => {
     expect(events[1]?.data?.message).toMatch(/LLM HTTP 500: boom/)
   })
 
-  it('recovers when a later attempt succeeds', async () => {
-    const { client } = setup([reply('not json'), reply('{"a": 2}')])
-    await expect(client.askJson(ask)).resolves.toEqual({ a: 2 })
+  it('fails at once without an API key or when the budget is spent', async () => {
+    const noKey = setup([], { apiKey: null })
+    await expect(noKey.client.askJson(ask)).rejects.toThrow(/OPENCODE_API_KEY/)
+    expect(noKey.fetch).not.toHaveBeenCalled()
+
+    const limited = setup([reply('{"a": 1}'), reply('{"a": 2}')], { maxCalls: 1 })
+    await limited.client.askJson(ask)
+    await expect(limited.client.askJson(ask)).rejects.toThrow(/budget of 1 spent/)
+    expect(limited.fetch).toHaveBeenCalledTimes(1)
+
+    const tokens = setup([reply('{"a": 1}')], { maxTokens: 10 })
+    await tokens.client.askJson(ask)
+    await expect(tokens.client.askJson(ask)).rejects.toThrow(/token budget/)
+  })
+})
+
+describe('record and replay', () => {
+  it('records valid live replies and replays them without network', async () => {
+    const cassette = tempCassette()
+    const rec = setup([reply('{"a": "bad"}'), reply('{"a": 7}')], { mode: 'record', cassette })
+    await expect(rec.client.askJson(ask)).resolves.toEqual({ a: 7 })
+    expect(openCassette(cassette).size).toBe(1)
+
+    const play = setup([], { mode: 'replay', cassette })
+    await expect(play.client.askJson(ask)).resolves.toEqual({ a: 7 })
+    expect(play.fetch).not.toHaveBeenCalled()
+    expect(play.events[0]?.data?.mode).toBe('cassette')
   })
 
-  it('fails clearly without an API key', async () => {
-    const { client, fetch } = setup([], { apiKey: null })
-    await expect(client.askJson(ask)).rejects.toThrow(/OPENCODE_API_KEY/)
+  it('fails replay on a missing recording, and falls back to live in replay-or-live', async () => {
+    const cassette = tempCassette()
+    const play = setup([], { mode: 'replay', cassette })
+    await expect(play.client.askJson(ask)).rejects.toThrow(/No recorded reply/)
+
+    const mixed = setup([reply('{"a": 3}')], { mode: 'replay-or-live', cassette })
+    await expect(mixed.client.askJson(ask)).resolves.toEqual({ a: 3 })
+    const again = setup([], { mode: 'replay-or-live', cassette })
+    await expect(again.client.askJson(ask)).resolves.toEqual({ a: 3 })
+    expect(again.fetch).not.toHaveBeenCalled()
+  })
+
+  it('rejects a corrupt cassette', () => {
+    const cassette = tempCassette()
+    fs.mkdirSync(path.dirname(cassette), { recursive: true })
+    fs.writeFileSync(cassette, '{"key":"short","content":"x"}\n')
+    expect(() => openCassette(cassette)).toThrow(/line 1/)
+  })
+})
+
+describe('stub mode', () => {
+  it('answers from the policy after the simulated latency', async () => {
+    const policy = vi.fn(() => ({ a: 5 }))
+    const { client, fetch } = setup([], { mode: 'stub', stubLatencyMs: 250 }, policy)
+    await expect(client.askJson(ask)).resolves.toEqual({ a: 5 })
+    expect(clock.sleep).toHaveBeenCalledWith(250)
+    expect(policy).toHaveBeenCalledWith(expect.objectContaining({ agent: 'Bram', system: 's', user: 'u' }))
     expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('fails clearly without a policy', async () => {
+    const { client } = setup([], { mode: 'stub' })
+    await expect(client.askJson(ask)).rejects.toThrow(/needs a stub policy/)
   })
 })

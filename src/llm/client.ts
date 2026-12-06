@@ -1,19 +1,33 @@
-// OpenAI-compatible chat client that returns parsed and validated JSON objects.
-import { z } from 'zod'
-import type { RecordEvent } from '../contracts/index.js'
+// LLM gateway: one askJson call for every agent, with live / record / replay / stub modes,
+// per-agent models, a spending budget and a shared rate limit (task P3).
+import PQueue from 'p-queue'
+import type { LlmMode, RecordEvent } from '../contracts/index.js'
 import { errorMessage, type Clock } from '../runtime/index.js'
-import { parseJsonBody, parseJsonReply } from './parse-json.js'
+import { createBudget, type Budget } from './budget.js'
+import { cassetteKey, openCassette, type Cassette } from './cassette.js'
+import { parseJsonReply } from './parse-json.js'
+import { LlmFatalError, postChat, type Completion, type CompletionRequest } from './transport.js'
 
 const MAX_ATTEMPTS = 3
-const ERROR_SNIPPET_CHARS = 300
 const DEFAULT_TEMPERATURE = 0.7
 const DEFAULT_MAX_TOKENS = 1200
+const RATE_INTERVAL_MS = 60_000
 
 export interface LlmSettings {
+  readonly mode: LlmMode
   readonly baseUrl: string
   readonly model: string
+  /** Model overrides per agent name, e.g. a stronger model for the commander. */
+  readonly agentModels: Readonly<Record<string, string>>
   readonly timeoutMs: number
   readonly apiKey: string | null
+  readonly cassette: string
+  readonly maxCalls: number | null
+  readonly maxTokens: number | null
+  readonly ratePerMinute: number
+  readonly concurrency: number
+  /** Simulated thinking time in stub mode, so agents do not spin faster than with a real model. */
+  readonly stubLatencyMs: number
 }
 
 export interface AskJsonOptions<T> {
@@ -28,89 +42,113 @@ export interface AskJsonOptions<T> {
 
 export interface LlmClient {
   askJson<T>(options: AskJsonOptions<T>): Promise<T>
+  usage(): { readonly calls: number; readonly tokens: number }
 }
+
+/** Scripted replies for stub mode: returns the reply object an agent would get. */
+export type StubPolicy = (request: CompletionRequest) => unknown
 
 export interface LlmClientDeps {
   readonly settings: LlmSettings
   readonly record: RecordEvent
   readonly clock: Clock
   readonly fetch?: typeof globalThis.fetch
+  readonly stub?: StubPolicy
 }
 
-const CompletionSchema = z.object({
-  choices: z.array(z.object({ message: z.object({ content: z.string().nullish() }) })).min(1),
-  usage: z.object({ total_tokens: z.number() }).partial().nullish(),
-})
+type Source = 'live' | 'cassette' | 'stub'
 
-interface ChatRequest {
-  readonly messages: readonly { role: 'system' | 'user'; content: string }[]
-  readonly sessionId: string
-  readonly temperature: number
-  readonly maxTokens: number
+interface Gateway {
+  readonly settings: LlmSettings
+  readonly clock: Clock
+  readonly fetch: typeof globalThis.fetch
+  readonly cassette: Cassette | null
+  readonly stub: StubPolicy | undefined
+  readonly queue: PQueue
 }
 
-async function postChat(
-  settings: LlmSettings,
-  fetch: typeof globalThis.fetch,
-  request: ChatRequest,
-): Promise<{ content: string; tokens: number | null }> {
-  if (!settings.apiKey) throw new Error('Missing required env var OPENCODE_API_KEY (see .env.example)')
-  const res = await fetch(`${settings.baseUrl}/chat/completions`, {
-    method: 'POST',
-    signal: AbortSignal.timeout(settings.timeoutMs),
-    headers: {
-      Authorization: `Bearer ${settings.apiKey}`,
-      'Content-Type': 'application/json',
-      'User-Agent': 'minecraft-mas/0.1',
-      'x-opencode-session': request.sessionId,
-    },
-    body: JSON.stringify({
-      model: settings.model,
-      messages: request.messages,
-      temperature: request.temperature,
-      max_tokens: request.maxTokens,
-      response_format: { type: 'json_object' },
+async function complete(g: Gateway, request: CompletionRequest): Promise<Completion & { source: Source }> {
+  const { mode } = g.settings
+  if (mode === 'stub') {
+    if (!g.stub) throw new LlmFatalError('LLM_MODE=stub needs a stub policy')
+    await g.clock.sleep(g.settings.stubLatencyMs)
+    return { content: JSON.stringify(g.stub(request)), tokens: 0, source: 'stub' }
+  }
+  const recorded =
+    mode === 'replay' || mode === 'replay-or-live' ? g.cassette?.get(cassetteKey(request)) : undefined
+  if (recorded !== undefined) return { content: recorded, tokens: 0, source: 'cassette' }
+  if (mode === 'replay') throw new LlmFatalError(`No recorded reply for ${request.agent} (LLM_MODE=replay)`)
+  const live = await g.queue.add(() => postChat(g.settings, g.fetch, request))
+  return { ...live, source: 'live' }
+}
+
+function createGateway(deps: LlmClientDeps): Gateway {
+  const { settings } = deps
+  const usesCassette =
+    settings.mode === 'record' || settings.mode === 'replay' || settings.mode === 'replay-or-live'
+  return {
+    settings,
+    clock: deps.clock,
+    fetch: deps.fetch ?? globalThis.fetch,
+    cassette: usesCassette ? openCassette(settings.cassette) : null,
+    stub: deps.stub,
+    queue: new PQueue({
+      concurrency: settings.concurrency,
+      intervalCap: settings.ratePerMinute,
+      interval: RATE_INTERVAL_MS,
     }),
-  })
-  const text = await res.text()
-  if (!res.ok) throw new Error(`LLM HTTP ${res.status}: ${text.slice(0, ERROR_SNIPPET_CHARS)}`)
-  const payload = CompletionSchema.safeParse(parseJsonBody(text))
-  const content = payload.success ? payload.data.choices[0]?.message.content : null
-  if (!payload.success || !content) throw new Error('LLM returned empty content')
-  return { content, tokens: payload.data.usage?.total_tokens ?? null }
+  }
 }
 
-export function createLlmClient({
-  settings,
-  record,
-  clock,
-  fetch = globalThis.fetch,
-}: LlmClientDeps): LlmClient {
+async function attempt<T>(
+  g: Gateway,
+  budget: Budget,
+  request: CompletionRequest,
+  options: AskJsonOptions<T>,
+) {
+  budget.check()
+  const started = g.clock.now()
+  const { content, tokens, source } = await complete(g, request)
+  if (source === 'live') budget.spend(tokens)
+  const parsed = options.parse(parseJsonReply(content))
+  if (source === 'live' && g.cassette) g.cassette.put(cassetteKey(request), content)
+  return { parsed, ms: g.clock.now() - started, tokens, source }
+}
+
+export function createLlmClient(deps: LlmClientDeps): LlmClient {
+  const gateway = createGateway(deps)
+  const budget = createBudget(deps.settings)
+  const { record } = deps
+
   async function askJson<T>(options: AskJsonOptions<T>): Promise<T> {
-    const request: ChatRequest = {
-      messages: [
-        { role: 'system', content: options.system },
-        { role: 'user', content: options.user },
-      ],
-      sessionId: `mas-${options.agent}`,
+    const request: CompletionRequest = {
+      agent: options.agent,
+      model: deps.settings.agentModels[options.agent] ?? deps.settings.model,
+      system: options.system,
+      user: options.user,
       temperature: options.temperature ?? DEFAULT_TEMPERATURE,
       maxTokens: options.maxTokens ?? DEFAULT_MAX_TOKENS,
     }
     let lastError = ''
-    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-      const started = clock.now()
+    for (let n = 1; n <= MAX_ATTEMPTS; n++) {
       try {
-        const { content, tokens } = await postChat(settings, fetch, request)
-        const parsed = options.parse(parseJsonReply(content))
-        record('llm', { agent: options.agent, ms: clock.now() - started, tokens })
-        return parsed
+        const r = await attempt(gateway, budget, request, options)
+        record('llm', {
+          agent: options.agent,
+          model: request.model,
+          mode: r.source,
+          ms: r.ms,
+          tokens: r.tokens,
+        })
+        return r.parsed
       } catch (err) {
         lastError = errorMessage(err)
-        record('error', { agent: options.agent, where: 'llm', attempt, message: lastError })
+        record('error', { agent: options.agent, where: 'llm', attempt: n, message: lastError })
+        if (err instanceof LlmFatalError) throw err
       }
     }
     throw new Error(`LLM failed for ${options.agent} after ${MAX_ATTEMPTS} attempts: ${lastError}`)
   }
 
-  return Object.freeze({ askJson })
+  return Object.freeze({ askJson, usage: () => budget.used() })
 }

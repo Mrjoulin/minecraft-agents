@@ -39,4 +39,27 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ MC_PORT: 'not-a-port' })).toThrow(/Invalid configuration.*MC_PORT/s)
     expect(() => loadConfig({ LLM_BASE_URL: 'nope' })).toThrow(/LLM_BASE_URL/)
   })
+
+  it('reads LLM gateway settings', () => {
+    const llm = loadConfig({
+      LLM_MODE: 'replay',
+      LLM_AGENT_MODELS: 'Commander=strong-model, Bram=cheap',
+      LLM_MAX_CALLS: '500',
+      LLM_RATE_PER_MIN: '30',
+      LLM_CASSETTE: '/tmp/tape.jsonl',
+    }).llm
+    expect(llm).toMatchObject({
+      mode: 'replay',
+      agentModels: { Commander: 'strong-model', Bram: 'cheap' },
+      maxCalls: 500,
+      maxTokens: null,
+      ratePerMinute: 30,
+      concurrency: 4,
+      cassette: '/tmp/tape.jsonl',
+    })
+    expect(loadConfig({}).llm).toMatchObject({ mode: 'live', agentModels: {}, maxCalls: null })
+    expect(loadConfig({}).llm.cassette.endsWith('logs/cassettes/default.jsonl')).toBe(true)
+    expect(() => loadConfig({ LLM_MODE: 'psychic' })).toThrow(/LLM_MODE/)
+    expect(() => loadConfig({ LLM_AGENT_MODELS: 'Commander' })).toThrow(/Agent=model/)
+  })
 })
