@@ -9,6 +9,7 @@ import {
 import { errorMessage, position, type Position } from '../../../runtime/index.js'
 import { toPosition, type BodyContext } from '../../context.js'
 import { watchDragonEncounter } from './dragon-encounter-observation.js'
+import { createEndWalkStep } from './end-walk-step.js'
 
 const Args = z.strictObject({})
 const SIGHT_RANGE = 120
@@ -38,7 +39,7 @@ interface EncounterActions {
     signal: AbortSignal,
   ) => Promise<SkillResult<unknown>>
   /** Walks only the supplied level segment, with collision checks and without rerouting or jumping. */
-  readonly walkStep: (
+  readonly walkStep?: (
     ctx: Ctx,
     from: Position,
     to: Position,
@@ -49,7 +50,7 @@ interface EncounterActions {
 interface Encounter {
   readonly ctx: Ctx
   readonly target: Entity
-  readonly actions: EncounterActions
+  readonly actions: Required<EncounterActions>
 }
 type Segment = { readonly from: Position; readonly to: Position }
 type Decision = 'ranged' | 'melee' | 'approach' | 'wait'
@@ -179,8 +180,9 @@ async function engage(encounter: Encounter, signal: AbortSignal): Promise<SkillR
 
 /** Fight delegates are bounded, signal-aware single actions that settle after releasing controls. */
 export function createDragonFightSkill(
-  actions: EncounterActions,
+  provided: EncounterActions,
 ): SkillSpec<Ctx, z.infer<typeof Args>, EncounterOutput> {
+  const actions = { ...provided, walkStep: provided.walkStep ?? createEndWalkStep(provided.inspectFooting) }
   return {
     name: 'fight_dragon',
     description: 'Fight a locally observed Ender Dragon and verify its death.',
