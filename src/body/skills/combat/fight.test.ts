@@ -7,6 +7,9 @@ import type { BodyContext } from '../../context.js'
 import { fight } from './index.js'
 
 const TARGET_ID = 17
+const FIGHT_DEADLINE_MS = 12_000
+const OTHER_DEATH_MS = FIGHT_DEADLINE_MS - 50
+const TARGET_DEATH_MS = FIGHT_DEADLINE_MS - 10
 
 function fixture(distance = 2) {
   const target = { id: TARGET_ID, isValid: true, height: 2, position: new Vec3(distance, 64, 0) }
@@ -112,6 +115,58 @@ describe('fight', () => {
     } finally {
       endCooldown?.()
     }
+  })
+
+  it('finishes shield recovery on exact death before the caller deadline', async () => {
+    vi.useFakeTimers()
+    try {
+      const { ctx, bot, target } = fixture()
+      const started = Date.now()
+      const clock = {
+        now: () => Date.now() - started,
+        sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+      }
+      const caller = new AbortController()
+      setTimeout(() => {
+        caller.abort()
+      }, FIGHT_DEADLINE_MS)
+      const pending = fight.run({ ...ctx, clock }, { id: TARGET_ID }, caller.signal)
+      setTimeout(() => {
+        bot.emit('entityDead', { ...target, id: TARGET_ID + 1 })
+        bot.emit('entityDead', { ...target })
+      }, OTHER_DEATH_MS)
+      setTimeout(() => {
+        bot.emit('entityDead', target)
+      }, TARGET_DEATH_MS)
+
+      await vi.advanceTimersByTimeAsync(OTHER_DEATH_MS)
+      const raises = bot.activateItem.mock.calls.length
+      expect(bot.deactivateItem).toHaveBeenCalledTimes(raises - 1)
+      await vi.advanceTimersByTimeAsync(FIGHT_DEADLINE_MS - OTHER_DEATH_MS)
+      await expect(pending).resolves.toMatchObject({ ok: true, took: TARGET_DEATH_MS })
+      expect(bot.deactivateItem).toHaveBeenCalledTimes(raises)
+      expect(bot.listenerCount('entityDead')).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('releases the shield and returns caller cancellation when exact death arrives in the same turn', async () => {
+    const { ctx, bot, target, sleep } = fixture()
+    const caller = new AbortController()
+    sleep.mockImplementationOnce(() => {
+      bot.emit('entityDead', target)
+      caller.abort()
+      return Promise.resolve()
+    })
+
+    await expect(fight.run(ctx, { id: TARGET_ID }, caller.signal)).resolves.toMatchObject({
+      ok: false,
+      code: 'CANCELLED',
+    })
+    expect(bot.attack).toHaveBeenCalledOnce()
+    expect(bot.deactivateItem).toHaveBeenCalledOnce()
+    expect(bot.listenerCount('entityDead')).toBe(0)
   })
 
   it('does not count a target that leaves view as a kill', async () => {

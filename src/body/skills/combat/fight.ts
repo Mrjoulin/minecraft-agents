@@ -1,5 +1,11 @@
 import { z } from 'zod'
-import { failed, succeeded, type SkillSpec } from '../../../contracts/index.js'
+import {
+  failed,
+  succeeded,
+  type FailureCode,
+  type SkillResult,
+  type SkillSpec,
+} from '../../../contracts/index.js'
 import { errorMessage, withTimeout } from '../../../runtime/index.js'
 import type { BodyContext } from '../../context.js'
 import { meleeTargetState, pursue, terrainIssue, waitWhileActive } from './pursuit.js'
@@ -10,11 +16,15 @@ const FIGHT_TIMEOUT_MS = 12_000
 const GUARDED_WAIT_MS = 2_500
 const CONTACT_POLL_MS = 100
 const MS_PER_SECOND = 1_000
+const MOVEMENT_INPUTS = ['forward', 'back', 'left', 'right', 'jump'] as const
 
 const FightArgsSchema = z.object({ id: z.number().int().nonnegative() })
 type FightArgs = z.infer<typeof FightArgsSchema>
 type Bot = BodyContext['bot']
 type Entity = Bot['entity']
+type StrikeContext = Pick<BodyContext, 'bot' | 'clock'>
+type StrikeRelease = { readonly released: true }
+type StrikeIssue = { readonly code: FailureCode; readonly detail: string }
 
 interface FightResult {
   readonly swings: number
@@ -28,27 +38,89 @@ function hasShield(bot: Bot): boolean {
   return bot.inventory.slots[bot.getEquipmentDestSlot('off-hand')]?.name === 'shield'
 }
 
-async function recoverFromSwing(ctx: BodyContext, ms: number, signal: AbortSignal): Promise<void> {
+async function recoverFromSwing(
+  ctx: BodyContext,
+  ms: number,
+  signal: AbortSignal,
+  targetDeath: AbortSignal,
+): Promise<void> {
   signal.throwIfAborted()
   const shield = hasShield(ctx.bot)
+  const recovery = AbortSignal.any([signal, targetDeath])
   try {
     if (shield) ctx.bot.activateItem(true)
-    await waitWhileActive(() => ctx.clock.sleep(ms), signal)
+    await waitWhileActive(() => ctx.clock.sleep(ms), recovery).catch((error: unknown) => {
+      if (signal.aborted || !targetDeath.aborted) throw error
+    })
   } finally {
     if (shield) ctx.bot.deactivateItem()
   }
 }
 
-async function aimSword(ctx: BodyContext, target: Entity, signal: AbortSignal): Promise<void> {
+function aimPoint(target: Entity) {
+  return target.position.offset(0, target.height / 2, 0)
+}
+
+async function aimSword({ bot }: StrikeContext, target: Entity, signal: AbortSignal): Promise<void> {
   await waitWhileActive(
-    () =>
-      withTimeout(
-        ctx.bot.lookAt(target.position.offset(0, target.height / 2, 0), true),
-        AIM_TIMEOUT_MS,
-        'aim sword',
-      ),
+    () => withTimeout(bot.lookAt(aimPoint(target), true), AIM_TIMEOUT_MS, 'aim sword'),
     signal,
   )
+}
+
+function strikeIssue(bot: Bot, target: Entity, canStrike: () => boolean): StrikeIssue | undefined {
+  const targetState = meleeTargetState(bot, target)
+  if (targetState === 'TARGET_GONE')
+    return { code: targetState, detail: 'Selected target is no longer visible' }
+  if (targetState === 'NO_PATH')
+    return { code: targetState, detail: 'Selected target is outside melee reach' }
+  const grounded = bot.entity.onGround && terrainIssue(bot, bot.entity.position) === null
+  const stationary =
+    bot.pathfinder.goal === null && MOVEMENT_INPUTS.every((input) => !bot.getControlState(input))
+  if (!grounded || !stationary || !canStrike())
+    return { code: 'DANGER', detail: 'Stationary strike requires verified footing and stance' }
+  if (!hasSword(bot)) return { code: 'NO_TOOL', detail: 'A sword must be equipped' }
+}
+
+function clearStrikeLine(bot: Bot, target: Entity): boolean {
+  const { entity } = bot
+  const eyeHeight =
+    'eyeHeight' in entity && typeof entity.eyeHeight === 'number' ? entity.eyeHeight : entity.height
+  const eye = entity.position.offset(0, eyeHeight, 0)
+  const offset = aimPoint(target).minus(eye)
+  const length = offset.norm()
+  if (!Number.isFinite(length)) return false
+  return length === 0 || bot.world.raycast(eye, offset.scaled(1 / length), length) === null
+}
+
+/** Releases one stationary sword swing. The caller owns stance policy and recovery. */
+export async function strikeOnce(
+  ctx: StrikeContext,
+  target: Entity,
+  signal: AbortSignal,
+  canStrike: () => boolean,
+): Promise<SkillResult<StrikeRelease>> {
+  const { bot, clock } = ctx
+  const started = clock.now()
+  const elapsed = () => clock.now() - started
+  try {
+    signal.throwIfAborted()
+    const before = strikeIssue(bot, target, canStrike)
+    if (before) return failed(before.code, before.detail, elapsed())
+    await aimSword(ctx, target, signal)
+    signal.throwIfAborted()
+    const after = strikeIssue(bot, target, canStrike)
+    if (after) return failed(after.code, after.detail, elapsed())
+    if (!clearStrikeLine(bot, target))
+      return failed('NO_PATH', 'A block occludes the selected target', elapsed())
+    signal.throwIfAborted()
+    bot.attack(target)
+    return succeeded({ released: true }, elapsed())
+  } catch (error) {
+    if (signal.aborted) return failed('CANCELLED', 'Stationary strike cancelled', elapsed())
+    const detail = errorMessage(error)
+    return failed(detail.startsWith('aim sword timed out') ? 'TIMEOUT' : 'INTERNAL', detail, elapsed())
+  }
 }
 
 function canGuard(bot: Bot): boolean {
@@ -113,11 +185,11 @@ async function runFight(ctx: BodyContext, { id }: FightArgs, signal: AbortSignal
   if (!target?.isValid) return failed('TARGET_GONE', 'Target is out of view', elapsed())
   if (!hasSword(ctx.bot)) return failed('NO_TOOL', 'A sword must be equipped', elapsed())
 
-  let killed = false
-  const sawDeath = () => killed
+  const targetDeath = new AbortController()
+  const sawDeath = () => targetDeath.signal.aborted
   let swings = 0
   const onDeath = (entity: Entity) => {
-    if (entity === target) killed = true
+    if (entity === target) targetDeath.abort()
   }
   ctx.bot.on('entityDead', onDeath)
   try {
@@ -137,8 +209,14 @@ async function runFight(ctx: BodyContext, { id }: FightArgs, signal: AbortSignal
       ctx.bot.attack(target)
       swings += 1
       if (!sawDeath())
-        await recoverFromSwing(ctx, Math.min(SWING_GAP_MS, FIGHT_TIMEOUT_MS - elapsed()), signal)
+        await recoverFromSwing(
+          ctx,
+          Math.min(SWING_GAP_MS, FIGHT_TIMEOUT_MS - elapsed()),
+          signal,
+          targetDeath.signal,
+        )
     }
+    signal.throwIfAborted()
     return sawDeath() ? succeeded({ swings }, elapsed()) : failed('TIMEOUT', 'Fight timed out', elapsed())
   } catch (error) {
     return cancelled()
