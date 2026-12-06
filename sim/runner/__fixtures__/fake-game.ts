@@ -129,6 +129,10 @@ export function createFakeServices(game: FakeGame, over: Partial<RunServices> = 
           name,
           // The runner only passes bodies through to `act`; scenarios in these tests do not call them.
           body: {} as unknown as Body,
+          skills: {
+            has: () => false,
+            run: () => Promise.reject(new Error('the fake game runs no skills')),
+          },
           isSettled: () => true,
           close: () => {
             game.state.closed.push(name)

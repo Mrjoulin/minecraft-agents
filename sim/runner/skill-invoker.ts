@@ -1,7 +1,7 @@
 // How skill scenarios call skills (task E1). A scenario's `act` names a skill; the invoker resolves it from
 // the registry the body provides (task S1) and runs it for one agent. Until that registry exists the default
 // invoker answers "not available yet", and the run ends as `error` with that reason instead of a failed skill.
-import type { Body, FailureCode } from '../../src/contracts/index.js'
+import type { FailureCode, SkillResult } from '../../src/contracts/index.js'
 
 /** Code of the failure the default invoker returns; not a skill failure, so it is not a `FailureCode`. */
 export const SKILL_UNAVAILABLE = 'SKILL_UNAVAILABLE'
@@ -25,8 +25,14 @@ export interface SkillInvoker {
   ) => Promise<SkillInvocation>
 }
 
-/** Builds the invoker of one run from the bodies the runner connected (by agent name). */
-export type SkillInvokerFactory = (bodies: Readonly<Record<string, Body>>) => SkillInvoker
+/** What one connected agent's body offers for running skills by name (the body's skill registry, S1). */
+export interface SkillRunner {
+  readonly has: (name: string) => boolean
+  readonly run: (name: string, args: unknown, signal: AbortSignal) => Promise<SkillResult<unknown>>
+}
+
+/** Builds the invoker of one run from the skill runners of the agents the runner connected (by name). */
+export type SkillInvokerFactory = (runners: Readonly<Record<string, SkillRunner>>) => SkillInvoker
 
 /** Thrown into a scenario's `act` when the skill it asked for is not registered; the run ends as `error`. */
 export class SkillUnavailableError extends Error {

@@ -65,11 +65,11 @@ export async function act({ invokeSkill }: SkillScenarioContext): Promise<void> 
 - If the skill is **not registered** the call throws `SkillUnavailableError` and the run ends as `error` with
   the reason `skill scenario threw: skill "<name>" is not available yet: ...`. That is the expected result for
   every skill scenario until the skill exists.
-- The runner builds the invoker per run from `RunServices.createSkillInvoker(bodies)`. The default
-  (`unavailableSkillInvokerFactory`) answers "not available yet". Task S1 (lane 3) replaces it with one that looks
-  the name up in the body's skill registry, validates `args` with the skill's zod schema and runs
-  `skill.run(ctx, args, signal)` for that agent's body; wire it in `createDefaultServices()` in
-  `sim/runner/services.ts`. Nothing in the scenarios changes.
+- The runner builds the invoker per run from `RunServices.createSkillInvoker(runners)`. The default
+  (`createRegistrySkillInvoker`, `sim/runner/registry-skill-invoker.ts`) looks the name up in the agent's body skill
+  registry (`BotBody.hasSkill`), and runs it through the body's executor (`BotBody.executeSkill`), which validates
+  `args` with the skill's zod schema (bad arguments come back as a failed result) and runs it with the run's
+  signal. A name that is not registered throws `SkillUnavailableError`. Nothing in the scenarios changes.
 - **Skill lanes**: when your skill lands, open its scenarios, check the skill name and argument names against
   your zod schema and fix them in the scenario (the names here are the ones in `docs/dragon/04-skills.md` with
   provisional arguments), run the scenario until it passes, then measure its success rate over 10 or more runs.

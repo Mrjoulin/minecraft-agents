@@ -27,6 +27,8 @@ export interface BotBody {
   readonly body: Body
   readonly bot: Bot
   readonly ready: Promise<Bot>
+  /** True when a skill of this name is registered (`executeSkill` answers INTERNAL for an unknown name). */
+  hasSkill(name: string): boolean
   executeSkill(name: string, args: unknown, options?: SkillRunOptions): Promise<SkillResult<unknown>>
 }
 
@@ -52,7 +54,7 @@ function createBodySkills(ctx: BodyContext, name: string) {
     return fallback
   }
 
-  return { prototype, executeSkill, runLegacy }
+  return { prototype, executeSkill, hasSkill: (name: string) => registry.get(name) !== undefined, runLegacy }
 }
 
 function bodyFor(
@@ -123,6 +125,7 @@ export function createBotBody(name: string, { server, record, clock }: BodyDeps)
     body: bodyFor(ctx, skills, name, () => lastError),
     bot,
     ready,
+    hasSkill: skills.hasSkill,
     executeSkill: skills.executeSkill,
   })
 }

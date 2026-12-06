@@ -16,8 +16,10 @@ export {
   NO_SKILL_REGISTRY,
   type SkillInvoker,
   type SkillInvokerFactory,
+  type SkillRunner,
   type SkillInvocation,
 } from './skill-invoker.js'
+export { createRegistrySkillInvoker, UNKNOWN_SKILL } from './registry-skill-invoker.js'
 export {
   createDefaultServices,
   unavailableTeamLauncher,

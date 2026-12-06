@@ -11,7 +11,7 @@ import type {
 import type { ServerConsole } from '../../src/gm/index.js'
 import type { Clock } from '../../src/runtime/index.js'
 import type { ServerFlavour } from '../../src/config/index.js'
-import type { SkillInvocation, SkillInvokerFactory } from './skill-invoker.js'
+import type { SkillInvocation, SkillInvokerFactory, SkillRunner } from './skill-invoker.js'
 
 /** Where the runner reads templates from and writes runs to. All absolute. */
 export interface RunPaths {
@@ -118,6 +118,8 @@ export type ServerStart = { ok: true; server: ServerHandle } | { ok: false; mess
 export interface RunAgent {
   readonly name: string
   readonly body: Body
+  /** Runs this agent's skills by name through the body's registry. */
+  readonly skills: SkillRunner
   /** True when the agent stands on the ground (after a teleport). */
   readonly isSettled: () => boolean
   readonly close: () => void

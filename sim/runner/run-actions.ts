@@ -31,6 +31,7 @@ export function startAct(ctx: RunContext, handles: Handles): ActRunner {
   ctx.signal.addEventListener('abort', onParent, { once: true })
   let state: ActState = { state: 'running' }
   const bodies = Object.fromEntries(handles.agents.map((a) => [a.name, a.body]))
+  const runners = Object.fromEntries(handles.agents.map((a) => [a.name, a.skills]))
   const finished = act({
     names: handles.names,
     agents: bodies,
@@ -38,7 +39,7 @@ export function startAct(ctx: RunContext, handles: Handles): ActRunner {
     clock: ctx.services.clock,
     record: ctx.log.record,
     signal: abort.signal,
-    invokeSkill: bindInvoker(ctx.services.createSkillInvoker(bodies), abort.signal),
+    invokeSkill: bindInvoker(ctx.services.createSkillInvoker(runners), abort.signal),
   }).then(
     () => {
       state = { state: 'done', atMs: ctx.services.clock.now() }
