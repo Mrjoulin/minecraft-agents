@@ -56,6 +56,11 @@ function selectFood(bot: SurvivalBot): SurvivalItem | undefined {
   return best?.item
 }
 
+/** Indicates whether the bot can eat an appropriate food with its current inventory. */
+export function isMealAvailable({ bot }: BodyContext): boolean {
+  return bot.food < MAX_HUNGER && !inventoryIsBusy(bot) && selectFood(bot) !== undefined
+}
+
 async function consumeFood(ctx: BodyContext, signal: AbortSignal): Promise<void> {
   const listener = new AbortController()
   const interruption = new Promise<void>((resolve) => {

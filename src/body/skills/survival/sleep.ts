@@ -45,6 +45,11 @@ function findNearbyBed(bot: SurvivalBot): Block | undefined {
   return position ? (bot.blockAt(position) ?? undefined) : undefined
 }
 
+/** Indicates whether a visible bed can be used under the currently observed conditions. */
+export function canSleepHere({ bot }: BodyContext): boolean {
+  return sleepBlocker(bot) === null && findNearbyBed(bot) !== undefined
+}
+
 interface BedTransition {
   readonly event: 'sleep' | 'wake'
   readonly timeoutMs: number

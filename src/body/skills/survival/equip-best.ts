@@ -99,6 +99,17 @@ function findUpgrade(
   return best?.item === current ? undefined : best?.item
 }
 
+/** Indicates whether carried general-purpose armour improves an eligible equipment slot. */
+export function hasArmorUpgrade({ bot }: BodyContext): boolean {
+  return (
+    !inventoryIsBusy(bot) &&
+    ARMOR_SLOTS.some(({ destination }, slot) => {
+      const current = bot.inventory.slots[bot.getEquipmentDestSlot(destination)]
+      return findUpgrade(bot, slot, current) !== undefined
+    })
+  )
+}
+
 type EquipOutcome = { readonly equipped: readonly EquipmentUpdate[] }
 
 const equipBest: SkillSpec<BodyContext, Record<string, never>, EquipOutcome> = {
