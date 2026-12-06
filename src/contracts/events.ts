@@ -95,7 +95,7 @@ export const EVENT_PAYLOADS = {
   'run.start': z.object({
     runId: z.string().min(1),
     scenario: z.string().min(1),
-    /** Not \`kind\`: the event's own kind would overwrite it in the log. */
+    /** Not `kind`: the event's own kind would overwrite it in the log. */
     scenarioKind: z.enum(['milestone', 'task', 'skill']),
     variant: z.string().min(1),
     seed: z.number().int().nullable(),
