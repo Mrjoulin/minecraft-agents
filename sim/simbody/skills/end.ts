@@ -11,7 +11,6 @@ import {
   BED_DAMAGE_MAX,
   BED_DAMAGE_MIN,
   BED_HEAD_HIT_CHANCE,
-  CRYSTALS_CAGED,
   DRAGON_ATTACK_DAMAGE_MAX,
   DRAGON_ATTACK_DAMAGE_MIN,
   EYE_BREAK_CHANCE,
@@ -21,6 +20,7 @@ import {
   PILLAR_BLOCKS,
   TRIANGULATION_MIN_BASELINE_BLOCKS,
 } from '../constants.js'
+import { crystalIds, isCagedCrystal } from '../entities.js'
 import { armourPieces, bestTier } from '../gear.js'
 import { defineSimSkill, done, refuse, stop, type Commit } from '../kit.js'
 import { distanceBlocks } from '../places.js'
@@ -139,58 +139,52 @@ export const openEndPortal = defineSimSkill({
 
 // ---- the End -----------------------------------------------------------------------------------
 
-function crystalMissing(state: SimState, agent: string): readonly Missing[] {
-  if (state.flags.crystalsLeft === 0) return []
+function crystalMissing(state: SimState, agent: string, crystalId: number): readonly Missing[] {
+  if (!crystalIds(state.flags.crystalsLeft).includes(crystalId)) return []
   const inventory = agentOf(state, agent).inventory
-  const open = state.flags.crystalsLeft > CRYSTALS_CAGED
-  const need: Inventory = open ? { bow: 1, arrow: ARROWS_PER_CRYSTAL_MIN } : { cobblestone: PILLAR_BLOCKS }
+  const need: Inventory = isCagedCrystal(crystalId)
+    ? { cobblestone: PILLAR_BLOCKS }
+    : { bow: 1, arrow: ARROWS_PER_CRYSTAL_MIN }
   return Object.entries(need).flatMap(([item, n]) =>
     countOf(inventory, item) >= n ? [] : [{ need: item, count: n }],
   )
 }
 
-/** Breaks crystals one by one: open ones with arrows, the two caged ones by pillaring up with blocks. */
-function breakCrystals(
+/** Breaks one crystal: an open one with arrows, a caged one by pillaring up with blocks. */
+function breakCrystal(
   state: SimState,
   agent: string,
-  wanted: number,
+  crystalId: number,
   roll: (min: number, max: number) => number,
-): Commit<{ destroyed: number; left: number }> {
-  let current = state
-  let destroyed = 0
-  while (destroyed < wanted && current.flags.crystalsLeft > 0) {
-    const cost: Inventory =
-      current.flags.crystalsLeft > CRYSTALS_CAGED
-        ? { arrow: roll(ARROWS_PER_CRYSTAL_MIN, ARROWS_PER_CRYSTAL_MAX) }
-        : { cobblestone: PILLAR_BLOCKS }
-    const spent = take(current, agent, cost)
-    if (!spent) break
-    current = withFlags(spent, { crystalsLeft: spent.flags.crystalsLeft - 1 })
-    destroyed++
-  }
-  const out = { destroyed, left: current.flags.crystalsLeft }
-  const complete = destroyed === Math.min(wanted, state.flags.crystalsLeft)
-  return complete
-    ? done(current, out)
-    : stop('NO_MATERIAL', `broke ${destroyed} crystals, then ran out of arrows or blocks`, current)
+): Commit<{ crystalId: number; left: number }> {
+  const cost: Inventory = isCagedCrystal(crystalId)
+    ? { cobblestone: PILLAR_BLOCKS }
+    : { arrow: roll(ARROWS_PER_CRYSTAL_MIN, ARROWS_PER_CRYSTAL_MAX) }
+  const spent = take(state, agent, cost)
+  if (!spent) return stop('NO_MATERIAL', 'ran out of arrows or blocks')
+  const left = spent.flags.crystalsLeft - 1
+  return done(withFlags(spent, { crystalsLeft: left }), { crystalId, left })
 }
 
 export const destroyCrystal = defineSimSkill({
   name: 'destroy_crystal',
-  description: 'Destroy n end crystals: shoot the open ones, pillar up to the two caged ones',
-  args: z.object({ n: z.number().int().min(1).max(10) }),
+  description: 'Shoot a selected open end crystal and verify its destruction.',
+  // The real skill (s12-end-fight) takes the entity id of one crystal; `look().entities` lists the ids.
+  args: z.object({ crystalId: z.number().int().positive() }),
   failsWith: 'DANGER',
   failDetail: 'the dragon and its fireballs forced a retreat',
-  preconditions: (ctx) => crystalMissing(ctx.sim.state(), ctx.agent),
+  preconditions: (ctx, args) => crystalMissing(ctx.sim.state(), ctx.agent, args.crystalId),
   plan(ctx, args) {
     const view = viewOf(ctx)
     if (!hasFeature(view.place, 'end_crystals'))
       return refuse('TARGET_GONE', 'there are no end crystals here')
-    if (view.state.flags.crystalsLeft === 0) return refuse('TARGET_GONE', 'every crystal is destroyed')
+    if (!crystalIds(view.state.flags.crystalsLeft).includes(args.crystalId)) {
+      return refuse('TARGET_GONE', 'no visible end crystal with that ID')
+    }
     return {
-      seconds: args.n * ctx.sim.timing('destroy_crystal').seconds,
+      seconds: ctx.sim.timing('destroy_crystal').seconds,
       failDamage: CRYSTAL_SPLASH_DAMAGE,
-      commit: (state) => breakCrystals(state, ctx.agent, args.n, (a, b) => ctx.sim.rng.int(a, b)),
+      commit: (state) => breakCrystal(state, ctx.agent, args.crystalId, (a, b) => ctx.sim.rng.int(a, b)),
     }
   },
 })

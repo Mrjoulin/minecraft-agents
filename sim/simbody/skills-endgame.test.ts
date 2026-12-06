@@ -1,6 +1,6 @@
 // Nether, stronghold and End skills: yields, odds, and what each one asks for.
 import { describe, expect, it } from 'vitest'
-import { callSkill, items, makeWorld } from './__fixtures__/world-kit.js'
+import { callSkill, entityId, items, makeWorld } from './__fixtures__/world-kit.js'
 
 const MAX_CALL = 250
 
@@ -9,7 +9,10 @@ describe('Nether skills', () => {
     const world = makeWorld([
       { name: 'Ana', place: 'bastion', inventory: { golden_helmet: 1, gold_ingot: 4000 } },
     ])
-    for (let i = 0; i < 16; i++) await callSkill(world, 'Ana', 'barter', { gold: MAX_CALL })
+    const piglinId = entityId(world, 'Ana', 'piglin')
+    expect(piglinId).toBeGreaterThan(0)
+    // One call offers one ingot, like the real skill.
+    for (let i = 0; i < 4000; i++) await callSkill(world, 'Ana', 'barter', { piglinId })
     const pearls = items(world, 'Ana').ender_pearl ?? 0
     // 4000 ingots x 0.8 adult x 10/459 x 3 pearls on average is about 209.
     expect(pearls).toBeGreaterThan(130)
@@ -17,9 +20,15 @@ describe('Nether skills', () => {
     expect(items(world, 'Ana').gold_ingot).toBeUndefined()
 
     const bare = makeWorld([{ name: 'Bram', place: 'bastion', inventory: { gold_ingot: 5 } }])
-    expect(await callSkill(bare, 'Bram', 'barter', { gold: 5 })).toMatchObject({ code: 'NO_TOOL' })
+    const bramPiglin = entityId(bare, 'Bram', 'piglin')
+    expect(await callSkill(bare, 'Bram', 'barter', { piglinId: bramPiglin })).toMatchObject({
+      code: 'NO_TOOL',
+    })
     const lost = makeWorld([{ name: 'Cleo', inventory: { golden_helmet: 1, gold_ingot: 5 } }])
-    expect(await callSkill(lost, 'Cleo', 'barter', { gold: 5 })).toMatchObject({ code: 'TARGET_GONE' })
+    expect(await callSkill(lost, 'Cleo', 'barter', { piglinId: bramPiglin })).toMatchObject({
+      code: 'TARGET_GONE',
+    })
+    expect(await callSkill(bare, 'Bram', 'barter', { piglinId: 1 })).toMatchObject({ code: 'NO_TOOL' })
   })
 
   it('gets rods and pearls from about half the kills and needs a sword', async () => {
@@ -125,19 +134,49 @@ describe('the End', () => {
       { name: 'Bram', place: 'end_island', inventory: { bow: 1, arrow: 6 } },
       { name: 'Cleo', place: 'end_island' },
     ])
-    const partial = await callSkill(world, 'Bram', 'destroy_crystal', { n: 10 })
-    expect(partial).toMatchObject({ ok: false, code: 'NO_MATERIAL' })
-    const broken = 10 - world.state().flags.crystalsLeft
+    const ids = world
+      .bodyFor('Ana')
+      .look()
+      .entities.filter((e) => e.name === 'end_crystal')
+    expect(ids).toHaveLength(10)
+    // Six arrows are two to four crystals: Bram breaks open crystals one call at a time until they run out.
+    let broken = 0
+    for (;;) {
+      const result = await callSkill(world, 'Bram', 'destroy_crystal', {
+        crystalId: entityId(world, 'Bram', 'end_crystal'),
+      })
+      if (!result.ok) {
+        expect(result).toMatchObject({ code: 'NO_MATERIAL' })
+        break
+      }
+      broken++
+    }
     expect(broken).toBeGreaterThanOrEqual(1)
     expect(broken).toBeLessThanOrEqual(3)
+    expect(world.state().flags.crystalsLeft).toBe(10 - broken)
 
-    expect(await callSkill(world, 'Cleo', 'destroy_crystal', { n: 1 })).toMatchObject({ code: 'NO_TOOL' })
-    expect(await callSkill(world, 'Ana', 'destroy_crystal', { n: 10 })).toMatchObject({
-      ok: true,
-      out: { left: 0 },
+    const anyId = { crystalId: entityId(world, 'Cleo', 'end_crystal') }
+    expect(await callSkill(world, 'Cleo', 'destroy_crystal', anyId)).toMatchObject({ code: 'NO_TOOL' })
+    // A caged crystal (the two lowest ids) needs blocks, not arrows.
+    const caged =
+      world
+        .bodyFor('Ana')
+        .look()
+        .entities.map((e) => e.id)
+        .sort((a, b) => a - b)[0] ?? -1
+    expect(await callSkill(world, 'Bram', 'destroy_crystal', { crystalId: caged })).toMatchObject({
+      code: 'NO_MATERIAL',
     })
+    while (world.state().flags.crystalsLeft > 0) {
+      const next = entityId(world, 'Ana', 'end_crystal')
+      expect(await callSkill(world, 'Ana', 'destroy_crystal', { crystalId: next })).toMatchObject({
+        ok: true,
+      })
+    }
     expect(items(world, 'Ana').cobblestone).toBe(5)
-    expect(await callSkill(world, 'Ana', 'destroy_crystal', { n: 1 })).toMatchObject({ code: 'TARGET_GONE' })
+    expect(await callSkill(world, 'Ana', 'destroy_crystal', { crystalId: 2000 })).toMatchObject({
+      code: 'TARGET_GONE',
+    })
   })
 
   it('cannot hurt the dragon while crystals heal it, then kills it perch by perch', async () => {

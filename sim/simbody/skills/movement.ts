@@ -1,8 +1,9 @@
 // Movement and world skills: go_to, explore, return_to, place_block, use_portal.
 import { z } from 'zod'
-import { PORTAL_TRAVEL_SECONDS } from '../constants.js'
+import { MS_PER_SECOND, PORTAL_TRAVEL_SECONDS } from '../constants.js'
 import { defineSimSkill, done, refuse, stop, type Planned, type SimCtx } from '../kit.js'
 import { travelSeconds, type Place } from '../places.js'
+import { PositionSchema, placeAt } from '../positions.js'
 import {
   discover,
   isEndPortalOpen,
@@ -15,6 +16,12 @@ import {
 import { needItems, viewOf, type View } from './view.js'
 
 const PlaceArgs = z.object({ place: z.string().min(1) })
+// The shape of the real `go_to` (`src/body/skills/prototype/skills.ts` on s1-skill-runtime).
+const GoToArgs = z.object({
+  position: PositionSchema,
+  range: z.number().optional(),
+  timeoutMs: z.number().positive().optional(),
+})
 const ExploreArgs = z.object({ target: z.string().min(1) })
 const PlaceBlockArgs = z.object({ item: z.string().min(1) })
 
@@ -66,21 +73,33 @@ function knownPlace(view: View, name: string): Place | null {
   return place && view.state.discovered.includes(name) ? place : null
 }
 
+/**
+ * The known place in the agent's dimension that a position falls into. SimBody has no terrain, so
+ * `y` is ignored and `range` widens the circle that counts as "close enough".
+ */
+function knownPlaceAt(view: View, args: z.infer<typeof GoToArgs>): Place | null {
+  const known = view.state.discovered.flatMap((name) => view.state.places[name] ?? [])
+  const sameDimension = known.filter((p) => p.dimension === view.place.dimension)
+  return placeAt(sameDimension, args.position, args.range)
+}
+
 export const goTo = defineSimSkill({
   name: 'go_to',
-  description: 'Walk to a known place in the same dimension',
-  args: PlaceArgs,
+  description: 'Walk to within range of a position',
+  args: GoToArgs,
   failsWith: 'NO_PATH',
   failDetail: 'the path was blocked',
   preconditions: () => [],
   plan(ctx, args) {
     const view = viewOf(ctx)
-    const to = knownPlace(view, args.place)
-    if (!to) return refuse('NO_PATH', `${args.place} is not a known place`)
-    if (to.dimension !== view.place.dimension) {
-      return refuse('NO_PATH', `${to.name} is in another dimension: use a portal`)
+    const to = knownPlaceAt(view, args)
+    if (!to) return refuse('NO_PATH', 'no known place in this dimension near that position')
+    const travel = travelPlan(ctx, view, to, 'go_to')
+    if ('refuse' in travel) return travel
+    if (args.timeoutMs !== undefined && travel.seconds * MS_PER_SECOND > args.timeoutMs) {
+      return refuse('TIMEOUT', `${to.name} is further than ${args.timeoutMs} ms away`)
     }
-    return travelPlan(ctx, view, to, 'go_to')
+    return travel
   },
 })
 

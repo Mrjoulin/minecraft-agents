@@ -24,13 +24,13 @@ const end = (agent: string, skill: string, ok: boolean, tookMs: number): RunEven
 describe('timingsFromEvents', () => {
   it('takes the median seconds per unit and the success rate from skill.end events', () => {
     const events = [
-      start('Ana', 'collect_logs', { n: 10 }),
+      start('Ana', 'collect_logs', { count: 10 }),
       end('Ana', 'collect_logs', true, 40_000),
-      start('Ana', 'collect_logs', { n: 5 }),
+      start('Ana', 'collect_logs', { count: 5 }),
       end('Ana', 'collect_logs', true, 30_000),
-      start('Bram', 'collect_logs', { n: 2 }),
+      start('Bram', 'collect_logs', { count: 2 }),
       end('Bram', 'collect_logs', false, 9_000),
-      start('Ana', 'collect_logs', { n: 20 }),
+      start('Ana', 'collect_logs', { count: 20 }),
       end('Ana', 'collect_logs', true, 100_000),
     ]
     const derived = timingsFromEvents(events)
@@ -42,7 +42,7 @@ describe('timingsFromEvents', () => {
     const events = [
       start('Ana', 'eat'),
       end('Ana', 'eat', true, 3_000),
-      start('Ana', 'fight', { mob: 'zombie' }),
+      start('Ana', 'fight', { id: 1000 }),
       end('Ana', 'fight', false, 20_000),
     ]
     const derived = timingsFromEvents(events)
@@ -62,14 +62,14 @@ describe('timingsFromEvents', () => {
     const merged = mergeTimings(DEFAULT_TIMINGS, { collect_logs: { seconds: 1, successRate: 1 } })
     expect(merged.hunt).toEqual(DEFAULT_TIMINGS.hunt)
     const world = makeWorld([{ name: 'Ana', place: 'forest' }], { timings: merged })
-    const result = await callSkill(world, 'Ana', 'collect_logs', { n: 10 })
+    const result = await callSkill(world, 'Ana', 'collect_logs', { count: 10 })
     expect(result.took).toBeGreaterThan(8_000)
     expect(result.took).toBeLessThan(12_000)
   })
 
   it('learns the durations a SimBody run produced', async () => {
     const world = makeWorld([{ name: 'Ana', place: 'forest' }])
-    for (let i = 0; i < 9; i++) await callSkill(world, 'Ana', 'collect_logs', { n: 5 })
+    for (let i = 0; i < 9; i++) await callSkill(world, 'Ana', 'collect_logs', { count: 5 })
     const derived = timingsFromEvents(world.events())
     expect(derived.collect_logs?.seconds).toBeGreaterThan(3)
     expect(derived.collect_logs?.seconds).toBeLessThan(5)

@@ -59,7 +59,8 @@ export function mergeTimings(base: Timings, overrides: Timings | undefined): Tim
 }
 
 const MS_PER_SECOND = 1000
-const QUANTITY_KEYS = ['n', 'gold'] as const
+/** Argument names that carry a quantity: `count` in the real skills, `n` in the ones that are still provisional. */
+const QUANTITY_KEYS = ['count', 'n'] as const
 
 function quantityOf(args: unknown): number {
   if (typeof args !== 'object' || args === null) return 1

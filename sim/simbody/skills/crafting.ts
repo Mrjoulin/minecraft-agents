@@ -19,7 +19,13 @@ import {
 } from '../state.js'
 import { hasStation, viewOf, type View } from './view.js'
 
-const COUNT = z.number().int().min(1).max(256)
+// The shape of the real `craft` and `smelt` (`src/body/skills/crafting/skill.ts` on s4-crafting).
+const CraftArgs = z.object({
+  item: z.string().min(1).max(64),
+  count: z.number().int().min(1).max(10_000),
+})
+/** The real `smelt` always burns coal. */
+const SMELT_FUEL = 'coal'
 const PLACE_STATION_SECONDS = 2
 const TABLE = 'crafting_table'
 const FURNACE = 'furnace'
@@ -121,28 +127,28 @@ function applyCraft(state: SimState, agent: string, plan: CraftPlan): SimState {
 
 export const craft = defineSimSkill({
   name: 'craft',
-  description: 'Craft an item n times from the materials you carry; makes missing planks, sticks and a table',
-  args: z.object({ item: z.string().min(1), n: COUNT.default(1) }),
+  description: 'Craft count of item from raw materials, making intermediate items and smelting as needed',
+  args: CraftArgs,
   failsWith: 'INTERNAL',
   failDetail: 'the crafting grid timed out',
   preconditions(ctx, args) {
     const view = viewOf(ctx)
     const crafted = planCraft(ctx.sim.facts, view.state, ctx.agent, {
       item: ALIASES[args.item] ?? args.item,
-      n: args.n,
+      n: args.count,
     })
     return crafted.ok ? [] : crafted.missing
   },
   plan(ctx, args) {
     const item = ALIASES[args.item] ?? args.item
-    const crafted = planCraft(ctx.sim.facts, ctx.sim.state(), ctx.agent, { item, n: args.n })
+    const crafted = planCraft(ctx.sim.facts, ctx.sim.state(), ctx.agent, { item, n: args.count })
     if (!crafted.ok) return refuse('TARGET_GONE', crafted.reason)
     return {
       seconds:
         crafted.plan.runs * ctx.sim.timing('craft').seconds +
         (crafted.plan.placeTable ? PLACE_STATION_SECONDS : 0),
       commit(state) {
-        const now = planCraft(ctx.sim.facts, state, ctx.agent, { item, n: args.n })
+        const now = planCraft(ctx.sim.facts, state, ctx.agent, { item, n: args.count })
         if (!now.ok) return stop('NO_MATERIAL', now.reason)
         return done(applyCraft(state, ctx.agent, now.plan), { item, made: countOf(now.plan.produced, item) })
       },
@@ -150,58 +156,59 @@ export const craft = defineSimSkill({
   },
 })
 
-/** The item a furnace turns `input` into, from the smelting table. */
-function smeltOutput(input: string): string | null {
-  return Object.entries(SMELTING).find(([, inputs]) => inputs.includes(input))?.[0] ?? null
+/** The input a furnace turns into `output`: the first one listed, as the real `smelt` does. */
+function smeltInput(output: string): string | null {
+  return SMELTING[output]?.[0] ?? null
 }
 
-function fuelUnits(fuel: string, n: number): number | null {
-  const perUnit = FUELS[fuel]
-  return perUnit ? Math.ceil(n / perUnit) : null
+function fuelUnits(n: number): number {
+  return Math.ceil(n / (FUELS[SMELT_FUEL] ?? 1))
 }
 
-function smeltNeeds(view: View, args: { item: string; n: number; fuel: string }): readonly Missing[] {
-  const units = fuelUnits(args.fuel, args.n) ?? 0
+function smeltNeeds(view: View, input: string, count: number): readonly Missing[] {
+  const units = fuelUnits(count)
   const furnaceHere = hasStation(view.state, view.me.place, FURNACE)
   const have = (item: string) => countOf(view.me.inventory, item)
   return [
     ...(furnaceHere || have(FURNACE) > 0 ? [] : [{ need: FURNACE }]),
-    ...(have(args.item) >= args.n ? [] : [{ need: args.item, count: args.n }]),
-    ...(have(args.fuel) >= units ? [] : [{ need: args.fuel, count: units }]),
+    ...(have(input) >= count ? [] : [{ need: input, count }]),
+    ...(have(SMELT_FUEL) >= units ? [] : [{ need: SMELT_FUEL, count: units }]),
   ]
 }
 
-function smeltPlan(
-  ctx: SimCtx,
-  args: { item: string; n: number; fuel: string },
-): Planned<{ made: string; n: number }> {
-  const output = smeltOutput(args.item)
-  const units = fuelUnits(args.fuel, args.n)
-  if (!output) return refuse('TARGET_GONE', `nothing smelts from ${args.item}`)
-  if (units === null) return refuse('TARGET_GONE', `${args.fuel} is not a fuel`)
+function smeltPlan(ctx: SimCtx, args: z.infer<typeof CraftArgs>): Planned<{ made: string; smelted: number }> {
+  const input = smeltInput(args.item)
+  if (!input) return refuse('TARGET_GONE', `no furnace recipe for ${args.item}`)
+  const units = fuelUnits(args.count)
   return {
-    seconds: args.n * ctx.sim.timing('smelt').seconds,
+    seconds: args.count * ctx.sim.timing('smelt').seconds,
     commit(state) {
       const place = agentOf(state, ctx.agent).place
       const needsFurnace = !hasStation(state, place, FURNACE)
-      const cost = addItems(addItems({}, { [args.item]: args.n }), {
-        [args.fuel]: units,
+      const cost = addItems(addItems({}, { [input]: args.count }), {
+        [SMELT_FUEL]: units,
         ...(needsFurnace ? { [FURNACE]: 1 } : {}),
       })
       const spent = take(state, ctx.agent, cost)
       if (!spent) return stop('NO_MATERIAL', 'ran out of materials')
       const placed = needsFurnace ? placeBlock(spent, place, FURNACE) : spent
-      return done(gain(placed, ctx.agent, { [output]: args.n }), { made: output, n: args.n })
+      return done(gain(placed, ctx.agent, { [args.item]: args.count }), {
+        made: args.item,
+        smelted: args.count,
+      })
     },
   }
 }
 
 export const smelt = defineSimSkill({
   name: 'smelt',
-  description: 'Smelt n of an item (raw ore, raw meat, logs...) in a furnace using a fuel',
-  args: z.object({ item: z.string().min(1), n: COUNT, fuel: z.string().min(1).default('coal') }),
+  description: 'Smelt count of item in a furnace from its raw input, burning coal as fuel',
+  args: CraftArgs,
   failsWith: 'INTERNAL',
   failDetail: 'the furnace jammed',
-  preconditions: (ctx, args) => smeltNeeds(viewOf(ctx), args),
+  preconditions(ctx, args) {
+    const input = smeltInput(args.item)
+    return input ? smeltNeeds(viewOf(ctx), input, args.count) : []
+  },
   plan: (ctx, args) => smeltPlan(ctx, args),
 })

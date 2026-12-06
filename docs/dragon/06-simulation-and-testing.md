@@ -32,6 +32,12 @@ a position graph of named places (camp, iron vein, fortress…), a clock. Each s
 the clock by a duration and succeeds with a probability, both taken from real T3 runs (the
 `skill.end` events give us the distributions). Persona hooks and the speech bus run unchanged.
 
+Skill names and argument shapes are the real skills' (the zod schemas in `src/body/skills/`; the real
+schema wins when the two differ). Where a real skill takes something SimBody has no model for, SimBody
+accepts the same shape and maps it: a position falls into the named place it is near (`go_to`, chest
+positions), an entity id stands for a mob kind at the place (`look().entities` lists the ids). Skills
+that no real branch has yet keep provisional shapes (`n` for counts) until their lane lands them.
+
 It is not a Minecraft simulator; it cannot tell whether a pathfinder fix works. It answers the
 questions the minds are responsible for: does the commander's strategy cover everything the
 dragon needs, does it assign the nyctophobe to the surface, does it revise the strategy when a task
