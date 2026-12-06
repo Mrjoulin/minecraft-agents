@@ -151,3 +151,7 @@ right at the problem:
 | Portal travel   | Do bots survive dimension changes and keep their pathfinder state?    | Reconnect handling in `use_portal`                                         |
 | Bartering       | Do piglins pick up dropped gold and give items back to the bot?       | Enderman hunting as the only pearl source                                  |
 | Beds in the End | Can a bot place and use a bed in the End to cause the explosion?      | Melee and arrows only                                                      |
+
+**Results (2026-12-06):** see the [S0 report](../spikes/S0-report.md). Dragon damage, crystal shots
+(with minecrafthawkeye), eye tracking and portal travel work; bartering is not settled; beds in the
+End are likely usable. The test world must run on Normal difficulty, not Peaceful.
