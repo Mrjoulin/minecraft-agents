@@ -1,6 +1,6 @@
 # S0 spikes: report
 
-Task **S0** from the [task graph](../dragon/05-task-graph.md): six short experiments that answer
+Task **S0** from the [task graph](../dragon/05-task-graph.md): short experiments that answer
 whether a Mineflayer bot can do the risky parts of the dragon run before anyone builds skills on
 them ([04-skills §4.4](../dragon/04-skills.md#44-risky-skills-spike-first)).
 
@@ -14,14 +14,14 @@ npx tsx sim/spikes/dragon-damage.ts
 
 ## Summary
 
-| Spike           | Answer                                                                                   | Decision                                      | Follow-up                                                             |
-| --------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------- | --------------------------------------------------------------------- |
-| Dragon damage   | **Yes.** A plain `bot.attack()` on the dragon deals damage                               | Go: melee works                               | S12: aim for the head; measure damage per hit in the real fight       |
-| Crystal shot    | **Yes, with minecrafthawkeye**; a simple low-arc aim missed                              | Go: use hawkeye, budget ~8 s per shot         | S7: move hawkeye into `body`, fix or drop the low-arc aim             |
-| Eye tracking    | **Yes.** The thrown eye is visible and flies exactly towards the stronghold              | Go: triangulation from two throws is feasible | S11                                                                   |
-| Portal travel   | **Yes, both ways**, and pathfinding works in the Nether                                  | Go                                            | S9                                                                    |
-| Bartering       | **Partly.** Piglins take the bot's gold, but no loot was collected in three tries        | Fallback stays open: enderman hunting         | S10: retry with a natural piglin in the Nether; compare with endermen |
-| Beds in the End | **Likely yes.** Using a bed in the End consumed it, but no damage or crater was measured | Go with care                                  | S12: measure the blast at dragon range                                |
+| Spike           | Answer                                                                                          | Decision                                             | Follow-up                                                         |
+| --------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------- |
+| Dragon damage   | **Yes.** A plain `bot.attack()` on the dragon deals damage                                      | Go: melee works                                      | S12: aim for the head; measure damage per hit in the real fight   |
+| Crystal shot    | **Yes, with minecrafthawkeye**; a simple low-arc aim missed                                     | Go: use hawkeye, budget ~8 s per shot                | S7: move hawkeye into `body`, fix or drop the low-arc aim         |
+| Eye tracking    | **Yes.** The thrown eye is visible and flies exactly towards the stronghold                     | Go: triangulation from two throws is feasible        | S11                                                               |
+| Portal travel   | **Yes, both ways**, and pathfinding works in the Nether                                         | Go                                                   | S9                                                                |
+| Bartering       | **Yes.** 4 of 4 ingots bartered, by tossing or by using the ingot on the piglin; loot collected | Go: prefer "use", ~15 gold per pearl                 | S10: compare time per pearl with enderman hunting                 |
+| Beds in the End | **Yes.** The blast hurts the user: 33 damage at 3 blocks, 65–80 % of the wiki formula           | Go with care: the user must keep ~5+ blocks or cover | S12: test on a live, landing dragon so the blast reaches the head |
 
 **Finding for every scenario:** the test world is set to **Peaceful** (`difficulty=peaceful` in
 `server.properties`). On Peaceful, piglins do not pick anything up, hostile mobs such as blazes and
@@ -69,20 +69,41 @@ scenario runner (P5) should set the difficulty explicitly instead of relying on 
 
 ### Bartering (`bartering.ts`)
 
-- **Question.** Do piglins take gold dropped by a bot and give loot the bot can collect?
-- **Setup.** An Overworld piglin that cannot zombify, a golden helmet on the bot, and 4 gold ingots, each tossed and then collected.
-- **Result.**
+- **Question.** Do piglins take gold from a bot and give loot the bot can collect?
+- **Setup.** An Overworld piglin that cannot zombify, a golden helmet on the bot, and 4 gold ingots: 2 tossed next to the piglin, 2 used on it (right-click with the ingot in hand, which the [wiki](https://minecraft.wiki/w/Bartering) lists as the other way to barter in Java). After each, the spike counts non-gold items near the piglin over RCON and walks over them.
+- **First runs (inconclusive).**
   - On Peaceful nothing happened (see the finding above).
   - On Normal, a summoned piglin picks gold up only with `CanPickUpLoot:1b`. Natural piglins have it; command-summoned ones apparently did not.
-  - Even with that, no loot reached the bot in three runs. The bot also picked its own ingot back up when it stood too close, and once the piglin left its sight.
-- **Meaning.** Not settled. S10 should try a natural piglin in a bastion and compare the time per pearl with enderman hunting before committing.
+  - No loot reached the bot in three runs. The bot picked its own ingot back up when it stood too close, and once the piglin left its sight.
+- **Rerun (2026-12-06, with the bot stepping back and loot counted on the ground).** All 4 ingots were bartered, 2 by tossing and 2 by use; each left one loot stack on the ground, and the bot collected soul sand, leather, a potion, blackstone, seeds and dirt. The bot lost no health.
+- **Meaning.** Bartering works for a bot. "Use the ingot on the piglin" avoids the pickup race. With pearls at 10/459 in 1.21.4 (2–4 each), expect ~15 gold per pearl ([mechanics §9.4](../dragon/09-game-mechanics.md#94-the-nether)).
 
 ### Beds in the End (`end-bed.ts`)
 
 - **Question.** Can a bot place and use a bed in the End to make it explode?
 - **Setup.** The bot was teleported into the End on Normal difficulty, the dragon removed, and a bed placed 3 blocks away and used.
 - **Result.** The bed was placed and, once used, was gone, as it is when a bed explodes outside the Overworld. The bot (Resistance III, about 4 blocks away) lost no health, and RCON found no crater under the bed.
-- **Meaning.** The mechanism works from a bot. How strong the blast is, and whether it is worth the risk against the dragon, is for S12 to measure.
+- **Meaning.** The mechanism works from a bot. Why the bot lost no health here is not known (it was in survival mode); the follow-up below measured the blast properly.
+
+### Bed damage (`bed-damage.ts`)
+
+- **Question.** How much does a bed explosion hurt a player, and the dragon, compared with the [wiki formula](../dragon/09-game-mechanics.md#explosion-damage-beds-crystals)?
+- **Setup.** In the End on Normal, survival mode, Health Boost X (60 health), fire resistance, no armour. Each trial on fresh ground 60 blocks from the centre. Beds placed by `/setblock` and used by the bot; for the dragon trials the bot's block reach was raised to 16 so it could stand 12 blocks away. The dragon was summoned with `NoAI`, facing towards or away from the bed. Health read over RCON.
+- **Result.**
+
+  | Target              | Distance | Measured | Formula, full exposure | Formula, body reduction |
+  | ------------------- | -------: | -------: | ---------------------: | ----------------------: |
+  | Bot                 |     3.04 |     32.9 |                   42.3 |                         |
+  | Bot                 |     5.02 |     20.1 |                   27.1 |                         |
+  | Bot                 |     7.02 |      9.3 |                   14.6 |                         |
+  | Dragon, head facing |        2 |     12.6 |                   51.4 |                    13.9 |
+  | Dragon, tail facing |        2 |      6.0 |                   51.4 |                    13.9 |
+  | Dragon, either way  |        4 |        0 |                   34.6 |                     9.7 |
+  | Dragon, tail facing |        6 |      1.5 |                   20.6 |                     6.2 |
+
+- **Meaning.**
+  - The bot took 65–80 % of the open-air value; uneven End stone blocks some of the rays. A bot with 20 health dies to a bed within ~4 blocks.
+  - A NoAI dragon took at most body-reduced damage, and only when a part was close. Its parts are spread over a ~16-block body, and its position is not where the head is. Damage counts per part distance, so the bed has to go off next to the **head**, as speedrunners do when the dragon swoops in to perch ([mechanics §9.2](../dragon/09-game-mechanics.md#how-speedrunners-kill-the-dragon-one-cycle)). That needs a live dragon; S12 measures it.
 
 ## How to rerun
 
@@ -102,4 +123,4 @@ scenario runner (P5) should set the difficulty explicitly instead of relying on 
 
 2. Run each spike with `npx tsx sim/spikes/<name>.ts`.
 
-Several spikes build at fixed spots near (−620, −620), so reset the world between full rounds.
+Several spikes build at fixed spots near (−620, −620), and `bed-damage.ts` leaves craters in the End, so reset the world between full rounds.

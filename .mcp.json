@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "minecraft-wiki": {
+      "type": "http",
+      "url": "https://minecraft-wiki-mcp.goett.top/mcp"
+    }
+  }
+}

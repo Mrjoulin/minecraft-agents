@@ -14,6 +14,7 @@ orders, proximity speech, deduction by observation.
 | [06 Simulation and testing](06-simulation-and-testing.md) | Four test tiers, scenarios and checkpoints, speed-ups, parallel runs, Mission Control, comparing variants, CI                              |
 | [07 Technology stack](07-tech-stack.md)                   | Every library and tool, with the alternatives considered and why we chose what we chose                                                    |
 | [08 Roadmap](08-roadmap.md)                               | 6 sprints × 2 weeks, lanes per person, demos and metrics per sprint, report template, risks                                                |
+| [09 Game mechanics](09-game-mechanics.md)                 | Checked 1.21.4 facts for the run (dragon, beds, eyes, Nether, bartering, difficulty), speedrun practice, where to look things up           |
 | [Code guidelines](../CODE_GUIDELINES.md)                  | Repository layout, module dependency rules, TypeScript and style rules, how they are enforced, how the prototype is moved (task P0)        |
 
 ## Key decisions in one page
