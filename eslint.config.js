@@ -41,7 +41,13 @@ export default tseslint.config(
     rules: { 'no-restricted-properties': 'off' },
   },
   {
-    files: ['src/cli/**/*.ts', 'sim/runner/**/*.ts', 'sim/checks/**/*.ts', 'sim/spikes/**/*.ts'],
+    files: [
+      'src/cli/**/*.ts',
+      'sim/runner/**/*.ts',
+      'sim/checks/**/*.ts',
+      'sim/spikes/**/*.ts',
+      'sim/chains/**/*.ts',
+    ],
     rules: { 'no-console': 'off' },
   },
   {
