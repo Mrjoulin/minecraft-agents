@@ -100,13 +100,13 @@ describe('loading real scenarios', () => {
   it('finds a scenario by id below the scenarios folder', async () => {
     const files = await findScenarioFiles(REAL_SCENARIOS, 'craft-planks')
     expect(files).toHaveLength(1)
-    expect(files[0]).toContain(path.join('skills', 'craft-planks.ts'))
+    expect(files[0]).toContain(path.join('skills', 'crafting', 'craft-planks.ts'))
   })
   it('loads the example skill scenario by id and by path', async () => {
     const byId = await loadScenario('craft-planks', REAL_SCENARIOS)
     expect(byId.ok && byId.loaded.scenario.kind).toBe('skill')
     expect(byId.ok && typeof byId.loaded.act).toBe('function')
-    const file = path.join(REAL_SCENARIOS, 'skills', 'craft-planks.ts')
+    const file = path.join(REAL_SCENARIOS, 'skills', 'crafting', 'craft-planks.ts')
     const byPath = await loadScenario(file, REAL_SCENARIOS)
     expect(byPath.ok && byPath.loaded.file).toBe(file)
   })
