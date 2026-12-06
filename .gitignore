@@ -6,7 +6,7 @@ node_modules/
 
 # Minecraft server (Mojang's server.jar is not redistributable) and world backup
 server/
-world-backup/
+world-backup*/
 
 # run logs, scenario runs and recordings (large; regenerate locally)
 logs/

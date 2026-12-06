@@ -29,6 +29,19 @@ export function resolveServerSpec(
   return { flavour, jarPath: explicitJar ?? path.join(paths.serverDir, serverJarName(flavour)) }
 }
 
+/** Scenario tags of the End fight; see `flavourProblem`. */
+const END_FIGHT_TAGS: readonly string[] = Object.freeze(['phase:m8'])
+
+/**
+ * Why a scenario must not run on this flavour, or null. Paper 1.21.4 (build 232) lets bed explosions hurt
+ * players as vanilla does but not the dragon (docs/spikes/S0-report.md, "Bed damage on Paper"), so End
+ * fight scenarios run on vanilla only.
+ */
+export function flavourProblem(flavour: ServerFlavour, tags: readonly string[]): string | null {
+  if (flavour !== 'paper' || !tags.some((t) => END_FIGHT_TAGS.includes(t))) return null
+  return 'End fight scenarios (phase:m8) run on vanilla only: on Paper, bed explosions do not hurt the dragon'
+}
+
 /** The error text for a jar that is not there: names the file and says how to get it. */
 export function missingJarMessage(spec: ServerSpec): string {
   const how =

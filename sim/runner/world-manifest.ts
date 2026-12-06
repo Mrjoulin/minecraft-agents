@@ -3,6 +3,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { z } from 'zod'
+import type { ServerFlavour } from '../../src/config/index.js'
 import { errorMessage } from '../../src/runtime/index.js'
 
 const DIMENSIONS = ['overworld', 'the_nether', 'the_end'] as const
@@ -18,6 +19,8 @@ const PlaceSchema = z.object({
 export const WorldManifestSchema = z.object({
   /** World folder to clone, relative to the repository root. */
   folder: z.string().min(1),
+  /** Paper template (main folder; `_nether` and `_the_end` beside it). Omitted: Paper migrates `folder`. */
+  paperFolder: z.string().min(1).optional(),
   places: z.record(z.string().min(1), PlaceSchema).default({}),
 })
 
@@ -70,4 +73,9 @@ export function teleportCommand(agent: string, place: Place): string {
   const z = centre(place.z)
   if (place.y !== undefined) return `execute in ${dimension} run tp ${agent} ${x} ${place.y} ${z}`
   return `execute in ${dimension} positioned ${x} 0 ${z} positioned over motion_blocking_no_leaves run tp ${agent} ~ ~ ~`
+}
+
+/** The template folder a server of this flavour starts from. */
+export function templateFolder(manifest: WorldManifest, flavour: ServerFlavour): string {
+  return flavour === 'paper' ? (manifest.paperFolder ?? manifest.folder) : manifest.folder
 }

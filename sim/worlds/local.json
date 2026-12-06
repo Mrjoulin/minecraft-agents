@@ -1,5 +1,6 @@
 {
   "folder": "world-backup",
+  "paperFolder": "world-backup-paper",
   "places": {
     "camp": { "x": -443, "y": 71, "z": -441 },
     "test-area": { "x": -620, "z": -620 },
