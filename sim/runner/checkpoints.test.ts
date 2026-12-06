@@ -20,6 +20,7 @@ function options(over: Partial<CaptureOptions> = {}): CaptureOptions {
   return {
     console: createFakeConsole((c) => (c === 'save-all flush' ? 'Saved the game' : '')),
     serverFolder: path.join(dir, 'server'),
+    flavour: 'vanilla',
     checkpointsDir: path.join(dir, 'checkpoints'),
     id: 'run-1-manual-1',
     sourceRun: 'run-1',

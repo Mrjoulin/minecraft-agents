@@ -11,6 +11,7 @@ describe('parseRunArgs', () => {
         variant: undefined,
         seed: null,
         ports: { game: 25600, rcon: 25601 },
+        flavour: null,
         keepServer: false,
         checkpointAtEnd: false,
       },
@@ -42,6 +43,10 @@ describe('parseRunArgs', () => {
       },
     })
   })
+  it('reads the server flavour', () => {
+    const parsed = parseRunArgs(['run', 'a', '--flavour', 'paper'])
+    expect(parsed).toMatchObject({ ok: true, args: { flavour: 'paper' } })
+  })
   it.each([
     [[], 'missing command'],
     [['go', 'x'], 'unknown command'],
@@ -52,6 +57,8 @@ describe('parseRunArgs', () => {
     [['run', 'a', '--port', '70000'], '--port needs'],
     [['run', 'a', '--seed'], '--seed needs'],
     [['run', 'a', '--variant'], '--variant needs'],
+    [['run', 'a', '--flavour', 'spigot'], '--flavour needs one of: vanilla, paper'],
+    [['run', 'a', '--flavour'], '--flavour needs'],
     [['run', 'a', '--port', '25600', '--rcon-port', '25600'], 'must differ'],
   ])('rejects %j', (argv, message) => {
     const parsed = parseRunArgs(argv)

@@ -1,7 +1,7 @@
 // Runs one job: takes a pair of ports, runs the scenario, gives the ports back and, when the server
 // could not be brought up, tries again on other ports.
 import { errorMessage } from '../../../src/runtime/index.js'
-import type { RunReport, RunOptions, RunPaths, RunPorts, RunServices } from '../types.js'
+import type { RunReport, RunOptions, RunPaths, RunPorts, RunServices, ServerSpec } from '../types.js'
 import type { Attempt, JobRecord } from './batch-file.js'
 import type { PortAllocator } from './ports.js'
 import type { JobSpec } from './plan-jobs.js'
@@ -15,6 +15,7 @@ export interface JobDeps {
   readonly services: RunServices
   readonly paths: RunPaths
   readonly mcVersion: string
+  readonly server?: ServerSpec
   readonly ports: PortAllocator
   readonly tracker: ServerTracker
   readonly retries: number
@@ -37,6 +38,7 @@ function finished(job: JobRecord, attempts: readonly Attempt[], gameMinutes: num
     gameMinutes,
     wallMs: last.wallMs,
     peakRssMb: peaks.length > 0 ? Math.max(...peaks) : null,
+    serverStartMs: last.serverStartMs,
     attempts: [...attempts],
   }
 }
@@ -62,6 +64,7 @@ async function execute(spec: JobSpec, deps: JobDeps, ports: RunPorts): Promise<E
     ports,
     paths: deps.paths,
     mcVersion: deps.mcVersion,
+    server: deps.server,
     signal: deps.signal,
   }
   let report: RunReport | null = null
@@ -92,6 +95,7 @@ async function attemptOnce(spec: JobSpec, deps: JobDeps, ports: RunPorts): Promi
         reason: result.reason + note,
         wallMs: result.wallMs,
         peakRssMb,
+        serverStartMs: report.serverStartMs,
         infrastructure: isInfrastructureFailure(result),
       },
     }
@@ -104,6 +108,7 @@ async function attemptOnce(spec: JobSpec, deps: JobDeps, ports: RunPorts): Promi
     reason,
     wallMs: 0,
     peakRssMb,
+    serverStartMs: null,
     infrastructure: false,
   }
   return { gameMinutes: null, attempt }
@@ -117,6 +122,7 @@ function noPortsAttempt(): Attempt {
     reason: NO_PORTS_REASON,
     wallMs: 0,
     peakRssMb: null,
+    serverStartMs: null,
     infrastructure: false,
   }
 }

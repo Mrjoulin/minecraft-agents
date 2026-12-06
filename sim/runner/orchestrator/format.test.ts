@@ -13,6 +13,7 @@ const JOB: JobRecord = {
   gameMinutes: 0.04,
   wallMs: 41_300,
   peakRssMb: 512.4,
+  serverStartMs: 4_200,
   attempts: [],
 }
 
@@ -30,6 +31,7 @@ describe('formatJobLine', () => {
       reason: 'x',
       wallMs: 0,
       peakRssMb: null,
+      serverStartMs: null,
       infrastructure: true,
     }
     expect(formatJobLine({ ...JOB, attempts: [attempt, attempt] }, 1, 2)).toContain('after 2 tries')
@@ -57,6 +59,7 @@ describe('formatSummary', () => {
         seeds: null,
         parallel: 1,
         retries: 1,
+        flavour: 'vanilla',
         portRange: { from: 1, to: 2 },
       },
       machine: { cpus: 1, freeMemoryMb: null },
@@ -71,14 +74,15 @@ describe('formatSummary', () => {
           gameMinutes: null,
           wallMs: null,
           peakRssMb: null,
+          serverStartMs: null,
         },
       ],
     }
     const text = formatSummary(batch)
     expect(text).toContain('scenario')
     expect(text).toContain('game min')
-    expect(text).toMatch(/job-002\s+craft-planks\s+baseline\s+2\s+passed\s+0\.0\s+41s\s+512/)
-    expect(text).toMatch(/job-003\s+craft-planks\s+baseline\s+-\s+failed\s+-\s+-\s+-/)
+    expect(text).toMatch(/job-002\s+craft-planks\s+baseline\s+2\s+passed\s+0\.0\s+41s\s+4\.2s\s+512/)
+    expect(text).toMatch(/job-003\s+craft-planks\s+baseline\s+-\s+failed\s+-\s+-\s+-\s+-/)
     expect(text).toContain('1/2 passed (batch finished)')
   })
 })

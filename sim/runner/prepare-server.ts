@@ -4,8 +4,11 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { errorMessage } from '../../src/runtime/index.js'
 import { assertInside } from './clone-folder.js'
-import { renderProperties, runOverrides } from './properties.js'
-import type { CloneResult, RunPorts } from './types.js'
+import { linkPaperCache } from './paper-cache.js'
+import { writePaperConfig } from './paper-config.js'
+import { LEAN_PROFILE, renderProperties, runOverrides } from './properties.js'
+import type { CloneResult, RunPorts, ServerSpec } from './types.js'
+import { cloneWorld, worldClonePlan } from './world-layout.js'
 
 export const WORLD_FOLDER = 'world'
 
@@ -16,6 +19,8 @@ export interface PrepareOptions {
   readonly templateServerDir: string
   /** World folder to clone into `<serverFolder>/world`. */
   readonly worldSource: string
+  /** Flavour decides which world folders are cloned and whether Paper config is written. */
+  readonly server: ServerSpec
   readonly ports: RunPorts
   readonly rconPassword: string
   readonly cloneFolder: (from: string, to: string) => Promise<CloneResult>
@@ -31,6 +36,12 @@ async function readTemplateProperties(templateServerDir: string): Promise<string
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return ''
     throw new Error(`Cannot read ${file}: ${errorMessage(err)}`, { cause: err })
   }
+}
+
+async function preparePaper(options: PrepareOptions): Promise<void> {
+  const simulationDistance = Number(LEAN_PROFILE['simulation-distance'])
+  await writePaperConfig(options.serverFolder, { simulationDistance })
+  await linkPaperCache(options.templateServerDir, options.serverFolder)
 }
 
 /** Writes the run's server folder. Returns a message instead of throwing when the world source is missing. */
@@ -52,9 +63,12 @@ export async function prepareServerFolder(options: PrepareOptions): Promise<Prep
     }),
   )
   await fs.writeFile(path.join(options.serverFolder, 'server.properties'), properties, { mode: 0o600 })
+  if (options.server.flavour === 'paper') await preparePaper(options)
   const world = path.join(options.serverFolder, WORLD_FOLDER)
-  assertInside(options.serverFolder, world)
-  await fs.rm(world, { recursive: true, force: true })
-  const clone = await options.cloneFolder(options.worldSource, world)
+  for (const target of worldClonePlan(options.server.flavour, options.worldSource, world)) {
+    assertInside(options.serverFolder, target.to)
+    await fs.rm(target.to, { recursive: true, force: true })
+  }
+  const clone = await cloneWorld(options.server.flavour, options.worldSource, world, options.cloneFolder)
   return { ok: true, clone }
 }

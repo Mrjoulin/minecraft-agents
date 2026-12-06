@@ -1,4 +1,5 @@
 // Command-line arguments of `npm run sim -- batch [scenarios...] [options]`, parsed without side effects.
+import { SERVER_FLAVOURS, type ServerFlavour } from '../../../src/config/index.js'
 import { BASELINE_VARIANT } from '../../variants.js'
 import { DEFAULT_PORT_RANGE, validatePortRange, type PortRange } from './ports.js'
 
@@ -15,6 +16,7 @@ Options:
   --variant <a,b>       variants to compare (default: ${BASELINE_VARIANT})
   --seeds <n>           run each cell with seeds 1..n (default: one run, no seed)
   --parallel <n>        jobs at once (default: one per 2.5 GB of free memory, at most the CPU count)
+  --flavour <name>      server to run on: ${SERVER_FLAVOURS.join(' or ')} (default: MC_SERVER_FLAVOUR, else vanilla)
   --retries <n>         extra tries after a server start-up failure (default: ${DEFAULT_RETRIES})
   --port-range <a-b>    ports for servers (default: ${DEFAULT_PORT_RANGE.from}-${DEFAULT_PORT_RANGE.to})`
 
@@ -27,6 +29,8 @@ export interface BatchRequest {
   /** Null means "decide from free memory". */
   readonly parallel: number | null
   readonly retries: number
+  /** Null means "MC_SERVER_FLAVOUR". */
+  readonly flavour: ServerFlavour | null
   readonly portRange: PortRange
 }
 
@@ -81,6 +85,12 @@ function applyFlag(request: BatchRequest, flag: string, value: string | undefine
       return withNumber({ request, flag, value }, 1, (parallel) => ({ parallel }))
     case '--retries':
       return withNumber({ request, flag, value }, 0, (retries) => ({ retries }))
+    case '--flavour': {
+      const flavour = SERVER_FLAVOURS.find((name) => name === value)
+      return flavour
+        ? { request: { ...request, flavour }, used: 2 }
+        : `--flavour needs one of: ${SERVER_FLAVOURS.join(', ')}`
+    }
     case '--port-range': {
       const range = parsePortRange(value)
       return typeof range === 'string' ? range : { request: { ...request, portRange: range }, used: 2 }
@@ -100,6 +110,7 @@ export function parseBatchArgs(argv: readonly string[]): ParsedBatchArgs {
     seeds: null,
     parallel: null,
     retries: DEFAULT_RETRIES,
+    flavour: null,
     portRange: DEFAULT_PORT_RANGE,
   }
   for (let i = 0; i < argv.length;) {

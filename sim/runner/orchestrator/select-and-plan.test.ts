@@ -116,6 +116,10 @@ describe('parseBatchArgs', () => {
       seeds: null,
       parallel: null,
       retries: 1,
+      flavour: null,
+    })
+    expect(parse('a', '--flavour', 'paper').ok && parse('a', '--flavour', 'paper')).toMatchObject({
+      request: { flavour: 'paper' },
     })
     const more = parse(
       'a',
@@ -142,6 +146,8 @@ describe('parseBatchArgs', () => {
     [['a', '--port-range', '100'], /--port-range/],
     [['a', '--port-range', '300-200'], /at least two ports/],
     [['a', '--variant'], /--variant needs/],
+    [['a', '--flavour', 'spigot'], /--flavour needs one of: vanilla, paper/],
+    [['a', '--flavour'], /--flavour needs one of/],
     [['a', '--nope'], /unknown option --nope/],
   ])('rejects %j', (argv, message) => {
     const parsed = parseBatchArgs(argv)
@@ -158,6 +164,7 @@ describe('prepareBatch', () => {
     seeds: 2,
     parallel: null,
     retries: 1,
+    flavour: null,
     portRange: { from: 26_000, to: 26_999 },
   }
   const env = (over: Partial<PrepareEnv> = {}): PrepareEnv => ({
@@ -166,6 +173,7 @@ describe('prepareBatch', () => {
     variantNames,
     freeMemoryBytes: 10 * 1024 ** 3,
     cpus: 14,
+    defaultFlavour: 'vanilla',
     ...over,
   })
   it('plans the jobs and chooses parallelism from free memory', async () => {
@@ -176,6 +184,12 @@ describe('prepareBatch', () => {
       parallel: 4,
       seeds: 2,
     })
+  })
+  it('records the flavour: the request wins over the configured default', async () => {
+    const fromConfig = await prepareBatch(request, env({ defaultFlavour: 'paper' }))
+    expect(fromConfig.ok && fromConfig.plan.args.flavour).toBe('paper')
+    const fromFlag = await prepareBatch({ ...request, flavour: 'vanilla' }, env({ defaultFlavour: 'paper' }))
+    expect(fromFlag.ok && fromFlag.plan.args.flavour).toBe('vanilla')
   })
   it('lets --parallel override the default', async () => {
     const prepared = await prepareBatch({ ...request, parallel: 9 }, env())

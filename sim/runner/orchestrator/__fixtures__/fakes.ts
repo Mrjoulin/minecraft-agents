@@ -49,6 +49,7 @@ export function reportFor(options: RunOptions, status: RunStatus, reason = 'beca
     result: resultFor(options, status, reason),
     runDir: '/repo/runs/x',
     resultPath: '/repo/x',
+    serverStartMs: 1_500,
   }
 }
 

@@ -4,6 +4,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import { connectRcon, createRconConsole } from '../../src/gm/index.js'
 import { errorMessage, systemClock, withTimeout } from '../../src/runtime/index.js'
+import { checkServerJar } from './server-spec.js'
 import type { LogWait, ServerHandle, ServerStart, ServerStartOptions, StopResult } from './types.js'
 
 const HOST = '127.0.0.1'
@@ -106,8 +107,11 @@ function failureReason(logFile: string, wait: LogWait): string {
   return 'the server did not become ready in time (see server.log)'
 }
 
-/** Starts `java -jar server.jar nogui` in `serverFolder`, log to `logFile`, and connects RCON. */
+/** Starts `java -jar <jar> nogui` in `serverFolder`, log to `logFile`, and connects RCON. */
 export async function startServerProcess(options: ServerStartOptions): Promise<ServerStart> {
+  const missing = await checkServerJar({ flavour: options.flavour, jarPath: options.jarPath })
+  if (missing) return { ok: false, message: missing }
+  const spawnedAt = systemClock.now()
   const logFd = fs.openSync(options.logFile, 'a')
   const state = launch(options, logFd)
   fs.closeSync(logFd) // the child holds its own copy
@@ -121,6 +125,7 @@ export async function startServerProcess(options: ServerStartOptions): Promise<S
     await kill()
     return { ok: false, message: failureReason(options.logFile, wait) }
   }
+  const startMs = systemClock.now() - spawnedAt
   const rcon = createRconConsole(
     () => connectRcon({ host: HOST, port: options.ports.rcon, password: options.rconPassword }),
     () => undefined, // only `query` is used, which reports its own failures
@@ -132,5 +137,8 @@ export async function startServerProcess(options: ServerStartOptions): Promise<S
     return { ok: false, message: `server started but RCON is unreachable: ${errorMessage(err)}` }
   }
   const stop = createStop(state, rcon, options.stopTimeoutMs)
-  return { ok: true, server: Object.freeze({ pid: state.child.pid, console: rcon, waitForLog, stop }) }
+  return {
+    ok: true,
+    server: Object.freeze({ pid: state.child.pid, startMs, console: rcon, waitForLog, stop }),
+  }
 }

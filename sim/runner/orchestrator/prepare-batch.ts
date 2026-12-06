@@ -1,6 +1,7 @@
 // Turns a parsed command line into a plan: which scenarios, which variants, how many jobs at once.
 // Every problem a user can cause (unknown scenario or variant, empty selection) is reported here, before
 // any server starts.
+import type { ServerFlavour } from '../../../src/config/index.js'
 import type { Variant } from '../../variants.js'
 import type { BatchRequest } from './batch-args.js'
 import type { BatchPlan } from './run-batch.js'
@@ -14,6 +15,8 @@ export interface PrepareEnv {
   readonly variantNames: () => readonly string[]
   readonly freeMemoryBytes: number
   readonly cpus: number
+  /** Flavour used when the request names none (`MC_SERVER_FLAVOUR`). */
+  readonly defaultFlavour: ServerFlavour
 }
 
 export type Prepared =
@@ -39,6 +42,7 @@ export async function prepareBatch(request: BatchRequest, env: PrepareEnv): Prom
         seeds: request.seeds,
         parallel,
         retries: request.retries,
+        flavour: request.flavour ?? env.defaultFlavour,
         portRange: request.portRange,
       },
     },

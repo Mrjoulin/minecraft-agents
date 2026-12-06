@@ -4,6 +4,12 @@ import { fileURLToPath } from 'node:url'
 import { config as loadDotenv } from 'dotenv'
 import { z } from 'zod'
 import { LLM_MODES } from '../contracts/index.js'
+import {
+  DEFAULT_SERVER_FLAVOUR,
+  SERVER_FLAVOURS,
+  defaultServerJar,
+  type ServerFlavour,
+} from './server-profile.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const HEARING_RADII = Object.freeze({ whisper: 4, talk: 14, shout: 40 })
@@ -35,6 +41,9 @@ const EnvSchema = z.object({
   MC_PORT: port(25565),
   MC_VERSION: z.string().min(1).default('1.21.4'),
   MC_CONSOLE_FIFO: z.string().min(1).optional(),
+  // lane 1: server profile
+  MC_SERVER_FLAVOUR: z.enum(SERVER_FLAVOURS).default(DEFAULT_SERVER_FLAVOUR),
+  MC_SERVER_JAR: z.string().min(1).optional(),
   RCON_HOST: z.string().min(1).optional(),
   RCON_PORT: port(25575),
   RCON_PASSWORD: z.string().min(1).optional(),
@@ -70,6 +79,9 @@ export interface AppConfig {
   /** Null when no RCON password is set; the console pipe is used instead. */
   readonly rcon: Readonly<{ host: string; port: number; password: string }> | null
   readonly mc: Readonly<{ host: string; port: number; version: string }>
+  // lane 1: server profile
+  /** Server the simulation runner starts. `jar` is absolute; `jarIsExplicit` is true when `MC_SERVER_JAR` set it. */
+  readonly server: Readonly<{ flavour: ServerFlavour; jar: string; jarIsExplicit: boolean }>
   readonly llm: Readonly<{
     mode: (typeof LLM_MODES)[number]
     baseUrl: string
@@ -118,6 +130,13 @@ export function loadConfig(env: Env): AppConfig {
       ? Object.freeze({ host: e.RCON_HOST ?? e.MC_HOST, port: e.RCON_PORT, password: e.RCON_PASSWORD })
       : null,
     mc: Object.freeze({ host: e.MC_HOST, port: e.MC_PORT, version: e.MC_VERSION }),
+    server: Object.freeze({
+      flavour: e.MC_SERVER_FLAVOUR,
+      jar: e.MC_SERVER_JAR
+        ? path.resolve(ROOT, e.MC_SERVER_JAR)
+        : defaultServerJar(ROOT, e.MC_SERVER_FLAVOUR),
+      jarIsExplicit: e.MC_SERVER_JAR !== undefined,
+    }),
     llm: Object.freeze({
       mode: e.LLM_MODE,
       baseUrl: e.LLM_BASE_URL,

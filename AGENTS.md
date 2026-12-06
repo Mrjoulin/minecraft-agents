@@ -112,6 +112,18 @@ create `server/eula.txt` with `eula=true` after reading the Minecraft EULA, and 
 creates `server/world`, stop the server and copy that folder to `world-backup/`; the reset script
 restores from it.
 
+**Optional: Paper for scenario runs.** Vanilla stays the default. To run scenarios on Paper (faster
+tick loop, separate dimension folders), run `./scripts/get-paper.sh` yourself: it downloads the latest
+stable Paper 1.21.4 build from the PaperMC downloads API into `server/paper.jar` and checks its SHA-256
+(`--prime-cache` also runs Paper's patcher once, so runs can share its `cache/`, `libraries/` and
+`versions/` instead of downloading Mojang's jar every time). Then pick it with `MC_SERVER_FLAVOUR=paper`
+or `npm run sim -- run <scenario> --flavour paper` (`MC_SERVER_JAR` points at another jar). Paper migrates
+a vanilla world on its first start: start Paper once on a template, then save its three folders
+(`world`, `world_nether`, `world_the_end`) back as the Paper template (see
+[doc 06 §6.4](docs/dragon/06-simulation-and-testing.md#paper-test-profile)). **Re-run the bed-on-dragon
+spike (`npx tsx sim/spikes/bed-damage.ts`, on a Paper server) before Paper is used for End scenarios**:
+Spigot-based servers once ignored bed blasts on a landing dragon ([09 §9.2](docs/dragon/09-game-mechanics.md)).
+
 ## Running
 
 ```bash
@@ -138,7 +150,7 @@ npm run sim -- run craft-planks
 Runs one scenario (id from `sim/scenarios/**` or a file path) on its own server in `runs/<id>/`
 (game port 25600, RCON 25601, so it never clashes with the normal server). Writes `events.jsonl`
 and `result.json`; exit code 0 only on `passed`. Flags: `--port`, `--rcon-port`, `--variant`, `--seed`, `--keep-server` (keep the
-world clone), `--checkpoint-at-end` (save `checkpoints/<id>/`). Drop `{"kind":"stop"|"checkpoint",
+world clone), `--flavour vanilla|paper`, `--checkpoint-at-end` (save `checkpoints/<id>/`). Drop `{"kind":"stop"|"checkpoint",
 "at":"<iso time>"}` into `runs/<id>/requests/` to stop a run or save a checkpoint during it.
 
 ```bash
@@ -148,7 +160,7 @@ npm run sim -- batch craft-planks --seeds 6 --parallel 6
 Runs scenarios × variants × seeds in parallel, each on its own server and ports (26000–26999). Pick
 scenarios by id or path, `--suite smoke` (tag `suite:smoke`) or `--tag phase:m5`; `--variant a,b` (names from
 `sim/variants.ts`), `--seeds n` (1..n), `--parallel n` (default: one per 2.5 GB free memory, at most the CPU
-count), `--retries n` (server start-up failures only, default 1). Writes `runs/batch-<time>/batch.json`
+count), `--retries n` (server start-up failures only, default 1), `--flavour vanilla|paper`. Writes `runs/batch-<time>/batch.json`
 (job list, run ids, statuses, server memory); Ctrl-C stops every job and server, a second Ctrl-C kills them.
 Exit code 0 only when every job passed.
 

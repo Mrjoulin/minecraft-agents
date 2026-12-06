@@ -1,6 +1,7 @@
 // `runs/batch-<time>/batch.json`: which runs belong to one batch and how each ended. Mission Control and
 // the reports (task E2) read this file to group runs; the orchestrator rewrites it whenever a job changes.
 import { z } from 'zod'
+import { SERVER_FLAVOURS } from '../../../src/config/index.js'
 import { RUN_STATUSES } from '../../../src/contracts/index.js'
 
 export const BATCH_FILE = 'batch.json'
@@ -20,6 +21,8 @@ const AttemptSchema = z.object({
   wallMs: z.number().min(0),
   /** Peak resident memory of this attempt's server process, in MB; null when it was never measured. */
   peakRssMb: z.number().min(0).nullable(),
+  /** Milliseconds from starting this attempt's server to its "Done" line; null when it never got ready. */
+  serverStartMs: z.number().min(0).nullable().default(null),
   /** True when the attempt ended in a start-up problem (port, server, RCON) and was eligible for a retry. */
   infrastructure: z.boolean(),
 })
@@ -36,6 +39,8 @@ const JobRecordSchema = z.object({
   gameMinutes: z.number().min(0).nullable(),
   wallMs: z.number().min(0).nullable(),
   peakRssMb: z.number().min(0).nullable(),
+  /** Server start time of the last attempt that got a server ready. */
+  serverStartMs: z.number().min(0).nullable().default(null),
   attempts: z.array(AttemptSchema),
 })
 
@@ -47,6 +52,8 @@ const BatchArgsSchema = z.object({
   seeds: z.number().int().nullable(),
   parallel: z.number().int().min(1),
   retries: z.number().int().min(0),
+  /** Server the jobs ran on; batches written before the Paper profile were all vanilla. */
+  flavour: z.enum(SERVER_FLAVOURS).default('vanilla'),
   portRange: z.object({ from: z.number().int(), to: z.number().int() }),
 })
 

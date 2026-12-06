@@ -1,4 +1,5 @@
 // Command-line arguments of `npm run sim -- run <scenario> [flags]`, parsed without side effects.
+import { SERVER_FLAVOURS, type ServerFlavour } from '../../src/config/index.js'
 import { DEFAULT_PORTS } from './run-context.js'
 
 export const USAGE = `Usage: npm run sim -- run <scenario id or path> [options]
@@ -8,6 +9,7 @@ Options:
   --seed <n>            seed stored in the result
   --port <n>            game port of the run's server (default: ${DEFAULT_PORTS.game})
   --rcon-port <n>       RCON port of the run's server (default: ${DEFAULT_PORTS.rcon})
+  --flavour <name>      server to run on: ${SERVER_FLAVOURS.join(' or ')} (default: MC_SERVER_FLAVOUR, else vanilla)
   --keep-server         keep runs/<id>/server (the world clone) after the run
   --checkpoint-at-end   save a checkpoint just before the server stops`
 
@@ -16,6 +18,8 @@ export interface RunArgs {
   readonly variant: string | undefined
   readonly seed: number | null
   readonly ports: { readonly game: number; readonly rcon: number }
+  /** Null means "MC_SERVER_FLAVOUR". */
+  readonly flavour: ServerFlavour | null
   readonly keepServer: boolean
   readonly checkpointAtEnd: boolean
 }
@@ -39,6 +43,7 @@ interface Draft {
   seed: number | null
   game: number
   rcon: number
+  flavour: ServerFlavour | null
   keepServer: boolean
   checkpointAtEnd: boolean
 }
@@ -62,6 +67,12 @@ function applyFlag(draft: Draft, flag: string, value: string | undefined): strin
       return number(1, MAX_PORT, (n) => (draft.game = n))
     case '--rcon-port':
       return number(1, MAX_PORT, (n) => (draft.rcon = n))
+    case '--flavour': {
+      const flavour = SERVER_FLAVOURS.find((name) => name === value)
+      if (!flavour) return `--flavour needs one of: ${SERVER_FLAVOURS.join(', ')}`
+      draft.flavour = flavour
+      return 2
+    }
     case '--keep-server':
       draft.keepServer = true
       return 1
@@ -84,6 +95,7 @@ export function parseRunArgs(argv: readonly string[]): ParsedArgs {
     seed: null,
     game: DEFAULT_PORTS.game,
     rcon: DEFAULT_PORTS.rcon,
+    flavour: null,
     keepServer: false,
     checkpointAtEnd: false,
   }
@@ -108,6 +120,7 @@ export function parseRunArgs(argv: readonly string[]): ParsedArgs {
       variant: draft.variant,
       seed: draft.seed,
       ports: { game: draft.game, rcon: draft.rcon },
+      flavour: draft.flavour,
       keepServer: draft.keepServer,
       checkpointAtEnd: draft.checkpointAtEnd,
     },

@@ -3,9 +3,14 @@ import type { BatchFile, JobRecord } from './batch-file.js'
 
 const MS_PER_SECOND = 1000
 const MINUTE_DECIMALS = 1
+const START_DECIMALS = 1
 
 function seconds(ms: number | null): string {
   return ms === null ? '-' : `${Math.round(ms / MS_PER_SECOND)}s`
+}
+
+function startSeconds(ms: number | null): string {
+  return ms === null ? '-' : `${(ms / MS_PER_SECOND).toFixed(START_DECIMALS)}s`
 }
 
 function label(job: JobRecord): string {
@@ -28,9 +33,9 @@ function row(cells: readonly string[], widths: readonly number[]): string {
   return cells.map((c, i) => c.padEnd(widths[i] ?? 0)).join('  ')
 }
 
-/** The final table: scenario, variant, seed, status, game minutes, wall time and server memory per job. */
+/** The final table: scenario, variant, seed, status, game minutes, wall time, server start time and memory. */
 export function formatSummary(batch: BatchFile): string {
-  const header = ['job', 'scenario', 'variant', 'seed', 'status', 'game min', 'wall', 'server MB']
+  const header = ['job', 'scenario', 'variant', 'seed', 'status', 'game min', 'wall', 'start', 'server MB']
   const body = batch.jobs.map((j) => [
     j.id,
     j.scenario,
@@ -39,6 +44,7 @@ export function formatSummary(batch: BatchFile): string {
     j.status,
     j.gameMinutes === null ? '-' : j.gameMinutes.toFixed(MINUTE_DECIMALS),
     seconds(j.wallMs),
+    startSeconds(j.serverStartMs),
     j.peakRssMb === null ? '-' : String(Math.round(j.peakRssMb)),
   ])
   const widths = header.map((h, i) => Math.max(h.length, ...body.map((r) => r[i]?.length ?? 0)))
