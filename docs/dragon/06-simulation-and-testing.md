@@ -40,6 +40,20 @@ The body costs almost nothing in SimBody, so the time per run is the LLM's time:
 few minutes with a cheap live model and seconds in replay. The stub LLM (scripted answers) is
 used only to test the runtime and protocol code, since it cannot test planning.
 
+**Where it is and how to use it** (`sim/simbody/`, task P8). `createSimWorld({ seed, agents, record? })`
+makes one simulated game. Each agent mind gets `world.bodyFor(name)`: `call(skill, args, signal?)`,
+`estimate(skill, args)` and `look()` (its own place, items and health only). Agents run as ordinary
+async functions at the same time; `await world.runUntilIdle()` jumps the simulated clock from one
+skill completion to the next, so a whole game takes milliseconds of wall time. The same seed and the
+same calls give the same game. Every call records `skill.start` / `skill.end` through `record`, and
+`world.measure()` (Game Master side, not part of the body handle) records `milestone` events for M0–M8.
+Durations and success rates are a table of estimates (`DEFAULT_TIMINGS`); `timingsFromEvents(events)`
+derives the real ones from `skill.end` events of T3 runs. Skills that need a place (mining, hunting)
+check the features of the place the agent stands in; `explore` discovers named places; portals, eyes of
+ender, the End portal frames, the crystals and the dragon are modelled with the numbers of
+[09 Game mechanics](09-game-mechanics.md). A scripted three-agent team (a test fixture, never shown to
+agents) plays M0–M8 in about 30 ms.
+
 ## 6.3 Scenarios and checkpoints (T3)
 
 A scenario is a TypeScript module validated by a zod schema (task P5). There are three kinds,

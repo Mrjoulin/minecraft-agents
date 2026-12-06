@@ -8,8 +8,9 @@ node_modules/
 server/
 world-backup/
 
-# run logs and recordings (large; regenerate locally)
+# run logs, scenario runs and recordings (large; regenerate locally)
 logs/
+runs/
 recordings/*
 !recordings/assets/
 recordings/assets/*.png

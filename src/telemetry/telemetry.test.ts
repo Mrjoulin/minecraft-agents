@@ -39,6 +39,14 @@ describe('createRunLog', () => {
     expect(readEvents(log.logFile).map((e) => e.kind)).toEqual(['speech', 'gm'])
   })
 
+  it('writes to a fixed file name when one is given', () => {
+    const dir = tempDir()
+    const log = createRunLog({ logDir: dir, clock: fakeClock(0), fileName: 'events.jsonl' })
+    log.record('gm', { text: 'hello' })
+    expect(log.logFile).toBe(path.join(dir, 'events.jsonl'))
+    expect(readEvents(log.logFile)).toHaveLength(1)
+  })
+
   it('reports write errors and still delivers the event', () => {
     const dir = tempDir()
     const errors: unknown[] = []
