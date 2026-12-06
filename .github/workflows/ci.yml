@@ -1,0 +1,21 @@
+# Task P9: the same checks as `npm run check` on every push and pull request.
+# Nightly scenario runs need a Minecraft server and come later (docs/dragon/06-simulation-and-testing.md §6.8).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check

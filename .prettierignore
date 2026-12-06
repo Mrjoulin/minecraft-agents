@@ -6,3 +6,6 @@ recordings
 coverage
 site
 package-lock.json
+.claude
+runs
+checkpoints
