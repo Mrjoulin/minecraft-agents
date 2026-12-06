@@ -8,6 +8,9 @@ import { isRunId } from './run-id.js'
 import type { RunSummary } from './summary-types.js'
 import { isMissing } from './tail.js'
 
+/** Batch folders of the orchestrator (P6) sit beside the runs and hold only batch.json. */
+const BATCH_FOLDER_PREFIX = 'batch-'
+
 const IO_TIMEOUT_MS = 5000
 
 export interface PollerOptions {
@@ -45,7 +48,9 @@ export function createPoller({ runsDir, clock, onError }: PollerOptions): Poller
     try {
       const read = fs.readdir(runsDir, { withFileTypes: true })
       const entries = await withTimeout(read, IO_TIMEOUT_MS, 'list runs')
-      return entries.filter((e) => e.isDirectory() && isRunId(e.name)).map((e) => e.name)
+      return entries
+        .filter((e) => e.isDirectory() && isRunId(e.name) && !e.name.startsWith(BATCH_FOLDER_PREFIX))
+        .map((e) => e.name)
     } catch (err) {
       if (!isMissing(err)) report(err, 'listing the runs folder')
       return []

@@ -45,13 +45,15 @@ afterEach(() => {
 })
 
 describe('collector', () => {
-  it('returns nothing for a missing runs folder and ignores files and odd folder names', async () => {
+  it('returns nothing for a missing runs folder and ignores files, batch folders and odd names', async () => {
     const collector = createCollector({ runsDir: path.join(dir, 'missing'), clock })
     expect(await collector.pollOnce()).toBe(false)
     expect(collector.summaries()).toEqual([])
     fs.writeFileSync(path.join(dir, 'notes.txt'), 'x')
     fs.mkdirSync(path.join(dir, '.hidden'))
     fs.mkdirSync(path.join(dir, 'has space'))
+    fs.mkdirSync(path.join(dir, 'batch-20261206-195323'))
+    fs.writeFileSync(path.join(dir, 'batch-20261206-195323', 'batch.json'), '{}')
     const real = createCollector({ runsDir: dir, clock })
     await real.pollOnce()
     expect(real.summaries()).toEqual([])
