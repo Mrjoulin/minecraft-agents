@@ -74,6 +74,13 @@ module.exports = {
         path: 'node_modules/(mineflayer|mineflayer-pathfinder|mineflayer-collectblock|prismarine-viewer)/',
       },
     },
+    {
+      name: 'game-data-only-in-knowledge-and-body',
+      comment: 'Game facts reach agents through the knowledge module, never straight from minecraft-data.',
+      severity: 'error',
+      from: { pathNot: '^src/(knowledge|body)/' },
+      to: { path: 'node_modules/minecraft-data/' },
+    },
     { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
     { name: 'not-to-unresolvable', severity: 'error', from: {}, to: { couldNotResolve: true } },
     {
