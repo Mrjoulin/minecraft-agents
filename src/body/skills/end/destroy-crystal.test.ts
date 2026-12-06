@@ -99,6 +99,45 @@ describe('destroy_crystal', () => {
     },
   )
 
+  it.each([new Vec3(64.5, 65, 0.5), new Vec3(60.5, 89, 0.5)])(
+    'does not fire at a crystal outside the three-dimensional detonation observation range (%s)',
+    async (crystalPosition) => {
+      const fixture = setup()
+      fixture.target.position = crystalPosition
+      const pending = fixture.run()
+      await vi.advanceTimersByTimeAsync(UPPER_TEST_BUDGET_MS)
+      await expect(pending).resolves.toMatchObject({ ok: false, code: 'NO_PATH' })
+      expect(fixture.shoot).not.toHaveBeenCalled()
+      expect(fixture.skill.preconditions(fixture.ctx, { crystalId: TARGET_ID })).not.toHaveLength(0)
+    },
+  )
+
+  it('accepts a confirmed detonation just inside the observation range', async () => {
+    const fixture = setup()
+    const crystalPosition = new Vec3(64.25, 65, 0.5)
+    fixture.target.position = crystalPosition
+    fixture.shoot.mockImplementationOnce(() => {
+      fixture.explosion(crystalPosition)
+      fixture.disappear(fixture.target)
+      return Promise.resolve(succeeded(undefined, 0))
+    })
+    expect(fixture.skill.preconditions(fixture.ctx, { crystalId: TARGET_ID })).toHaveLength(0)
+    await expect(fixture.run()).resolves.toMatchObject({ ok: true, out: { shotsFired: 1 } })
+    expect(fixture.shoot).toHaveBeenCalledOnce()
+  })
+
+  it('rechecks the detonation observation range before a retry', async () => {
+    const fixture = setup()
+    fixture.shoot.mockImplementationOnce(() => {
+      fixture.target.position = new Vec3(64.5, 65, 0.5)
+      return Promise.resolve(succeeded(undefined, 0))
+    })
+    const pending = fixture.run()
+    await vi.advanceTimersByTimeAsync(UPPER_TEST_BUDGET_MS)
+    await expect(pending).resolves.toMatchObject({ ok: false, code: 'NO_PATH' })
+    expect(fixture.shoot).toHaveBeenCalledOnce()
+  })
+
   it('does not credit a nearby blast and the removal of a different crystal', async () => {
     const fixture = setup()
     fixture.shoot.mockImplementationOnce(() => {

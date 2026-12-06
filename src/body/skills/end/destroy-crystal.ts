@@ -13,6 +13,8 @@ import { inspectEndFooting } from './end-footing.js'
 
 const ArgsSchema = z.object({ crystalId: z.number().int().positive() })
 const MAX_SHOTS = 4
+// Java 1.21.4 sends the explosion packet strictly inside this radius.
+const EXPLOSION_PACKET_RANGE_BLOCKS = 64
 const FLIGHT_WAIT_MS = 8_000
 const TOTAL_BUDGET_MS = 40_000
 const POLL_MS = 50
@@ -51,9 +53,15 @@ function opening(bot: Bot, target: Entity): 'open' | 'caged' | 'unknown' {
   return missingBlock ? 'unknown' : 'open'
 }
 
+function canObserveDetonation(bot: Bot, target: Entity): boolean {
+  return bot.entity.position.distanceTo(target.position) < EXPLOSION_PACKET_RANGE_BLOCKS
+}
+
 function preconditions({ bot }: Ctx, { crystalId }: Args): readonly Missing[] {
   const target = findCrystal(bot, crystalId)
   if (!target) return [{ need: 'visible end crystal' }]
+  if (!canObserveDetonation(bot, target))
+    return [{ need: 'position within the detonation observation range' }]
   return opening(bot, target) === 'open' ? [] : [{ need: 'observed open access to the selected crystal' }]
 }
 
@@ -98,6 +106,8 @@ async function attemptShots(
       signal.throwIfAborted()
       if (watched.state() !== 'visible')
         return failed('TARGET_GONE', 'Selected crystal is no longer visible', 0)
+      if (!canObserveDetonation(ctx.bot, target))
+        return failed('NO_PATH', 'The detonation cannot be observed from the current position', 0)
       const feet = ctx.bot.entity.position
       const footing =
         ctx.bot.game.dimension === 'the_end' ? inspectEndFooting(ctx.bot, feet, feet) : 'supported'
