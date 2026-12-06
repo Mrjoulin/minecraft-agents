@@ -22,14 +22,20 @@ async function walk(dir: string): Promise<string[]> {
   return nested.flat()
 }
 
-/** Every `<dir>/**\/<id>.<ext>` below `scenariosDir`, sorted so the result is stable. */
-export async function findScenarioFiles(scenariosDir: string, id: string): Promise<string[]> {
+/** Every scenario module (`.ts`, `.js`, `.mjs`, not tests) below `scenariosDir`, sorted so the result is stable. */
+export async function listScenarioFiles(scenariosDir: string): Promise<string[]> {
   let files: string[]
   try {
     files = await walk(scenariosDir)
   } catch (err) {
     throw new Error(`Cannot read scenarios folder ${scenariosDir}: ${errorMessage(err)}`, { cause: err })
   }
+  return files.filter((f) => SCENARIO_EXTENSIONS.includes(path.extname(f)) && !f.includes('.test.')).sort()
+}
+
+/** Every `<dir>/**\/<id>.<ext>` below `scenariosDir`, sorted so the result is stable. */
+export async function findScenarioFiles(scenariosDir: string, id: string): Promise<string[]> {
+  const files = await listScenarioFiles(scenariosDir)
   const names = SCENARIO_EXTENSIONS.map((ext) => `${id}${ext}`)
   return files.filter((f) => names.includes(path.basename(f))).sort()
 }

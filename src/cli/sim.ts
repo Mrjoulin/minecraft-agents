@@ -1,6 +1,9 @@
 // Runs one scenario: `npm run sim -- run <scenario id or path> [options]`. Wiring only; the logic is in sim/runner.
 import { loadConfig, readProcessEnv } from '../config/index.js'
 import { defaultRunPaths, parseRunArgs, runScenario, USAGE } from '../../sim/runner/index.js'
+import { runBatchCommand } from './sim-batch.js'
+
+if (process.argv[2] === 'batch') process.exit(await runBatchCommand(process.argv.slice(3)))
 
 const parsed = parseRunArgs(process.argv.slice(2))
 if (!parsed.ok) {

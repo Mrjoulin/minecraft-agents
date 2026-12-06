@@ -142,6 +142,17 @@ world clone), `--checkpoint-at-end` (save `checkpoints/<id>/`). Drop `{"kind":"s
 "at":"<iso time>"}` into `runs/<id>/requests/` to stop a run or save a checkpoint during it.
 
 ```bash
+npm run sim -- batch craft-planks --seeds 6 --parallel 6
+```
+
+Runs scenarios × variants × seeds in parallel, each on its own server and ports (26000–26999). Pick
+scenarios by id or path, `--suite smoke` (tag `suite:smoke`) or `--tag phase:m5`; `--variant a,b` (names from
+`sim/variants.ts`), `--seeds n` (1..n), `--parallel n` (default: one per 2.5 GB free memory, at most the CPU
+count), `--retries n` (server start-up failures only, default 1). Writes `runs/batch-<time>/batch.json`
+(job list, run ids, statuses, server memory); Ctrl-C stops every job and server, a second Ctrl-C kills them.
+Exit code 0 only when every job passed.
+
+```bash
 ./scripts/reset-world.sh
 ```
 

@@ -181,7 +181,7 @@ Testing a new idea is a **variant**: a named set of config overrides (for exampl
 `scenarios × variants × seeds`:
 
 ```bash
-npx sim run --suite milestone-iron --variant baseline,async-deliberation --seeds 10 --parallel 8
+npm run sim -- batch --suite milestone-iron --variant baseline,async-deliberation --seeds 10 --parallel 8
 ```
 
 ```bash
