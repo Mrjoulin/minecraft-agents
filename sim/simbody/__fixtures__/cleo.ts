@@ -32,11 +32,11 @@ const RAW_MEATS = [
 
 async function gatherFood(c: SimBodyHandle): Promise<void> {
   await goToPlace(c, 'plains_animals')
-  await must(c, 'hunt', { animal: 'cow', n: COWS })
-  await must(c, 'hunt', { animal: 'pig', n: PIGS })
-  await must(c, 'hunt', { animal: 'chicken', n: CHICKENS })
+  await must(c, 'hunt', { animal: 'cow', count: COWS })
+  await must(c, 'hunt', { animal: 'pig', count: PIGS })
+  await must(c, 'hunt', { animal: 'chicken', count: CHICKENS })
   await goToPlace(c, 'sheep_field')
-  await must(c, 'hunt', { animal: 'sheep', n: SHEEP })
+  await must(c, 'hunt', { animal: 'sheep', count: SHEEP })
 }
 
 async function gatherWoodAndString(c: SimBodyHandle): Promise<void> {
@@ -48,7 +48,7 @@ async function gatherWoodAndString(c: SimBodyHandle): Promise<void> {
 
 async function cookAndCraft(c: SimBodyHandle, gates: Gates): Promise<void> {
   await must(c, 'craft', { item: 'wooden_pickaxe', count: 1 })
-  await must(c, 'mine_block', { block: 'stone', n: COBBLE_FOR_PILLARS + 8 })
+  await must(c, 'mine_block', { block: 'stone', count: COBBLE_FOR_PILLARS + 8 })
   for (const tool of ['stone_pickaxe', 'stone_axe', 'stone_sword'])
     await must(c, 'craft', { item: tool, count: 1 })
   await gates.iron.wait
@@ -77,7 +77,7 @@ async function huntPearls(c: SimBodyHandle, gates: Gates): Promise<void> {
   await goToPlace(c, 'nether_portal_site')
   await must(c, 'use_portal')
   await must(c, 'explore', { target: 'enderman' })
-  await until(c, { item: 'ender_pearl', count: PEARLS_EACH }, 'kill_enderman', { n: 4 })
+  await until(c, { item: 'ender_pearl', count: PEARLS_EACH }, 'kill_enderman', { count: 4 })
   await goToPlace(c, 'nether_hub')
   await must(c, 'use_portal')
   await goToPlace(c, 'camp')

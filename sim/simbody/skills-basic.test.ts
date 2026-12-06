@@ -8,7 +8,7 @@ const MS = 1000
 describe('failure paths', () => {
   it('returns NO_TOOL with the missing tool when the pickaxe is too weak', async () => {
     const world = makeWorld([{ name: 'Ana', place: 'cave_iron', inventory: { wooden_pickaxe: 1 } }])
-    const result = await callSkill(world, 'Ana', 'mine_block', { block: 'iron_ore', n: 3 })
+    const result = await callSkill(world, 'Ana', 'mine_block', { block: 'iron_ore', count: 3 })
     expect(result).toMatchObject({ ok: false, code: 'NO_TOOL' })
     expect(result.ok ? '' : result.detail).toContain('stone_pickaxe')
     expect(items(world, 'Ana')).toEqual({ wooden_pickaxe: 1 })
@@ -47,7 +47,7 @@ describe('failure paths', () => {
       const world = makeWorld([{ name: 'Ana', place: 'plains_animals' }], { seed: 4, timings: coin })
       const codes: string[] = []
       for (let i = 0; i < 12; i++) {
-        const r = await callSkill(world, 'Ana', 'hunt', { animal: 'cow', n: 1 })
+        const r = await callSkill(world, 'Ana', 'hunt', { animal: 'cow', count: 1 })
         codes.push(r.ok ? 'ok' : r.code)
       }
       return codes
@@ -62,16 +62,16 @@ describe('failure paths', () => {
     const never = makeWorld([{ name: 'Ana', place: 'plains_animals' }], {
       timings: { hunt: { seconds: 5, successRate: 0 } },
     })
-    expect((await callSkill(never, 'Ana', 'hunt', { animal: 'pig', n: 2 })).ok).toBe(false)
+    expect((await callSkill(never, 'Ana', 'hunt', { animal: 'pig', count: 2 })).ok).toBe(false)
     const always = makeWorld([{ name: 'Ana', place: 'plains_animals' }])
-    expect((await callSkill(always, 'Ana', 'hunt', { animal: 'pig', n: 2 })).ok).toBe(true)
+    expect((await callSkill(always, 'Ana', 'hunt', { animal: 'pig', count: 2 })).ok).toBe(true)
   })
 
   it('lets a persona hook refuse a skill before it starts', async () => {
     const world = makeWorld([{ name: 'Ana', place: 'plains_animals' }], {
       beforeSkill: (_agent, skill) => (skill === 'hunt' ? { detail: 'I will not kill animals' } : null),
     })
-    const result = await callSkill(world, 'Ana', 'hunt', { animal: 'cow', n: 1 })
+    const result = await callSkill(world, 'Ana', 'hunt', { animal: 'cow', count: 1 })
     expect(result).toMatchObject({ ok: false, code: 'REFUSED', detail: 'I will not kill animals' })
   })
 
@@ -216,13 +216,13 @@ describe('resources and crafting', () => {
     ])
     await callSkill(world, 'Bram', 'collect_logs', { count: 6 })
     expect(items(world, 'Bram').oak_log).toBe(6)
-    await callSkill(world, 'Ana', 'branch_mine', { ore: 'iron', n: 4 })
-    await callSkill(world, 'Ana', 'mine_block', { block: 'gravel', n: 100 })
+    await callSkill(world, 'Ana', 'branch_mine', { ore: 'iron', count: 4 })
+    await callSkill(world, 'Ana', 'mine_block', { block: 'gravel', count: 100 })
     const ana = items(world, 'Ana')
     expect(ana.raw_iron).toBe(4)
     expect((ana.flint ?? 0) + (ana.gravel ?? 0)).toBe(100)
     expect(ana.flint).toBeGreaterThan(0)
-    expect(await callSkill(world, 'Ana', 'branch_mine', { ore: 'diamond', n: 1 })).toMatchObject({
+    expect(await callSkill(world, 'Ana', 'branch_mine', { ore: 'diamond', count: 1 })).toMatchObject({
       code: 'NO_TOOL',
     })
   })

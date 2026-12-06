@@ -39,7 +39,7 @@ import {
 } from '../state.js'
 import { hasFeature, needItems, viewOf } from './view.js'
 
-const NO_ARGS = z.object({})
+const NO_ARGS = z.strictObject({})
 const STRONGHOLD = 'stronghold'
 const EYE = 'ender_eye'
 const SHORT_PERCH_DAMAGE_LIMIT = 50

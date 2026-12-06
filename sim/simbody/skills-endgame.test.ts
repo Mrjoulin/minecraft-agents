@@ -36,13 +36,15 @@ describe('Nether skills', () => {
       { name: 'Ana', place: 'fortress', inventory: { iron_sword: 1 } },
       { name: 'Bram', place: 'fortress' },
     ])
-    await callSkill(world, 'Ana', 'kill_blaze', { n: MAX_CALL })
+    await callSkill(world, 'Ana', 'kill_blaze', { count: MAX_CALL })
     const rods = items(world, 'Ana').blaze_rod ?? 0
     expect(rods).toBeGreaterThan(90)
     expect(rods).toBeLessThan(160)
     expect(world.state().ledger.blaze_rod).toBe(rods)
-    expect(await callSkill(world, 'Bram', 'kill_blaze', { n: 1 })).toMatchObject({ code: 'NO_TOOL' })
-    expect(await callSkill(world, 'Ana', 'kill_enderman', { n: 1 })).toMatchObject({ code: 'TARGET_GONE' })
+    expect(await callSkill(world, 'Bram', 'kill_blaze', { count: 1 })).toMatchObject({ code: 'NO_TOOL' })
+    expect(await callSkill(world, 'Ana', 'kill_enderman', { count: 1 })).toMatchObject({
+      code: 'TARGET_GONE',
+    })
   })
 
   it('lights the portal with obsidian or with buckets, once', async () => {

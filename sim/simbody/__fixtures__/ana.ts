@@ -31,16 +31,16 @@ async function woodAndStone(a: SimBodyHandle): Promise<void> {
   await must(a, 'craft', { item: 'chest', count: 1 })
   await must(a, 'place_block', { item: 'chest' })
   await must(a, 'craft', { item: 'wooden_pickaxe', count: 1 })
-  await must(a, 'mine_block', { block: 'stone', n: 14 })
+  await must(a, 'mine_block', { block: 'stone', count: 14 })
   for (const tool of ['stone_pickaxe', 'stone_axe', 'stone_sword'])
     await must(a, 'craft', { item: tool, count: 1 })
 }
 
 async function digIron(a: SimBodyHandle, gates: Gates): Promise<void> {
   await must(a, 'explore', { target: 'iron_ore' })
-  await must(a, 'branch_mine', { ore: 'coal', n: COAL_TARGET })
-  await must(a, 'branch_mine', { ore: 'iron', n: IRON_ORE_TARGET })
-  await must(a, 'mine_block', { block: 'gravel', n: GRAVEL_TARGET })
+  await must(a, 'branch_mine', { ore: 'coal', count: COAL_TARGET })
+  await must(a, 'branch_mine', { ore: 'iron', count: IRON_ORE_TARGET })
+  await must(a, 'mine_block', { block: 'gravel', count: GRAVEL_TARGET })
   await goToPlace(a, 'camp')
   for (const item of ['raw_iron', 'coal', 'flint']) {
     await deposit(a, item, have(a, item) - (item === 'coal' ? 4 : 0))
@@ -59,8 +59,8 @@ async function takeKit(a: SimBodyHandle, gates: Gates): Promise<void> {
 
 async function digDiamondsAndGold(a: SimBodyHandle): Promise<void> {
   await must(a, 'explore', { target: 'diamond_ore' })
-  await must(a, 'branch_mine', { ore: 'diamond', n: DIAMONDS })
-  await must(a, 'branch_mine', { ore: 'gold', n: GOLD_ORE })
+  await must(a, 'branch_mine', { ore: 'diamond', count: DIAMONDS })
+  await must(a, 'branch_mine', { ore: 'gold', count: GOLD_ORE })
   await must(a, 'fill_bucket', { liquid: 'lava' })
   await goToPlace(a, 'camp')
 }
@@ -78,7 +78,7 @@ async function lightPortal(a: SimBodyHandle, gates: Gates): Promise<void> {
 async function netherTrip(a: SimBodyHandle): Promise<void> {
   await must(a, 'use_portal')
   await must(a, 'find_fortress')
-  await until(a, { item: 'blaze_rod', count: BLAZE_ROD_TARGET }, 'kill_blaze', { n: 4 })
+  await until(a, { item: 'blaze_rod', count: BLAZE_ROD_TARGET }, 'kill_blaze', { count: 4 })
   await must(a, 'explore', { target: 'piglin' })
   for (let ingot = 0; ingot < BARTER_GOLD; ingot++) {
     await must(a, 'barter', { piglinId: entityHere(a, 'piglin') })

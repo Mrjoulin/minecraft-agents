@@ -59,15 +59,14 @@ export function mergeTimings(base: Timings, overrides: Timings | undefined): Tim
 }
 
 const MS_PER_SECOND = 1000
-/** Argument names that carry a quantity: `count` in the real skills, `n` in the ones that are still provisional. */
-const QUANTITY_KEYS = ['count', 'n'] as const
+/** The argument that carries a quantity, in the real skills and in the provisional ones alike. */
+const QUANTITY_KEY = 'count'
 
 function quantityOf(args: unknown): number {
   if (typeof args !== 'object' || args === null) return 1
   const record = args as Readonly<Record<string, unknown>>
-  const key = QUANTITY_KEYS.find((k) => typeof record[k] === 'number' && record[k] >= 1)
-  const value = key === undefined ? 1 : record[key]
-  return typeof value === 'number' ? value : 1
+  const value = record[QUANTITY_KEY]
+  return typeof value === 'number' && value >= 1 ? value : 1
 }
 
 function median(values: readonly number[]): number {
