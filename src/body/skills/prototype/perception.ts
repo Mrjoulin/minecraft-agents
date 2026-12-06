@@ -1,7 +1,7 @@
-import type { BlockChange, EntityRef } from '../contracts/index.js'
-import { isNight } from '../knowledge/index.js'
-import type { Position } from '../runtime/index.js'
-import { lookAtSafely, toPosition, toVec3, type BodyContext } from './context.js'
+import type { BlockChange, EntityRef } from '../../../contracts/index.js'
+import { isNight } from '../../../knowledge/index.js'
+import type { Position } from '../../../runtime/index.js'
+import { lookAtSafely, toPosition, toVec3, type BodyContext } from '../../context.js'
 import { findPlayerEntity } from './movement.js'
 
 const HAND_OVER_HEIGHT = 1.2
@@ -59,6 +59,7 @@ export async function giveToPlayer(
   await lookAtSafely(ctx, target.position.offset(0, HAND_OVER_HEIGHT, 0))
   let given = 0
   for (const item of ctx.bot.inventory.items().filter((i) => pattern.test(i.name))) {
+    ctx.signal?.throwIfAborted()
     if (given >= count) break
     const amount = Math.min(item.count, count - given)
     await ctx.bot.toss(item.type, null, amount)

@@ -1,8 +1,8 @@
 // Commander's finishing touch: crafting table at camp, then a door in the hut's door gap.
-import type { DoorResult, DoorSpots } from '../contracts/index.js'
-import { CRAFTING_TABLE, DOOR, LOGS, PLANKS, PLANKS_PER_LOG } from '../knowledge/index.js'
-import { offset, type Position } from '../runtime/index.js'
-import { countItems, toVec3, type BodyContext } from './context.js'
+import type { DoorResult, DoorSpots } from '../../../contracts/index.js'
+import { CRAFTING_TABLE, DOOR, LOGS, PLANKS, PLANKS_PER_LOG } from '../../../knowledge/index.js'
+import { offset, type Position } from '../../../runtime/index.js'
+import { countItems, toVec3, type BodyContext } from '../../context.js'
 import { withdrawFromChest } from './chests.js'
 import { craftAtTable, craftPlanks, craftTable } from './crafting.js'
 import { isBuilt, placeAt } from './building.js'
