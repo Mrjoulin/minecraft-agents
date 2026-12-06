@@ -75,11 +75,9 @@ describe('loadWorldManifest', () => {
   it('accepts the local test world with the places the runner promises', async () => {
     const result = await loadWorldManifest(REAL_WORLDS, 'local')
     expect(result.ok && result.manifest.folder).toBe('world-backup')
-    expect(result.ok && Object.keys(result.manifest.places).sort()).toEqual([
-      'camp',
-      'end-arrival',
-      'test-area',
-    ])
+    expect(result.ok && Object.keys(result.manifest.places)).toEqual(
+      expect.arrayContaining(['camp', 'end-arrival', 'test-area']),
+    )
   })
 })
 

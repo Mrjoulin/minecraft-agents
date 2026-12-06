@@ -10,6 +10,7 @@ import type {
 } from '../../src/contracts/index.js'
 import type { ServerConsole } from '../../src/gm/index.js'
 import type { Clock } from '../../src/runtime/index.js'
+import type { SkillInvocation, SkillInvokerFactory } from './skill-invoker.js'
 
 /** Where the runner reads templates from and writes runs to. All absolute. */
 export interface RunPaths {
@@ -123,6 +124,11 @@ export interface SkillScenarioContext {
   readonly clock: Clock
   readonly record: RecordEvent
   readonly signal: AbortSignal
+  /**
+   * Runs the named skill for `agent` and resolves with its result (a failing skill is a value, not a throw).
+   * Throws `SkillUnavailableError` when the skill is not registered, which ends the run as `error`.
+   */
+  readonly invokeSkill: (agent: string, name: string, args?: unknown) => Promise<SkillInvocation>
 }
 
 export type SkillAct = (ctx: SkillScenarioContext) => Promise<void>
@@ -195,6 +201,8 @@ export interface RunServices {
   readonly teamLauncher: TeamLauncher
   readonly measurer: Measurer
   readonly agentState: AgentStateStore
+  /** Resolves skills by name for skill scenarios; the body's skill registry (S1) replaces the default. */
+  readonly createSkillInvoker: SkillInvokerFactory
 }
 
 export type CheckpointCapture =

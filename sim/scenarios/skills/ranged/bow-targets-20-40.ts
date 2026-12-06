@@ -1,0 +1,38 @@
+// Skill scenario (S7): "hits static targets at 20-40 blocks >= 70 %". Ten armour stands stand 20 to 40 blocks
+// away; the agent passes when at least seven are broken within twenty shots. Counted over RCON.
+import type { SkillScenarioContext } from '../../../runner/index.js'
+import {
+  countEntities,
+  markerReached,
+  markPassed,
+  skillScenario,
+  standsAt,
+  TARGET_TAG,
+} from '../../../suite/index.js'
+
+const ARCHER = 'Archer'
+const DISTANCES = [20, 25, 30, 35, 40] as const
+const ROWS = 2
+const TARGETS = DISTANCES.length * ROWS
+const MIN_HIT_SHARE = 0.7
+const MAX_SHOTS = 20
+const STANDS = `@e[type=minecraft:armor_stand,tag=${TARGET_TAG}]`
+
+export default skillScenario({
+  id: 'bow-targets-20-40',
+  phase: 'm5',
+  skills: ['shoot'],
+  agents: [{ name: ARCHER, at: 'test-area', kit: 'archer' }],
+  fixtures: standsAt(ARCHER, DISTANCES, ROWS),
+  success: markerReached,
+  timeoutMinutes: 8,
+  suites: ['nightly'],
+})
+
+export async function act({ invokeSkill, rcon, signal }: SkillScenarioContext): Promise<void> {
+  for (let shot = 0; shot < MAX_SHOTS && !signal.aborted; shot++) {
+    await invokeSkill(ARCHER, 'shoot', { target: 'armor_stand' })
+  }
+  const broken = TARGETS - (await countEntities(rcon, STANDS))
+  if (broken >= Math.ceil(TARGETS * MIN_HIT_SHARE)) await markPassed(rcon, ARCHER)
+}
