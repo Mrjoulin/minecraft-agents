@@ -1,4 +1,5 @@
-// Game facts: items, mobs, day and night, and the demo hut's blueprint. Facts only, never plans.
+// Game facts: items, mobs, day and night, recipes and sources (lookup tools), and the demo hut's
+// blueprint. Facts only, never plans.
 export {
   LOGS,
   PLANKS,
@@ -12,3 +13,5 @@ export {
 } from './items.js'
 export { createHutBlueprint, hutProgress, describeProgress, isHutComplete } from './hut-blueprint.js'
 export { directionAnchor } from './directions.js'
+export { createFacts, type Facts, type Recipe, type Ingredient, type Source } from './facts.js'
+export { SMELTING, FUELS, SPECIAL_SOURCES, type SpecialSource } from './extra-sources.js'
