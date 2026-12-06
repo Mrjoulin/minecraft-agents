@@ -1,3 +1,4 @@
+import minecraftData from 'minecraft-data'
 import { Vec3 } from 'vec3'
 import { describe, expect, it, vi } from 'vitest'
 import type { BodyContext } from '../../context.js'
@@ -6,7 +7,9 @@ import { surviveNightSkill } from './index.js'
 const FOOT = new Vec3(0, 64, 0)
 const AIR = { name: 'air', boundingBox: 'empty', shapes: [] }
 const STONE = { name: 'stone', boundingBox: 'block', shapes: [[0, 0, 0, 1, 1, 1]] }
+const SHORT_GRASS = { ...AIR, name: 'short_grass' }
 const MATERIAL = { name: 'cobblestone', count: 8 }
+const WEST_SITE = FOOT.offset(-1, 0, 0)
 
 function openTerrain(items = [MATERIAL]) {
   const changes = new Map<string, typeof STONE>()
@@ -21,7 +24,22 @@ function openTerrain(items = [MATERIAL]) {
     changes.set(target.toString(), { ...STONE, name: MATERIAL.name })
     return Promise.resolve()
   })
-  const setGoal = vi.fn()
+  const originalMovement = { canDig: true }
+  const pathfinder = {
+    goal: null as object | null,
+    movements: originalMovement,
+    setGoal: vi.fn((goal: object | null) => {
+      pathfinder.goal = goal
+    }),
+    setMovements: vi.fn((movements: typeof originalMovement) => {
+      pathfinder.movements = movements
+    }),
+    goto: vi.fn((goal: { x: number; y: number; z: number }) => {
+      pathfinder.setGoal(goal)
+      bot.entity.position = new Vec3(goal.x + 0.5, goal.y, goal.z + 0.5)
+      return Promise.resolve()
+    }),
+  }
   const bot = {
     entity: {
       position: FOOT.offset(0.5, 0, 0.5),
@@ -33,7 +51,8 @@ function openTerrain(items = [MATERIAL]) {
     entities: {},
     health: 20,
     game: { dimension: 'overworld' },
-    pathfinder: { goal: null as object | null, setGoal },
+    pathfinder,
+    registry: minecraftData('1.21.4'),
     time: { day: 0, timeOfDay: 15_000, isDay: false },
     findBlocks: () => [],
     getControlState: () => false,
@@ -61,12 +80,35 @@ function openTerrain(items = [MATERIAL]) {
   return {
     bot,
     place,
-    setGoal,
+    setGoal: pathfinder.setGoal,
+    originalMovement,
     sleep,
     changes,
     blockAt,
     controller,
     run: () => surviveNightSkill.run(ctx, {}, controller.signal),
+  }
+}
+
+function blockedCamp(trial: ReturnType<typeof openTerrain>): void {
+  for (const [x, z] of [
+    [1, -2],
+    [1, -1],
+    [1, 0],
+    [2, -2],
+    [2, -1],
+    [2, 0],
+    [2, 1],
+    [2, 2],
+  ] as const) {
+    trial.changes.set(FOOT.offset(x, -1, z).toString(), AIR)
+  }
+  for (const [x, z] of [
+    [0, -2],
+    [0, 2],
+    [-1, 2],
+  ] as const) {
+    trial.changes.set(FOOT.offset(x, 0, z).toString(), SHORT_GRASS)
   }
 }
 
@@ -95,27 +137,109 @@ describe('survive_night on open terrain', () => {
   it('declines unsuitable or insufficient carried blocks without touching the world', async () => {
     for (const items of [[{ name: 'sand', count: 64 }], [{ name: 'cobblestone', count: 7 }]]) {
       const trial = openTerrain(items)
+      blockedCamp(trial)
       await expect(trial.run()).resolves.toMatchObject({ ok: false })
       expect(trial.bot.equip).not.toHaveBeenCalled()
+      expect(trial.bot.pathfinder.goto).not.toHaveBeenCalled()
       expect(trial.place).not.toHaveBeenCalled()
       expect(trial.sleep).not.toHaveBeenCalled()
     }
   })
 
-  it('does not build if each entrance would lead to a drop', async () => {
+  it('does not walk or build when there is no safe plan within six blocks', async () => {
     const trial = openTerrain()
-    for (const [x, z] of [
-      [2, 0],
-      [-2, 0],
-      [0, 2],
-      [0, -2],
-    ] as const) {
-      trial.changes.set(FOOT.offset(x, -1, z).toString(), AIR)
+    for (let x = -6; x <= 6; x += 1) {
+      for (let z = -6; z <= 6; z += 1) {
+        if (x !== 0 || z !== 0) trial.changes.set(FOOT.offset(x, -1, z).toString(), AIR)
+      }
     }
     await expect(trial.run()).resolves.toMatchObject({ ok: false, code: 'NO_PATH' })
     expect(trial.bot.equip).not.toHaveBeenCalled()
+    expect(trial.bot.pathfinder.goto).not.toHaveBeenCalled()
     expect(trial.place).not.toHaveBeenCalled()
   })
+
+  it('relocates from an unsupported neighbor and blocked exits, then builds at the supported site', async () => {
+    const trial = openTerrain()
+    blockedCamp(trial)
+    const { pathfinder } = trial.bot
+    const walk = pathfinder.goto.getMockImplementation()
+    pathfinder.goto.mockImplementationOnce((goal) => {
+      expect(pathfinder.movements).toMatchObject({
+        canDig: false,
+        canOpenDoors: false,
+        allowParkour: false,
+        scafoldingBlocks: [],
+        infiniteLiquidDropdownDistance: false,
+      })
+      expect(trial.place).not.toHaveBeenCalled()
+      return walk?.(goal) ?? Promise.resolve()
+    })
+
+    await expect(trial.run()).resolves.toMatchObject({ ok: true, out: { method: 'shelter', day: 1 } })
+    expect(pathfinder.goto).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ x: WEST_SITE.x, y: WEST_SITE.y, z: WEST_SITE.z }),
+    )
+    expect(pathfinder.movements).toBe(trial.originalMovement)
+    expect(pathfinder.goal).toBeNull()
+    expect(trial.place).toHaveBeenCalledTimes(8)
+    expect(trial.blockAt(WEST_SITE.offset(0, 2, 0)).name).toBe('cobblestone')
+  })
+
+  it('rechecks the construction plan when terrain changes during the walk', async () => {
+    const trial = openTerrain()
+    blockedCamp(trial)
+    const { pathfinder } = trial.bot
+    const walk = pathfinder.goto.getMockImplementation()
+    pathfinder.goto.mockImplementation((goal) => {
+      const entered = walk?.(goal) ?? Promise.resolve()
+      trial.changes.set(new Vec3(goal.x, goal.y, goal.z).toString(), STONE)
+      return entered
+    })
+    await expect(trial.run()).resolves.toMatchObject({ ok: false, code: 'NO_PATH' })
+    expect(pathfinder.goto).toHaveBeenCalled()
+    expect(pathfinder.goto.mock.calls.length).toBeLessThanOrEqual(2)
+    expect(pathfinder.movements).toBe(trial.originalMovement)
+    expect(trial.place).not.toHaveBeenCalled()
+  })
+
+  it.each([false, true])(
+    'cleans up an aborted site walk without clearing a replacement (%s)',
+    async (replaced) => {
+      const trial = openTerrain()
+      blockedCamp(trial)
+      const { pathfinder } = trial.bot
+      const replacement = { x: 8, y: 64, z: 0 }
+      let walking = () => {}
+      let release = () => {}
+      const started = new Promise<void>((resolve) => {
+        walking = resolve
+      })
+      pathfinder.goto.mockImplementationOnce((goal) => {
+        pathfinder.setGoal(goal)
+        walking()
+        return new Promise<void>((resolve) => {
+          release = resolve
+        })
+      })
+      const pending = trial.run()
+      try {
+        await Promise.race([started, pending])
+        expect(pathfinder.goto).toHaveBeenCalledOnce()
+        if (replaced) pathfinder.setGoal(replacement)
+        trial.controller.abort()
+        await expect(pending).resolves.toMatchObject({ ok: false, code: 'CANCELLED' })
+        expect(pathfinder.goal).toBe(replaced ? replacement : null)
+        expect(pathfinder.setGoal).toHaveBeenCalledTimes(2)
+        expect(pathfinder.movements).toBe(trial.originalMovement)
+        expect(trial.bot.equip).not.toHaveBeenCalled()
+        expect(trial.place).not.toHaveBeenCalled()
+      } finally {
+        trial.controller.abort()
+        release()
+      }
+    },
+  )
 
   it('does not place any blocks if cancellation happens while equipping', async () => {
     const trial = openTerrain()

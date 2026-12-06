@@ -5,7 +5,7 @@ import { noteBodyIssue, type Block, type BodyContext } from '../../context.js'
 import { safeFooting } from './flee.js'
 import { observeHazard } from './hazards.js'
 import { equipItem, inventoryIsBusy, type SurvivalBot } from './inventory.js'
-import { fullBlock, isSheltered } from './shelter.js'
+import { fullBlock, isSheltered, nearbyRefugeSites, reachRefugeSite } from './shelter.js'
 
 const CARDINALS = [new Vec3(1, 0, 0), new Vec3(-1, 0, 0), new Vec3(0, 0, 1), new Vec3(0, 0, -1)]
 const UP = new Vec3(0, 1, 0)
@@ -28,6 +28,7 @@ const MATERIALS = new Set([
 const TERRAIN = new Set(['grass_block', 'podzol', 'rooted_dirt', 'mycelium', 'sea_lantern'])
 const PLAYER_WIDTH = 0.6
 const PLAYER_HEIGHT = 1.8
+const SHELTER_BLOCK_COUNT = 8
 const PLACEMENT_CONFIRMATION_MS = 5_500
 const MOVEMENT_CONTROLS = ['forward', 'back', 'left', 'right', 'jump'] as const
 
@@ -65,8 +66,8 @@ export function canLeaveShelter(bot: SurvivalBot, { foot, exit }: BuiltShelter):
   return standable(bot, exit) && standable(bot, onward)
 }
 
-function intersects(entity: SurvivalBot['entity'], cell: Vec3): boolean {
-  const { position, width, height } = entity
+function intersects(entity: SurvivalBot['entity'], cell: Vec3, position = entity.position): boolean {
+  const { width, height } = entity
   const radius = (width || PLAYER_WIDTH) / 2
   return (
     position.x + radius > cell.x &&
@@ -78,11 +79,13 @@ function intersects(entity: SurvivalBot['entity'], cell: Vec3): boolean {
   )
 }
 
-function canPlaceIn(bot: SurvivalBot, cell: Vec3): boolean {
+function canPlaceIn(bot: SurvivalBot, cell: Vec3, stance = bot.entity.position): boolean {
   return (
     open(bot, cell) &&
-    !intersects(bot.entity, cell) &&
-    !Object.values(bot.entities).some((entity) => entity.isValid && intersects(entity, cell))
+    !intersects(bot.entity, cell, stance) &&
+    !Object.values(bot.entities).some(
+      (entity) => entity !== bot.entity && entity.isValid && intersects(entity, cell),
+    )
   )
 }
 
@@ -92,10 +95,13 @@ function canUseSupport(ref: Block | null): ref is Block {
 
 function findPlan(bot: SurvivalBot, foot: Vec3): Plan | undefined {
   if (!standable(bot, foot)) return
+  // Future walls may occupy the bot's current cell after it has moved away.
+  const position = bot.entity.position
+  const stance = foot.equals(position.floored()) ? position : foot.offset(0.5, 0, 0.5)
   for (const front of CARDINALS) {
     const plan = shelterPlan(foot, front)
     if (!canLeaveShelter(bot, plan)) continue
-    if (!plan.blocks.every(({ reference, face }) => canPlaceIn(bot, reference.plus(face)))) continue
+    if (!plan.blocks.every(({ reference, face }) => canPlaceIn(bot, reference.plus(face), stance))) continue
     const bases = plan.blocks.filter(({ reference }) => reference.y < foot.y)
     if (bases.every(({ reference }) => canUseSupport(bot.blockAt(reference)))) return plan
   }
@@ -133,6 +139,24 @@ function safeToBuild(bot: SurvivalBot, plan: BuiltShelter): boolean {
   )
 }
 
+function buildingMaterial(bot: SurvivalBot) {
+  return bot.inventory.items().find(({ name, count }) => count >= SHELTER_BLOCK_COUNT && suitable(name))
+}
+
+async function findNearbyPlan(ctx: BodyContext, origin: Vec3, signal: AbortSignal) {
+  const { bot } = ctx
+  if (!safeFooting(bot, origin) || observeHazard(bot)) return 'unsafe' as const
+  const search = {
+    sites: nearbyRefugeSites(bot.entity.position, true).filter((foot) => !foot.equals(origin)),
+    usable: (site: Vec3) => Boolean(findPlan(bot, site)),
+    constructionOrigin: origin,
+  }
+  const foot = await reachRefugeSite(ctx, search, signal)
+  if (typeof foot === 'string') return foot
+  if (!ownsStance(bot, foot)) return 'interrupted' as const
+  return findPlan(bot, foot) ?? ('blocked' as const)
+}
+
 async function place(ctx: BodyContext, placement: Placement, name: string): Promise<PlacementOutcome> {
   const { bot } = ctx
   const { reference, face } = placement
@@ -158,16 +182,20 @@ async function place(ctx: BodyContext, placement: Placement, name: string): Prom
   return timedOut ? 'timeout' : 'blocked'
 }
 
-/** Builds around a safe stance without moving, digging, or enclosing its two-block exit route. */
+/** Builds around a safe stance with a clear exit, walking to a nearby site only when needed. */
 export async function buildShelter(ctx: BodyContext, signal: AbortSignal): Promise<BuildOutcome> {
   const { bot } = ctx
   signal.throwIfAborted()
-  const foot = bot.entity.position.floored()
+  const origin = bot.entity.position.floored()
+  if (!ownsStance(bot, origin)) return 'interrupted'
+  if (!buildingMaterial(bot)) return 'blocked'
+  const plan = findPlan(bot, origin) ?? (await findNearbyPlan(ctx, origin, signal))
+  if (typeof plan === 'string') return plan
+  const { foot } = plan
+  signal.throwIfAborted()
   if (!ownsStance(bot, foot)) return 'interrupted'
-  const plan = findPlan(bot, foot)
-  if (!plan) return 'blocked'
   if (!safeToBuild(bot, plan)) return 'unsafe'
-  const item = bot.inventory.items().find(({ name, count }) => count >= plan.blocks.length && suitable(name))
+  const item = buildingMaterial(bot)
   if (!item) return 'blocked'
   if (bot.heldItem !== item) await equipItem(bot, item, 'hand')
 
