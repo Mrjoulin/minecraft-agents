@@ -24,7 +24,7 @@ const HAZARDS = new Set([
   'water',
 ])
 
-const MELEE_RANGE_BLOCKS = 3
+export const MELEE_RANGE_BLOCKS = 3
 
 type Bot = BodyContext['bot']
 type Entity = Bot['entity']
@@ -49,7 +49,8 @@ export async function waitWhileActive<T>(start: () => Promise<T>, signal: AbortS
   }
 }
 
-function terrainIssue(bot: Bot, position: Vec3): 'DANGER' | 'NO_PATH' | null {
+/** Identifies known hazards or unloaded cells at and below the supplied position. */
+export function terrainIssue(bot: Bot, position: Vec3): 'DANGER' | 'NO_PATH' | null {
   const feet = position.floored()
   const blocks = [bot.blockAt(feet), bot.blockAt(feet.offset(0, -1, 0))]
   if (blocks.some((block) => block && HAZARDS.has(block.name))) return 'DANGER'
