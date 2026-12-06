@@ -20,7 +20,7 @@ interface PlanDraft {
   readonly tasks: readonly Task[]
 }
 
-const STRATEGY_MAX_TOKENS = 3000
+const STRATEGY_MAX_TOKENS = 8000
 const STATUS = z.enum(['planned', 'active', 'done', 'failed', 'dropped'])
 
 const ReplySchema = z.object({

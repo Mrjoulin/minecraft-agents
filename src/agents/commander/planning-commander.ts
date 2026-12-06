@@ -377,7 +377,7 @@ class PlanningCommanderAgent implements PlanningCommander {
       user: commanderObservePrompt(situation),
       parse: (raw) => schema.parse(raw),
       temperature: 0.4,
-      maxTokens: 4000,
+      maxTokens: 8000,
     })
     this.state.beliefs = d.beliefs
     record('thought', { agent: NAME, text: d.thought })

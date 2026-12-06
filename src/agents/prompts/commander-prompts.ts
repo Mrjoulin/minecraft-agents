@@ -66,7 +66,8 @@ const CRITERION_FORM = `A doneWhen is one criterion:
 {"op": "in_dimension", "who": "Name" | "each_worker" | "team", "dimension": "overworld" | "the_nether" | "the_end"}
 {"op": "manual", "text": "..."}
 {"op": "all" | "any", "of": [criteria]}
-Use only real game names for items, blocks and entities; at most 8 active milestones; up to 2 combined criteria deep.`
+Use only real game names for items, blocks and entities; at most 8 active milestones; up to 2 combined criteria deep.
+Keep every text under 300 characters (approach, milestone texts, assumptions, risks, objectives) and every id under 32; at most 20 milestones; at most 10 assumptions and 10 risks; at most 10 tasks.`
 
 export function commanderStrategyPrompt(s: StrategySituation): string {
   const lines = [
