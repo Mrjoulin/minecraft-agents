@@ -143,7 +143,8 @@ lands one of them, that pull request changes the real schema, the SimBody spec, 
 | `hunt` (S8)                                   | `{ animal, count }`                                           | `{ animal: 'cow', count }`           |
 | `shear` (S8)                                  | `{ count }`, sheep to shear                                   | `{ count }`                          |
 | `farm_crops` (S8)                             | `{}`                                                          | `{}`                                 |
-| `kill_blaze`, `kill_enderman` (S10)           | `{ count }`, mobs to kill                                     | `{ count }`                          |
+| `kill_blaze` (S10)                            | `{ blazeId }`, locally observed target                        | `{ blazeId }`                        |
+| `kill_enderman` (S10)                         | `{ count }`, mobs to kill                                     | `{ count }`                          |
 | `build_portal_obsidian`, `cast_portal_bucket` | `{}`                                                          | `{}`                                 |
 | `throw_eye`, `triangulate`, `open_end_portal` | `{}`                                                          | `{}`                                 |
 | `fight_dragon` (S12)                          | `{}`                                                          | `{}`                                 |
