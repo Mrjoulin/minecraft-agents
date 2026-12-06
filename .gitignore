@@ -26,3 +26,6 @@ coverage/
 
 # saved worlds that scenario runs can start from (large; regenerate locally)
 checkpoints/
+
+# agent worktrees
+.claude/worktrees/
