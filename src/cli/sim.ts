@@ -7,9 +7,23 @@ import {
   runScenario,
   USAGE,
 } from '../../sim/runner/index.js'
+import { listScenarios } from '../../sim/suite/index.js'
 import { runBatchCommand } from './sim-batch.js'
 
 if (process.argv[2] === 'batch') process.exit(await runBatchCommand(process.argv.slice(3)))
+
+if (process.argv[2] === 'list') {
+  const listed = await listScenarios(
+    process.argv.slice(3),
+    defaultRunPaths(loadConfig(readProcessEnv()).root).scenariosDir,
+  )
+  if (!listed.ok) {
+    console.error(listed.message)
+    process.exit(2)
+  }
+  console.log(listed.lines.join('\n'))
+  process.exit(0)
+}
 
 const parsed = parseRunArgs(process.argv.slice(2))
 if (!parsed.ok) {

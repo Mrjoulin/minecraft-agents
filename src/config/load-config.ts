@@ -61,6 +61,8 @@ const EnvSchema = z.object({
   LLM_STUB_LATENCY_MS: z.coerce.number().int().min(0).default(1500),
   VIEWER_PORT: port(3007),
   DASHBOARD_PORT: port(3100),
+  // lane 1: Mission Control
+  MISSION_CONTROL_PORT: port(3200),
   SESSION_MS: durationMs(450000),
   SUNSET_AT_MS: durationMs(240000),
   WAIT_FOR_START: z.string().optional(),
@@ -101,6 +103,8 @@ export interface AppConfig {
   readonly orderRadius: number
   readonly viewerPort: number
   readonly dashboardPort: number
+  // lane 1: Mission Control
+  readonly missionControlPort: number
   readonly chromePath: string
   readonly demo: Readonly<{
     sessionMs: number
@@ -156,6 +160,8 @@ export function loadConfig(env: Env): AppConfig {
     orderRadius: ORDER_RADIUS_BLOCKS,
     viewerPort: e.VIEWER_PORT,
     dashboardPort: e.DASHBOARD_PORT,
+    // lane 1: Mission Control
+    missionControlPort: e.MISSION_CONTROL_PORT,
     chromePath: e.CHROME_PATH,
     demo: Object.freeze({
       sessionMs: e.SESSION_MS,
