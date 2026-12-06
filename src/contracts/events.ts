@@ -1,7 +1,11 @@
 import { z } from 'zod'
+import { FAILURE_CODES } from './skills.js'
+import { StatusReportSchema, StrategySchema, TaskSchema, WorkerPlanSchema } from './plans.js'
+import { MissionPacketSchema, MissionResponseSchema } from './missions.js'
 
 /** Every kind of event written to a run log. Dashboards and metrics read nothing else. */
 export const EVENT_KINDS = [
+  // prototype
   'speech',
   'thought',
   'action',
@@ -19,6 +23,29 @@ export const EVENT_KINDS = [
   'reveal',
   'viewer',
   'body',
+  // skills (docs/dragon/04-skills.md)
+  'skill.start',
+  'skill.progress',
+  'skill.end',
+  // missions (docs/dragon/02-architecture.md §2.4)
+  'mission.issued',
+  'mission.answered',
+  'mission.reported',
+  'mission.done',
+  'mission.failed',
+  'briefing',
+  // plans (docs/dragon/03-planning-and-status.md §3.7)
+  'plan.strategy',
+  'plan.task',
+  'plan.worker',
+  'plan.report',
+  'plan.revision',
+  // measurement and alerts (docs/dragon/06-simulation-and-testing.md §6.6)
+  'milestone',
+  'agent.idle',
+  'agent.stuck',
+  'death',
+  'gm.assist',
 ] as const
 
 export type EventKind = (typeof EVENT_KINDS)[number]
@@ -31,3 +58,45 @@ export const RunEventSchema = z.looseObject({ t: z.number(), kind: z.string() })
 export type RunEvent = z.infer<typeof RunEventSchema>
 
 export type RecordEvent = (kind: EventKind, data?: EventData) => RunEvent
+
+const agent = z.string().min(1).max(32)
+
+/** Payload schemas for the structured event kinds; kinds without an entry carry free-form data. */
+export const EVENT_PAYLOADS = {
+  'skill.start': z.object({ agent, skill: z.string(), args: z.unknown() }),
+  'skill.end': z.object({
+    agent,
+    skill: z.string(),
+    ok: z.boolean(),
+    code: z.enum(FAILURE_CODES).nullable().default(null),
+    took: z.number().min(0),
+  }),
+  'mission.issued': z.object({ agent, mission: MissionPacketSchema }),
+  'mission.answered': z.object({ agent, response: MissionResponseSchema }),
+  'plan.strategy': z.object({ agent, strategy: StrategySchema }),
+  'plan.task': z.object({ agent, task: TaskSchema }),
+  'plan.worker': z.object({ agent, plan: WorkerPlanSchema }),
+  'plan.report': z.object({ agent, to: agent, report: StatusReportSchema }),
+  'plan.revision': z.object({
+    agent,
+    document: z.enum(['strategy', 'worker']),
+    reason: z.string(),
+    diff: z.unknown(),
+  }),
+  milestone: z.object({ id: z.string(), gameMs: z.number().min(0) }),
+  'agent.idle': z.object({ agent, ms: z.number().min(0) }),
+  'agent.stuck': z.object({ agent, ms: z.number().min(0), skill: z.string().nullable().default(null) }),
+  death: z.object({ agent, cause: z.string() }),
+  'gm.assist': z.object({ text: z.string().min(1), milestone: z.string().nullable().default(null) }),
+} as const satisfies Partial<Record<EventKind, z.ZodType>>
+
+/** Checks the payload of a structured event kind; other kinds pass unchanged. */
+export function checkEventPayload(
+  kind: EventKind,
+  data: EventData,
+): { ok: true } | { ok: false; error: string } {
+  const schema = (EVENT_PAYLOADS as Partial<Record<EventKind, z.ZodType>>)[kind]
+  if (!schema) return { ok: true }
+  const parsed = schema.safeParse(data)
+  return parsed.success ? { ok: true } : { ok: false, error: z.prettifyError(parsed.error) }
+}

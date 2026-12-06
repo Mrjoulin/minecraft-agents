@@ -42,9 +42,9 @@ contracts, task P1):
   "goal": "Defeat the Ender Dragon",
   "approach": "Iron gear for everyone first, then Nether via a bucket portal (no diamonds); Bram stays on the surface.",
   "milestones": [
-    { "id": "m1", "text": "Iron pickaxe and sword for every worker", "doneWhen": "each(worker).has('iron_pickaxe',1) && each(worker).has('iron_sword',1)", "status": "done" },
-    { "id": "m2", "text": "Nether portal at camp", "doneWhen": "placed('nether_portal', near('camp', 30))", "status": "active" },
-    { "id": "m3", "text": "Ingredients for 14 eyes of ender", "doneWhen": "team.has('blaze_rod',7) && team.has('ender_pearl',14)", "status": "planned" }
+    { "id": "m1", "text": "Iron pickaxe and sword for every worker", "doneWhen": { "op": "all", "of": [{ "op": "has", "who": "each_worker", "item": "iron_pickaxe", "count": 1 }, { "op": "has", "who": "each_worker", "item": "iron_sword", "count": 1 }] }, "status": "done" },
+    { "id": "m2", "text": "Nether portal at camp", "doneWhen": { "op": "placed", "block": "nether_portal", "near": "camp", "radius": 30 }, "status": "active" },
+    { "id": "m3", "text": "Ingredients for 14 eyes of ender", "doneWhen": { "op": "all", "of": [{ "op": "has", "who": "team", "item": "blaze_rod", "count": 7 }, { "op": "has", "who": "team", "item": "ender_pearl", "count": 14 }] }, "status": "planned" }
   ],
   "assumptions": ["Lava pool 40 blocks north of camp is usable for the portal"],
   "risks": ["Lina disappears near animals; do not rely on her for food deliveries"],
@@ -157,14 +157,14 @@ briefing works on the old one until it meets the commander.
 
 ## 3.6 What code checks (form, not content)
 
-| Check                                                                                                                                            | Why                                                   |
-| ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
-| Schema: strategy, task, plan and report have the required fields                                                                                 | So the dashboard and metrics can read them            |
-| Every `doneWhen` uses the criteria language (`has`, `each(...).has`, `team.has`, `at`, `placed`, `killed`, `in_dimension`) or is marked `manual` | So progress can be measured, not only reported        |
-| Item, block and entity names exist in `minecraft-data`                                                                                           | Catches hallucinated items before work starts         |
-| No dependency cycles among tasks; every task has one owner                                                                                       | So the plan can actually run                          |
-| Size limits: ≤ 8 active milestones, ≤ 12 steps per worker plan                                                                                   | Keeps plans readable and prompts short                |
-| Stall watchdog: no measured progress on any milestone for 15 game minutes                                                                        | Forces a strategy review; does not say what to change |
+| Check                                                                                                                                                                                                                        | Why                                                   |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Schema: strategy, task, plan and report have the required fields                                                                                                                                                             | So the dashboard and metrics can read them            |
+| Every `doneWhen` is a structured criterion (`has` for an agent, each worker or the team; `at`, `placed`, `killed`, `in_dimension`, combined with `all` / `any`; schema in `src/contracts/criteria.ts`) or is marked `manual` | So progress can be measured, not only reported        |
+| Item, block and entity names exist in `minecraft-data`                                                                                                                                                                       | Catches hallucinated items before work starts         |
+| No dependency cycles among tasks; every task has one owner                                                                                                                                                                   | So the plan can actually run                          |
+| Size limits: ≤ 8 active milestones, ≤ 12 steps per worker plan                                                                                                                                                               | Keeps plans readable and prompts short                |
+| Stall watchdog: no measured progress on any milestone for 15 game minutes                                                                                                                                                    | Forces a strategy review; does not say what to change |
 
 A plan that fails a check goes back to the LLM with the error; the Game Master never edits plans.
 

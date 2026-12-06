@@ -110,8 +110,8 @@ The team gets only the goal; the plans are the agents' own
 | Classical planner (PDDL, e.g. Fast Downward) computing the plan       | Optimal plans                                                                                                                                                                                                          | Also imposes the plan; counts, durations and uncertain outcomes fit PDDL badly                                                                     |
 | Free-text plans with no structure                                     | Simplest                                                                                                                                                                                                               | Cannot be measured, checked or shown in a dashboard; reports cannot be compared with reality                                                       |
 
-The plan documents are JSON validated by zod schemas from the contracts (P1). Done-criteria use a
-small predicate language (`has`, `team.has`, `at`, `placed`, `killed`, `in_dimension`) evaluated
+The plan documents are JSON validated by zod schemas from the contracts (P1). Done-criteria are small
+structured predicates (`has`, `at`, `placed`, `killed`, `in_dimension`, `all`, `any`) evaluated
 by the Game Master, so progress is measured from the game state rather than from what agents say.
 
 ### Memory: SQLite
