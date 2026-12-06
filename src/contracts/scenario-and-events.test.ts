@@ -25,7 +25,7 @@ const task = {
 describe('defineScenario', () => {
   it('fills defaults and keeps predicates callable', () => {
     const s = defineScenario(milestoneScenario)
-    expect(s).toMatchObject({ goal: DRAGON_GOAL, llm: 'live', setup: [], fail: null, assign: null })
+    expect(s).toMatchObject({ goal: DRAGON_GOAL, llm: 'live', setup: [], tags: [], fail: null, assign: null })
     expect(s.team).toEqual({ commander: 'Commander', workers: 3, personas: 'random' })
     const view = {
       reached: (m: string) => m === 'blaze_rods_7',
@@ -33,6 +33,14 @@ describe('defineScenario', () => {
       gameMinutes: 1,
     }
     expect(s.success(view)).toBe(true)
+  })
+
+  it('accepts lower-case tags and rejects others', () => {
+    expect(defineScenario({ ...milestoneScenario, tags: ['suite:smoke', 'phase:m5'] }).tags).toEqual([
+      'suite:smoke',
+      'phase:m5',
+    ])
+    expect(() => defineScenario({ ...milestoneScenario, tags: ['Suite Smoke'] })).toThrow(/lower-case tag/)
   })
 
   it('accepts synthetic starts and task scenarios with a packet', () => {

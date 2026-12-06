@@ -1,0 +1,37 @@
+{
+  "folder": "world-backup",
+  "paperFolder": "world-backup-paper",
+  "places": {
+    "camp": { "x": -443, "y": 71, "z": -441 },
+    "test-area": { "x": -620, "z": -620 },
+    "forest": { "x": -411, "z": -377 },
+    "hills": { "x": -667, "z": -665 },
+    "cave": { "x": -891, "z": -441 },
+    "lush-cave": { "x": -123, "z": -313 },
+    "mineshaft": { "x": -432, "z": -416 },
+    "village": { "x": -752, "z": -768 },
+    "village-near": { "x": -512, "z": -368 },
+    "stronghold": { "x": -1264, "z": -1856 },
+    "nether-entry": { "x": -55, "y": 42, "z": -55, "dimension": "the_nether" },
+    "fortress": { "x": -400, "y": 56, "z": -68, "dimension": "the_nether" },
+    "bastion": { "x": 224, "y": 93, "z": 0, "dimension": "the_nether" },
+    "end-arrival": { "x": 100, "y": 49, "z": 0, "dimension": "the_end" }
+  },
+  "notes": {
+    "source": "World seed -4172144997902289642 (world-backup, Minecraft 1.21.4). Queried over RCON with the runner's server adapter on 2026-12-06. Lane 2 (task P4) owns this manifest format and will add seeds and generated templates.",
+    "camp": "From the prototype hut (kept as it was).",
+    "test-area": "Surface spot used by the first skill scenarios (kept as it was).",
+    "forest": "execute positioned -443 70 -441 run locate biome minecraft:forest (71 blocks from camp); surface above it.",
+    "hills": "locate biome minecraft:windswept_hills from camp (316 blocks away); surface, stone and exposed ore likely.",
+    "cave": "locate biome minecraft:dripstone_caves from camp (452 blocks away, y 6); the surface above the biome, not an entrance.",
+    "lush-cave": "locate biome minecraft:lush_caves from camp (350 blocks away, y 6); the surface above the biome.",
+    "mineshaft": "locate structure minecraft:mineshaft from camp (27 blocks away); the surface above its start.",
+    "village": "locate structure minecraft:village_plains from camp (449 blocks away); surface.",
+    "village-near": "locate structure #minecraft:village from camp: a savanna village 100 blocks away; surface.",
+    "stronghold": "locate structure minecraft:stronghold from camp (1635 blocks away): [-1264, ~, -1856]. The surface above the stronghold start; the portal room is somewhere inside it.",
+    "nether-entry": "Nether side of a portal built at camp (x / 8). Floor found by scanning the column over RCON: feet at y 42, air above, base stone at y 40.",
+    "fortress": "execute in the_nether positioned 0 64 0 run locate structure minecraft:fortress: [-400, ~, -80]. Stands on a nether brick bridge: feet y 56, brick floor at y 55, air above (found by scanning columns near the start piece).",
+    "bastion": "execute in the_nether positioned 0 64 0 run locate structure minecraft:bastion_remnant: [224, ~, 0]. Feet y 93 on blackstone at y 92 (column scan).",
+    "end-arrival": "The End's arrival platform: obsidian at y 48 around x 100, z 0 (checked over RCON); feet at y 49."
+  }
+}
