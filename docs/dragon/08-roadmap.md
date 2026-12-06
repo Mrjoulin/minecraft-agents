@@ -21,6 +21,9 @@ Loads use S = 0.5, M = 1 and L = 2 person-weeks; 12 weeks per person leaves 2–
 S0 spikes are led by lane 3, but lanes 2 and 4 take one spike each in week 1 so more of the team
 learns the tooling early.
 
+P0–P3, K1 and S0 are done. The briefs for the remaining tasks, one per lane, with folder ownership,
+stubs and merge rules, are in [docs/team/](../team/README.md).
+
 ## 8.2 Sprint plan
 
 | Sprint     | Lane 1 Platform                                            | Lane 2 World skills                        | Lane 3 Combat / End        | Lane 4 Minds             | Lane 5 Planning / results       |
