@@ -19,4 +19,4 @@ console.log(
 )
 bot.pathfinder.setGoal(null)
 console.log('after idle setGoal(null): reached =', await body.goNear(here, 1, 10000))
-finish(kit)
+await finish(kit)

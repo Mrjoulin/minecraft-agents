@@ -113,8 +113,10 @@ restores from it.
 ./scripts/start-server.sh
 ```
 
-Runs in the foreground; give it its own terminal. Commands reach the server through
-`server/console.fifo` (to be replaced by RCON, task P2).
+Runs in the foreground; give it its own terminal. The Game Master sends commands over RCON when
+`RCON_PASSWORD` is set (run `./scripts/configure-server.sh` once, then restart the server); RCON
+returns replies, which `/locate` and `/data get` need. Without a password it falls back to
+`server/console.fifo`, which cannot return replies. `npx tsx sim/checks/rcon-check.ts` tests RCON.
 
 ```bash
 npm run demo

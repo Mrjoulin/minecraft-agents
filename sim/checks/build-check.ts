@@ -22,4 +22,4 @@ for (const s of HUT_SECTIONS) {
   console.log(s, r, `${Math.round((kit.world.clock.now() - started) / 1000)}s`)
 }
 console.log(describeProgress(hutProgress(bp, (p) => body.isBuilt(p))), 'planks left', body.count(PLANKS))
-finish(kit)
+await finish(kit)

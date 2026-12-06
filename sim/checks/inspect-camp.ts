@@ -20,4 +20,4 @@ for (let dx = -RING; dx <= RING; dx += STEP) {
     ring.push(bot.blockAt(new Vec3(CAMP.pad.x + dx, GROUND_Y, CAMP.pad.z + dz))?.name[0] ?? '?')
 }
 console.log(`ground y${GROUND_Y} sample (first letters):`, ring.join(''))
-finish(kit)
+await finish(kit)
