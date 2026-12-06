@@ -28,6 +28,7 @@ goal is to make the team defeat the Ender Dragon.** The plan for that is in
 | [06 Simulation and testing](docs/dragon/06-simulation-and-testing.md)              | You add scenarios, run things in parallel, add events                                                |
 | [07 Tech stack](docs/dragon/07-tech-stack.md)                                      | You want to add a dependency or change a tool                                                        |
 | [08 Roadmap](docs/dragon/08-roadmap.md)                                            | You need the sprint plan or the report template                                                      |
+| [docs/team/](docs/team/README.md)                                                  | You were given a lane: your brief, the files you own, what to stub, how to merge                     |
 | [09 Game mechanics](docs/dragon/09-game-mechanics.md)                              | You need a game fact (damage, chances, ranges) or a speedrun tactic; sources and how to look up more |
 | [S0 spike report](docs/spikes/S0-report.md)                                        | You build a skill for the End, the Nether or the stronghold: what a bot was shown to do              |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/RESEARCH.md](docs/RESEARCH.md) | Background from the prototype phase and prior art                                                    |
@@ -166,6 +167,9 @@ target rate, not when it worked once.
   and tooling) comes before everything else.
 - Pick tasks from the [task graph](docs/dragon/05-task-graph.md). Check that their dependencies
   are done, or build against the stub named in "start early with".
+- Five people work in five lanes at once; each lane has a brief in [docs/team/](docs/team/README.md)
+  with its tasks in order and the folders it owns. Change another lane's folder only through a PR
+  its owner reviews.
 - The shared contracts (P1: skill API, events, mission packet, plan documents, scenario schema)
   change only through a pull request that every lane approves.
 - Name branches `<task-id>-<short-name>` (for example `s7-bow-combat`).
