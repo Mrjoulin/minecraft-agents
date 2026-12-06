@@ -42,8 +42,9 @@ describe('run files', () => {
   })
 
   it('checks run start and end events', () => {
-    const start = { runId: 'r1', scenario: 's', kind: 'skill', variant: 'baseline', seed: null }
+    const start = { runId: 'r1', scenario: 's', scenarioKind: 'skill', variant: 'baseline', seed: null }
     expect(checkEventPayload('run.start', start).ok).toBe(true)
+    expect(checkEventPayload('run.start', { ...start, scenarioKind: 'hut' }).ok).toBe(false)
     expect(checkEventPayload('run.end', { runId: 'r1', status: 'won', reason: '' }).ok).toBe(false)
   })
 })
