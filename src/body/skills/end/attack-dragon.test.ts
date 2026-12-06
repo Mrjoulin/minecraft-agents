@@ -69,7 +69,8 @@ describe('attack_dragon', () => {
       const fixture = setup(phase)
       const selected = mode === 'ranged' ? fixture.shoot : fixture.strike
       const otherAction = mode === 'ranged' ? fixture.strike : fixture.shoot
-      selected.mockImplementation(() => {
+      selected.mockImplementation((_target, _signal, canRelease) => {
+        expect(canRelease()).toBe(true)
         setTimeout(() => {
           fixture.hurt(fixture.target)
         }, OBSERVED_DAMAGE_MS)
@@ -107,6 +108,25 @@ describe('attack_dragon', () => {
     await expect(noBaseline.run()).resolves.toMatchObject({ ok: false, code: 'DANGER' })
     expect(noBaseline.shoot).not.toHaveBeenCalled()
   })
+
+  it.each(['footing', 'identity', 'dimension'] as const)(
+    'vetoes release after aim when the observed %s changes without an entity event',
+    async (changed) => {
+      const fixture = setup(SEARCHING)
+      const swing = vi.fn()
+      fixture.strike.mockImplementation(async (_, __, canRelease) => {
+        await Promise.resolve()
+        if (changed === 'footing') fixture.floor.mockReturnValue(null)
+        if (changed === 'identity') fixture.bot.entities[DRAGON_ID] = { ...fixture.target }
+        if (changed === 'dimension') fixture.bot.game.dimension = 'overworld'
+        if (!canRelease()) return failed('DANGER', 'Attack stance changed during aim', 0)
+        swing()
+        return succeeded(undefined, 0)
+      })
+      await expect(fixture.run()).resolves.toMatchObject({ ok: false, code: 'DANGER' })
+      expect(swing).not.toHaveBeenCalled()
+    },
+  )
 
   it('does not count another dragon or selected-dragon damage observed before release', async () => {
     const fixture = setup()

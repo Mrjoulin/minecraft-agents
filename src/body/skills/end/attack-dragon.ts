@@ -19,7 +19,11 @@ type Bot = Ctx['bot']
 type Entity = Bot['entity']
 type Mode = keyof typeof DAMAGE_WAIT_MS
 type AttackObservation = ReturnType<typeof watchDragonAttack>
-type AttackAction = (target: Entity, signal: AbortSignal) => Promise<SkillResult<unknown>>
+type AttackAction = (
+  target: Entity,
+  signal: AbortSignal,
+  canRelease: () => boolean,
+) => Promise<SkillResult<unknown>>
 interface Actions {
   readonly strike: AttackAction
   readonly shoot: AttackAction
@@ -46,6 +50,16 @@ function hasObservedFooting(bot: Bot): boolean {
   if (bot.game.dimension !== 'the_end') return true
   const feet = bot.entity.position
   return inspectEndFooting(bot, feet, feet) === 'supported'
+}
+
+function releaseGuard(bot: Bot, target: Entity, mode: Mode, signal: AbortSignal): () => boolean {
+  const dimension = bot.game.dimension
+  return () =>
+    !signal.aborted &&
+    bot.game.dimension === dimension &&
+    findDragon(bot, target.id) === target &&
+    attackMode(bot, target.id) === mode &&
+    hasObservedFooting(bot)
 }
 
 async function waitForDamage(
@@ -94,7 +108,7 @@ async function attackOnce(
     active.throwIfAborted()
     const action = mode === 'melee' ? actions.strike : actions.shoot
     // The delegate owns held inputs until it settles, including after cancellation.
-    const release = await action(target, active)
+    const release = await action(target, active, releaseGuard(ctx.bot, target, mode, active))
     active.throwIfAborted()
     if (!release.ok) return { ...release, took: elapsed() }
     if (!observed.observeRelease())
@@ -116,7 +130,7 @@ async function attackOnce(
   }
 }
 
-/** Performs one stationary dragon attack. Delegates must settle after releasing inputs. */
+/** Performs one stationary attack. Delegates check the release guard after aiming and settle after cleanup. */
 export function createDragonAttackSkill(actions: Actions): SkillSpec<Ctx, Args, DamageObservation> {
   return {
     name: 'attack_dragon',

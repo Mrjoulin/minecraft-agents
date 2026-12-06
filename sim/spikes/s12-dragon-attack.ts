@@ -104,10 +104,11 @@ async function checkMelee(kit: CheckKit) {
   const { clock } = kit.world
   const dragonId = await findProbeDragon(kit)
   const skill = createDragonAttackSkill({
-    async strike(target, signal) {
+    async strike(target, signal, canRelease) {
       signal.throwIfAborted()
       await bot.lookAt(target.position.offset(0, 1, 0), true)
       signal.throwIfAborted()
+      if (!canRelease()) return failed('DANGER', 'The probe stance changed before release', 0)
       assert.equal(bot.heldItem?.name, SWORD)
       bot.attack(target)
       return succeeded(undefined, 0)
