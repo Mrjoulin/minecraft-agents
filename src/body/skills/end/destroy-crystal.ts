@@ -16,6 +16,7 @@ const MAX_SHOTS = 4
 // Java 1.21.4 sends the explosion packet strictly inside this radius.
 const EXPLOSION_PACKET_RANGE_BLOCKS = 64
 const FLIGHT_WAIT_MS = 8_000
+const ACCESS_OBSERVATION_MS = 1_000
 const TOTAL_BUDGET_MS = 40_000
 const POLL_MS = 50
 const MS_PER_SECOND = 1_000
@@ -31,7 +32,8 @@ type Ctx = Pick<BodyContext, 'bot' | 'clock'>
 type Bot = Ctx['bot']
 type Entity = Bot['entity']
 type Watch = ReturnType<typeof watchCrystalDetonation>
-type Shot = (target: Entity, signal: AbortSignal) => Promise<SkillResult<unknown>>
+type CrystalAction = (target: Entity, signal: AbortSignal) => Promise<SkillResult<unknown>>
+type Opening = 'open' | 'caged' | 'unknown'
 interface Destruction {
   readonly crystalId: number
   readonly shotsFired: number
@@ -42,7 +44,7 @@ function findCrystal(bot: Bot, crystalId: number): Entity | undefined {
   return target?.isValid && target.name === 'end_crystal' ? target : undefined
 }
 
-function opening(bot: Bot, target: Entity): 'open' | 'caged' | 'unknown' {
+function opening(bot: Bot, target: Entity): Opening {
   const base = target.position.floored()
   let missingBlock = false
   for (const { x, y, z } of BARRIER_OFFSETS) {
@@ -57,12 +59,25 @@ function canObserveDetonation(bot: Bot, target: Entity): boolean {
   return bot.entity.position.distanceTo(target.position) < EXPLOSION_PACKET_RANGE_BLOCKS
 }
 
-function preconditions({ bot }: Ctx, { crystalId }: Args): readonly Missing[] {
+function endFooting(bot: Bot) {
+  const feet = bot.entity.position
+  return inspectEndFooting(bot, feet, feet)
+}
+
+function canAccessCage(bot: Bot): boolean {
+  return bot.game.dimension === 'the_end' && bot.entity.onGround && endFooting(bot) === 'supported'
+}
+
+function preconditions({ bot }: Ctx, { crystalId }: Args, hasAccess: boolean): readonly Missing[] {
   const target = findCrystal(bot, crystalId)
   if (!target) return [{ need: 'visible end crystal' }]
+  const clearance = opening(bot, target)
+  if (clearance === 'caged' && hasAccess) {
+    return canAccessCage(bot) ? [] : [{ need: 'verified End footing for crystal access' }]
+  }
   if (!canObserveDetonation(bot, target))
     return [{ need: 'position within the detonation observation range' }]
-  return opening(bot, target) === 'open' ? [] : [{ need: 'observed open access to the selected crystal' }]
+  return clearance === 'open' ? [] : [{ need: 'observed open access to the selected crystal' }]
 }
 
 async function interruptible<T>(signal: AbortSignal, start: () => Promise<T>): Promise<T> {
@@ -82,6 +97,76 @@ async function interruptible<T>(signal: AbortSignal, start: () => Promise<T>): P
   }
 }
 
+function blockedOpening(clearance: Exclude<Opening, 'open'>): SkillResult<never> {
+  const detail =
+    clearance === 'caged'
+      ? 'Iron bars obstruct access to the selected crystal'
+      : 'Crystal surroundings are not observed'
+  return failed('NO_PATH', detail, 0)
+}
+
+function stillInEnd(bot: Bot, target: Entity): boolean {
+  return bot.game.dimension === 'the_end' && findCrystal(bot, target.id) === target
+}
+
+function lostCrystal(): SkillResult<never> {
+  return failed('TARGET_GONE', 'Selected crystal is no longer visible in the End', 0)
+}
+
+async function invokeAccess(
+  bot: Bot,
+  target: Entity,
+  access: CrystalAction,
+  signal: AbortSignal,
+): Promise<SkillResult<unknown>> {
+  const lost = new AbortController()
+  const onGone = (entity: Entity) => {
+    if (entity === target) lost.abort()
+  }
+  const onGame = () => {
+    if (!stillInEnd(bot, target)) lost.abort()
+  }
+  bot.on('entityGone', onGone)
+  bot.on('game', onGame)
+  const active = AbortSignal.any([signal, lost.signal])
+  const noLongerObserved = () => lost.signal.aborted || !stillInEnd(bot, target)
+  try {
+    active.throwIfAborted()
+    // The delegate owns movement and interactions until its cancellation cleanup completes.
+    const result = await access(target, active)
+    signal.throwIfAborted()
+    return noLongerObserved() ? lostCrystal() : result
+  } catch (error) {
+    signal.throwIfAborted()
+    if (noLongerObserved()) return lostCrystal()
+    throw error
+  } finally {
+    bot.off('entityGone', onGone)
+    bot.off('game', onGame)
+  }
+}
+
+async function prepareCagedOpening(
+  { bot, clock }: Ctx,
+  target: Entity,
+  access: CrystalAction,
+  signal: AbortSignal,
+): Promise<SkillResult<unknown>> {
+  if (!canAccessCage(bot)) return failed('DANGER', 'Caged crystal access requires verified End footing', 0)
+
+  const result = await invokeAccess(bot, target, access, signal)
+  if (!result.ok) return result
+  const deadline = clock.now() + ACCESS_OBSERVATION_MS
+  for (;;) {
+    signal.throwIfAborted()
+    if (!stillInEnd(bot, target)) return lostCrystal()
+    const observed = opening(bot, target)
+    if (observed === 'open') return result
+    if (clock.now() >= deadline) return blockedOpening(observed)
+    await interruptible(signal, () => clock.sleep(POLL_MS))
+  }
+}
+
 async function waitForCrystalOutcome({ clock }: Ctx, watched: Watch, signal: AbortSignal) {
   const deadline = clock.now() + FLIGHT_WAIT_MS
   while (!signal.aborted) {
@@ -97,7 +182,7 @@ async function waitForCrystalOutcome({ clock }: Ctx, watched: Watch, signal: Abo
 async function attemptShots(
   ctx: Ctx,
   target: Entity,
-  shoot: Shot,
+  shoot: CrystalAction,
   signal: AbortSignal,
 ): Promise<SkillResult<Destruction>> {
   const watched = watchCrystalDetonation(ctx.bot, target, ctx.clock)
@@ -108,9 +193,9 @@ async function attemptShots(
         return failed('TARGET_GONE', 'Selected crystal is no longer visible', 0)
       if (!canObserveDetonation(ctx.bot, target))
         return failed('NO_PATH', 'The detonation cannot be observed from the current position', 0)
-      const feet = ctx.bot.entity.position
-      const footing =
-        ctx.bot.game.dimension === 'the_end' ? inspectEndFooting(ctx.bot, feet, feet) : 'supported'
+      const clearance = opening(ctx.bot, target)
+      if (clearance !== 'open') return blockedOpening(clearance)
+      const footing = ctx.bot.game.dimension === 'the_end' ? endFooting(ctx.bot) : 'supported'
       if (footing === 'unknown') return failed('DANGER', 'End footing under the bot is unverified', 0)
       if (footing === 'unsupported') return failed('DANGER', 'No full-block End footing under the bot', 0)
       // Keep ownership until the injected shot has released its inputs after abort.
@@ -128,13 +213,16 @@ async function attemptShots(
   }
 }
 
-/** Creates the open-crystal skill. The bounded shooter confirms launch and settles after input cleanup. */
-export function createDestroyCrystalSkill(shoot: Shot): SkillSpec<Ctx, Args, Destruction> {
+/** Delegates optional cage access and shooting without releasing ownership before cleanup. */
+export function createDestroyCrystalSkill(
+  shoot: CrystalAction,
+  access?: CrystalAction,
+): SkillSpec<Ctx, Args, Destruction> {
   return {
     name: 'destroy_crystal',
     description: 'Shoot a selected open end crystal and verify its destruction.',
     args: ArgsSchema,
-    preconditions,
+    preconditions: (ctx, args) => preconditions(ctx, args, access !== undefined),
     estimate: () => ({ seconds: TOTAL_BUDGET_MS / MS_PER_SECOND }),
     async run(ctx, { crystalId }, signal) {
       const started = ctx.clock.now()
@@ -147,12 +235,19 @@ export function createDestroyCrystalSkill(shoot: Shot): SkillSpec<Ctx, Args, Des
         signal.throwIfAborted()
         const target = findCrystal(ctx.bot, crystalId)
         if (!target) return failed('TARGET_GONE', 'No visible end crystal with that ID', elapsed())
-        const access = opening(ctx.bot, target)
-        // S5 access and the caged-crystal skill are separate from an open shot.
-        if (access === 'caged')
-          return failed('NO_PATH', 'Iron bars obstruct access to the selected crystal', elapsed())
-        if (access === 'unknown') return failed('NO_PATH', 'Crystal surroundings are not observed', elapsed())
-        const result = await attemptShots(ctx, target, shoot, AbortSignal.any([signal, deadline.signal]))
+        const active = AbortSignal.any([signal, deadline.signal])
+        const initial = opening(ctx.bot, target)
+        if (initial === 'unknown' || (initial === 'caged' && !access))
+          return { ...blockedOpening(initial), took: elapsed() }
+        if (initial === 'caged' && access) {
+          const ready = await prepareCagedOpening(ctx, target, access, active)
+          active.throwIfAborted()
+          if (!ready.ok) return { ...ready, took: elapsed() }
+          if (!stillInEnd(ctx.bot, target)) return { ...lostCrystal(), took: elapsed() }
+          if (!canAccessCage(ctx.bot))
+            return failed('DANGER', 'Cage access ended without verified End footing', elapsed())
+        }
+        const result = await attemptShots(ctx, target, shoot, active)
         return { ...result, took: elapsed() }
       } catch (error) {
         if (signal.aborted) return failed('CANCELLED', 'Crystal attempt cancelled', elapsed())
