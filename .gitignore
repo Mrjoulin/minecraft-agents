@@ -17,5 +17,8 @@ recordings/assets/*.png
 *.mov
 *.webm
 
+# test output
+coverage/
+
 # OS
 .DS_Store

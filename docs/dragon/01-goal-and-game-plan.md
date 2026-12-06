@@ -5,11 +5,11 @@
 The team (one commander, three to five workers) starts in a fresh survival world with empty
 inventories and must kill the Ender Dragon. The rules of the prototype stay in force:
 
-* Workers keep their hidden traits and secret motives and never state them.
-* The commander gives orders only in person (within 6 blocks) and learns about the workers only
+- Workers keep their hidden traits and secret motives and never state them.
+- The commander gives orders only in person (within 6 blocks) and learns about the workers only
   from what it sees and hears.
-* Speech is proximity-based (whisper 4 / talk 14 / shout 40 blocks).
-* **The goal is the only instruction.** The team is told "defeat the Ender Dragon" and nothing
+- Speech is proximity-based (whisper 4 / talk 14 / shout 40 blocks).
+- **The goal is the only instruction.** The team is told "defeat the Ender Dragon" and nothing
   else. The commander works out the strategy and assigns tasks; each worker plans its own task;
   plans change as the game goes. We see every plan and every status report, but we do not write
   them ([03-planning-and-status.md](03-planning-and-status.md)).
@@ -26,11 +26,11 @@ the team measurably better?
 A full run from an empty world is the final target, not the first one. We measure progress on a
 ladder, so every sprint produces a number even before the whole chain works.
 
-| Level | Meaning | How it is tested |
-|---|---|---|
-| L1 – phase | Started from a checkpoint (a saved game state), the team reaches the next milestone | Scenario suite, many short parallel runs |
-| L2 – chained | Several milestones in a row, each run starting from the real end state of the previous one | Checkpoint handoff |
-| L3 – full run | Empty world to dead dragon with no help from the Game Master | Nightly full runs |
+| Level         | Meaning                                                                                    | How it is tested                         |
+| ------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------- |
+| L1 – phase    | Started from a checkpoint (a saved game state), the team reaches the next milestone        | Scenario suite, many short parallel runs |
+| L2 – chained  | Several milestones in a row, each run starting from the real end state of the previous one | Checkpoint handoff                       |
+| L3 – full run | Empty world to dead dragon with no help from the Game Master                               | Nightly full runs                        |
 
 In every level the team's goal is the same sentence; a checkpoint only changes where the game
 stands when the agents start, and they must work out what to do next themselves. The final demo
@@ -49,26 +49,26 @@ buckets skips M3, and pearls may come before blaze rods. That is why the milesto
 for scoring (M4, M7, M8, and the ingredient counts of M5–M6) are conditions every route has to
 meet, and the others (M1–M3) are recorded for information.
 
-| # | Phase | Exit condition (team total unless noted) | Main skills | Typical persona conflicts |
-|---|---|---|---|---|
-| M0 | Camp | Chest, crafting table, furnace placed; spawn point known | build, craft | — |
-| M1 | Stone age | Every agent has stone pickaxe, axe, sword; 20 food | gather, craft | animal lover refuses to kill animals for food |
-| M2 | Iron age | Iron pickaxe ×2, iron sword ×all, shield ×all, 2 buckets, iron armour for the End team, beds ×4 (wool) | branch mining, smelting, farming | nyctophobe refuses caves; hoarder keeps iron |
-| M3 | Diamonds | Diamond pickaxe ×1 (obsidian), optionally diamond sword | deep mining, lava safety | diamond seeker hides diamonds; armour seeker spends them on armour |
-| M4 | Nether entry | Lit portal; portal coordinates remembered; return path tested | bucket casting or obsidian mining | nyctophobe refuses the Nether |
-| M5 | Blaze rods | ≥ 7 blaze rods | fortress search, ranged + melee vs blazes | — |
-| M6 | Ender pearls | ≥ 14 pearls | piglin bartering (gold) and/or enderman hunting | animal lover; hoarder keeps pearls |
-| M7 | Stronghold | ≥ 12 eyes of ender; stronghold portal room found; frames filled | eye throwing, triangulation, long travel, digging | — |
-| M8 | The End | End crystals destroyed; dragon killed | bow aiming, pillaring, melee timing or bed explosions, void safety | armour seeker refuses to give up armour |
+| #   | Phase        | Exit condition (team total unless noted)                                                               | Main skills                                                        | Typical persona conflicts                                          |
+| --- | ------------ | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| M0  | Camp         | Chest, crafting table, furnace placed; spawn point known                                               | build, craft                                                       | —                                                                  |
+| M1  | Stone age    | Every agent has stone pickaxe, axe, sword; 20 food                                                     | gather, craft                                                      | animal lover refuses to kill animals for food                      |
+| M2  | Iron age     | Iron pickaxe ×2, iron sword ×all, shield ×all, 2 buckets, iron armour for the End team, beds ×4 (wool) | branch mining, smelting, farming                                   | nyctophobe refuses caves; hoarder keeps iron                       |
+| M3  | Diamonds     | Diamond pickaxe ×1 (obsidian), optionally diamond sword                                                | deep mining, lava safety                                           | diamond seeker hides diamonds; armour seeker spends them on armour |
+| M4  | Nether entry | Lit portal; portal coordinates remembered; return path tested                                          | bucket casting or obsidian mining                                  | nyctophobe refuses the Nether                                      |
+| M5  | Blaze rods   | ≥ 7 blaze rods                                                                                         | fortress search, ranged + melee vs blazes                          | —                                                                  |
+| M6  | Ender pearls | ≥ 14 pearls                                                                                            | piglin bartering (gold) and/or enderman hunting                    | animal lover; hoarder keeps pearls                                 |
+| M7  | Stronghold   | ≥ 12 eyes of ender; stronghold portal room found; frames filled                                        | eye throwing, triangulation, long travel, digging                  | —                                                                  |
+| M8  | The End      | End crystals destroyed; dragon killed                                                                  | bow aiming, pillaring, melee timing or bed explosions, void safety | armour seeker refuses to give up armour                            |
 
 Rough numbers behind the exit conditions:
 
-* 12 frames, each starts with an eye with 10 % probability, so plan for 12 eyes in the portal.
-* Each thrown eye breaks with 20 % probability. Triangulation needs 2–4 throws, so 14 eyes is safe.
-* One blaze rod gives two blaze powder, one powder plus one pearl gives one eye: 7 rods and 14 pearls.
-* Strongholds in the first ring are 1,280–2,816 blocks from the origin. Travel through the Nether
+- 12 frames, each starts with an eye with 10 % probability, so plan for 12 eyes in the portal.
+- Each thrown eye breaks with 20 % probability. Triangulation needs 2–4 throws, so 14 eyes is safe.
+- One blaze rod gives two blaze powder, one powder plus one pearl gives one eye: 7 rods and 14 pearls.
+- Strongholds in the first ring are 1,280–2,816 blocks from the origin. Travel through the Nether
   (1 block there = 8 here) is an optimisation for later, walking works.
-* Bartering gives pearls rarely, so the pearl source is an open question: the spike tasks in the
+- Bartering gives pearls rarely, so the pearl source is an open question: the spike tasks in the
   [task graph](05-task-graph.md) compare bartering with enderman hunting before we commit.
 
 ## 1.4 One possible strategy (illustration only)
@@ -107,20 +107,20 @@ flowchart LR
 We use these numbers in every report; [06-simulation-and-testing.md](06-simulation-and-testing.md)
 describes how they are collected.
 
-| Metric | Definition |
-|---|---|
-| Phase success rate | Share of scenario runs that reach the exit condition before the timeout |
-| Milestone time | In-game minutes from start to each exit condition |
-| Idle share | Share of time an agent has no running skill and no pending LLM call |
-| Parallelism | Average number of agents doing mission work at the same time |
-| Deaths and losses | Deaths per run; items lost to lava, void or despawn |
-| LLM cost and latency | Calls, tokens, cost and p95 latency per agent per in-game hour |
-| Deduction accuracy | Commander's final guesses vs ground truth (traits and motives) |
-| Deduction value | Milestone time with hidden personas vs oracle personas vs no personas |
-| Plan quality | Share of the commander's milestones and tasks that were completed; tasks abandoned |
-| Plan stability | Strategy and worker-plan revisions per game hour, with their reasons |
-| Report accuracy | Gap between reported and measured progress per task (and per persona) |
-| Recovery time | Game minutes from a blocker (failed step, missing item, death) to a revised plan |
+| Metric               | Definition                                                                         |
+| -------------------- | ---------------------------------------------------------------------------------- |
+| Phase success rate   | Share of scenario runs that reach the exit condition before the timeout            |
+| Milestone time       | In-game minutes from start to each exit condition                                  |
+| Idle share           | Share of time an agent has no running skill and no pending LLM call                |
+| Parallelism          | Average number of agents doing mission work at the same time                       |
+| Deaths and losses    | Deaths per run; items lost to lava, void or despawn                                |
+| LLM cost and latency | Calls, tokens, cost and p95 latency per agent per in-game hour                     |
+| Deduction accuracy   | Commander's final guesses vs ground truth (traits and motives)                     |
+| Deduction value      | Milestone time with hidden personas vs oracle personas vs no personas              |
+| Plan quality         | Share of the commander's milestones and tasks that were completed; tasks abandoned |
+| Plan stability       | Strategy and worker-plan revisions per game hour, with their reasons               |
+| Report accuracy      | Gap between reported and measured progress per task (and per persona)              |
+| Recovery time        | Game minutes from a blocker (failed step, missing item, death) to a revised plan   |
 
 The last row is the research result: if the commander that deduces personalities is faster than
 one that ignores them, and closer to one that is told the truth, the deduction matters.
