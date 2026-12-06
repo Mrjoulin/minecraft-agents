@@ -44,7 +44,8 @@ function usable(block: Block | null, box: 'empty' | 'block'): boolean {
   return block?.boundingBox === box && !DANGER_BLOCKS.has(block.name)
 }
 
-function safeFooting(bot: Bot, foot: Vec3): boolean {
+/** Checks clear loaded feet and headspace above safe support. */
+export function safeFooting(bot: Bot, foot: Vec3): boolean {
   return (
     usable(bot.blockAt(foot), 'empty') &&
     usable(bot.blockAt(foot.offset(0, 1, 0)), 'empty') &&
@@ -66,7 +67,8 @@ function candidates(bot: Bot, start: Vec3, from: Vec3 | undefined): Vec3[] {
     .sort((a, b) => a.distanceSquared(start) - b.distanceSquared(start))
 }
 
-async function walkTo(ctx: BodyContext, foot: Vec3, signal: AbortSignal): Promise<Outcome> {
+/** Makes one bounded walk and clears only the goal this walk owns. */
+export async function walkTo(ctx: BodyContext, foot: Vec3, signal: AbortSignal): Promise<Outcome> {
   const goal = new pathfinderPkg.goals.GoalBlock(foot.x, foot.y, foot.z)
   // The installed pathfinder exposes its active goal, but its type declaration omits it.
   const path = ctx.bot.pathfinder as Bot['pathfinder'] & { readonly goal: Goal | null }

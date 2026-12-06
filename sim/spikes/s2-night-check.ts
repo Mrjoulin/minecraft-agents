@@ -1,7 +1,7 @@
-// Exercises the sleep skill at three successive nightfalls with one bot in a furnished refuge.
+// Exercises three bed rests, or reaches observed cover and waits for natural dawn with --shelter.
 import assert from 'node:assert/strict'
 import { Vec3 } from 'vec3'
-import { sleepSkill } from '../../src/body/index.js'
+import { sleepSkill, surviveNightSkill } from '../../src/body/index.js'
 import { loadConfig, readProcessEnv } from '../../src/config/index.js'
 import { isNight } from '../../src/knowledge/index.js'
 import { withTimeout } from '../../src/runtime/index.js'
@@ -14,8 +14,19 @@ const FAR_CORNER = FLOOR.offset(4, 0, 3)
 const FOOT = FLOOR.offset(2, 1, 1)
 const HEAD = FOOT.offset(1, 0, 0)
 const START = FOOT.offset(-0.5, 0, 0.5)
+const SHELTER = FLOOR.offset(3, 1, 2)
+const SHELTER_START = FLOOR.offset(0.5, 1, 2.5)
+const COVER = [
+  SHELTER.offset(0, 2, 0),
+  ...[SHELTER.offset(1, 0, 0), SHELTER.offset(0, 0, -1), SHELTER.offset(0, 0, 1)].flatMap((wall) => [
+    wall,
+    wall.offset(0, 1, 0),
+  ]),
+]
 const DAY_TICKS = 24_000
 const NIGHT_START = 13_500
+const LATE_NIGHT = 23_680
+const SHELTER_LIMIT_MS = 30_000
 const DAWN_LIMIT = 500
 const NIGHTS = 3
 const SETTLE_MS = 850
@@ -41,14 +52,15 @@ async function setTime(kit: CheckKit, ticks: number): Promise<void> {
   assert.match(reply, /^Set the time to \d+$/)
 }
 
-function checkAir(kit: CheckKit): void {
+function checkAir(kit: CheckKit, shelter: boolean): void {
   const { bot } = kit.handle
   for (let x = FLOOR.x; x <= FAR_CORNER.x; x++) {
     for (let z = FLOOR.z; z <= FAR_CORNER.z; z++) {
       assert.equal(bot.blockAt(new Vec3(x, FLOOR.y, z))?.name, 'air')
     }
   }
-  for (const pos of [FOOT, HEAD, START.floored()]) assert.equal(bot.blockAt(pos)?.name, 'air')
+  const above = shelter ? [SHELTER, SHELTER_START.floored(), ...COVER] : [FOOT, HEAD, START.floored()]
+  for (const pos of above) assert.equal(bot.blockAt(pos)?.name, 'air')
 }
 
 async function restOneNight(kit: CheckKit, day: number): Promise<number> {
@@ -71,45 +83,82 @@ async function restOneNight(kit: CheckKit, day: number): Promise<number> {
   return result.took
 }
 
+async function stayUntilDawn(kit: CheckKit, day: number): Promise<number> {
+  const { bot } = kit.handle
+  const { console: server, clock, record } = kit.world
+  await server.query(`tp ${NAME} ${coords(SHELTER_START)}`)
+  await setTime(kit, day * DAY_TICKS + LATE_NIGHT)
+  await clock.sleep(SETTLE_MS)
+  assert(!bot.time.isDay && bot.time.day === day, 'Client did not observe the expected late night')
+  assert(bot.entity.position.distanceTo(SHELTER_START) < 1, 'Bot did not settle on the outside start')
+  const result = await surviveNightSkill.run(
+    { bot, clock, record, onPathError: () => undefined },
+    {},
+    AbortSignal.timeout(SHELTER_LIMIT_MS),
+  )
+  assert(result.ok, result.ok ? undefined : `${result.code}: ${result.detail}`)
+  assert.equal(result.out.method, 'shelter')
+  assert.equal(result.out.day, day + 1)
+  assert.equal(await readTime(kit, 'day'), day + 1)
+  assert((await readTime(kit, 'daytime')) < DAWN_LIMIT, 'Expected observed dawn after refuge')
+  assert(bot.entity.position.floored().equals(SHELTER), 'Bot did not reach the observed refuge')
+  assert.equal(bot.pathfinder.goal, null, 'Refuge path was still active after dawn')
+  assert(bot.health > 0, 'Bot did not survive the refuge check')
+  return result.took
+}
+
 interface PlacedRefuge {
-  readonly bed: Vec3[]
+  readonly aboveFloor: Vec3[]
   floor: boolean
 }
 
-async function buildRefuge(kit: CheckKit, placed: PlacedRefuge): Promise<void> {
+async function buildRefuge(kit: CheckKit, placed: PlacedRefuge, shelter: boolean): Promise<void> {
   const { console: server, clock } = kit.world
   await server.query(`gamemode spectator ${NAME}`)
   await server.query(`execute in minecraft:overworld run tp ${NAME} ${coords(START)}`)
   await withTimeout(kit.handle.bot.waitForChunksToLoad(), CHUNK_LOAD_MS, 'load night fixture')
   await clock.sleep(SETTLE_MS)
-  checkAir(kit)
+  checkAir(kit, shelter)
   const fill = await server.query(`fill ${coords(FLOOR)} ${coords(FAR_CORNER)} sea_lantern`)
   placed.floor = /filled/i.test(fill)
   assert(placed.floor, fill)
-  for (const [pos, part] of [
-    [FOOT, 'foot'],
-    [HEAD, 'head'],
-  ] as const) {
-    const bed = await server.query(`setblock ${coords(pos)} red_bed[facing=east,part=${part}]`)
-    assert.match(bed, /^Changed the block/)
-    placed.bed.push(pos)
+  if (shelter) {
+    for (const pos of COVER) {
+      const placedCover = await server.query(`setblock ${coords(pos)} stone`)
+      assert.match(placedCover, /^Changed the block/)
+      placed.aboveFloor.push(pos)
+    }
+  } else {
+    for (const [pos, part] of [
+      [FOOT, 'foot'],
+      [HEAD, 'head'],
+    ] as const) {
+      const bed = await server.query(`setblock ${coords(pos)} red_bed[facing=east,part=${part}]`)
+      assert.match(bed, /^Changed the block/)
+      placed.aboveFloor.push(pos)
+    }
   }
   await server.query(`gamemode survival ${NAME}`)
 }
 
-async function removeRefuge(kit: CheckKit, placed: PlacedRefuge): Promise<void> {
+async function removeRefuge(kit: CheckKit, placed: PlacedRefuge, shelter: boolean): Promise<void> {
   const { console: server, clock } = kit.world
   await server.query(`gamemode spectator ${NAME}`)
-  for (const pos of placed.bed) await server.query(`setblock ${coords(pos)} air`)
+  for (const pos of placed.aboveFloor) await server.query(`setblock ${coords(pos)} air`)
   if (!placed.floor) return
   await server.query(`fill ${coords(FLOOR)} ${coords(FAR_CORNER)} air`)
   await clock.sleep(SETTLE_MS)
-  checkAir(kit)
+  checkAir(kit, shelter)
 }
 
-async function restoreWorld(kit: CheckKit, placed: PlacedRefuge, initialTime?: number): Promise<void> {
+async function restoreWorld(
+  kit: CheckKit,
+  placed: PlacedRefuge,
+  shelter: boolean,
+  initialTime?: number,
+): Promise<void> {
   try {
-    await removeRefuge(kit, placed)
+    await removeRefuge(kit, placed, shelter)
   } finally {
     if (initialTime !== undefined) await setTime(kit, initialTime)
   }
@@ -121,7 +170,8 @@ async function main(): Promise<void> {
   const kit = await startCheck(NAME)
   const { console: server } = kit.world
   const { bot } = kit.handle
-  const placed: PlacedRefuge = { bed: [], floor: false }
+  const shelter = process.argv.includes('--shelter')
+  const placed: PlacedRefuge = { aboveFloor: [], floor: false }
   let initialTime: number | undefined
   const durations: number[] = []
   let died = false
@@ -134,23 +184,24 @@ async function main(): Promise<void> {
     assert.match(await server.query('gamerule doDaylightCycle'), /currently set to: true$/)
     assert.match(await server.query('gamerule doMobSpawning'), /currently set to: true$/)
     assert.match(await server.query('difficulty'), /Normal$/i)
-    await buildRefuge(kit, placed)
+    await buildRefuge(kit, placed, shelter)
     const day = await readTime(kit, 'day')
     initialTime = day * DAY_TICKS + (await readTime(kit, 'daytime'))
-    for (let night = 0; night < NIGHTS; night++) {
-      durations.push(await restOneNight(kit, day + night))
+    const nights = shelter ? 1 : NIGHTS
+    for (let night = 0; night < nights; night++) {
+      durations.push(await (shelter ? stayUntilDawn(kit, day + night) : restOneNight(kit, day + night)))
       assert(!died, 'Bot died during the night fixture')
     }
   } finally {
     try {
-      await restoreWorld(kit, placed, initialTime)
+      await restoreWorld(kit, placed, shelter, initialTime)
     } finally {
       bot.removeListener('death', onDeath)
       bot.quit()
       await server.close()
     }
   }
-  report('s2-three-night-sleep', { nights: durations.length, durations, died })
+  report(shelter ? 's2-shelter-dawn' : 's2-three-night-sleep', { nights: durations.length, durations, died })
 }
 
 await main()

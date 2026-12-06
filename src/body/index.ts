@@ -6,5 +6,6 @@ export {
   attachSurvivalReflexes,
   fleeSkill,
   sleepSkill,
+  surviveNightSkill,
   type SurvivalScheduler,
 } from './skills/survival/index.js'
