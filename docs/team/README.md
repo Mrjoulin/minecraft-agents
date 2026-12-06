@@ -26,8 +26,11 @@ against the contract and a stub (table below).
    contracts, RCON, the LLM gateway, the fact tools and the spike results.
 2. **Decide on PRs #2, #3 and #4.** They were written on the old layout (before P0) and cannot be
    merged. List what is worth keeping as notes on the matching tasks, then close them.
-3. **Put a name in each row above** and, if you like, open one GitHub issue per task with its
-   "done when" from the task graph and assign it.
+3. **Put a name in each row above** and assign that person the issues with their lane's label.
+   Every open task has an issue ([#13–#47](https://github.com/Mrjoulin/minecraft-agents/issues))
+   with its "done when", what it waits for and a link to the brief. Two are not in the task graph:
+   #13 (persona hook contract for skills, lane 4) and #14 (Paper server profile, the rest of P2,
+   lane 1).
 4. **Each person sets up their own server** (see [AGENTS.md](../../AGENTS.md#setup)) and their own
    `.env`. Two people on one machine use different ports: `MC_PORT`, `RCON_PORT`, `VIEWER_PORT`,
    `DASHBOARD_PORT` (for example +10 per person) and separate server folders.
@@ -84,7 +87,9 @@ work on P4 and K2, which do not touch `src/body/`.
 ## How every agent works
 
 - **One task, one branch, one pull request**, branched from the latest `main` (`s3-mining`, not a
-  stack of branches). Pull `main` every morning and rebase before opening the PR.
+  stack of branches). Pull `main` every morning and rebase before opening the PR. Find the task's
+  issue with `gh issue list --label "lane 3: combat and End"` and write `Closes #<issue>` in the
+  PR, so the board shows what is done.
 - **Small PRs, merged into `main` at least weekly.** A large task (L) lands in two or three PRs
   behind a working interface, not as one big one at the end.
 - **`npm run check` passes before every push**, and every PR ships a test or a scenario. A skill is
