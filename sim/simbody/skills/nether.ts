@@ -1,0 +1,177 @@
+// Nether skills: portal building and casting, finding the fortress, blazes, bartering, endermen.
+import { z } from 'zod'
+import {
+  BARTER_ADULT_SHARE,
+  BARTER_OBSIDIAN_WEIGHT,
+  BARTER_PEARLS_MAX,
+  BARTER_PEARLS_MIN,
+  BARTER_PEARL_WEIGHT,
+  BARTER_TOTAL_WEIGHT,
+  BLAZE_ROD_CHANCE,
+  ENDERMAN_PEARL_CHANCE,
+  PORTAL_OBSIDIAN,
+} from '../constants.js'
+import { toolMissing } from '../gear.js'
+import { defineSimSkill, done, refuse, stop, type Planned, type SimCtx } from '../kit.js'
+import type { Rng } from '../rng.js'
+import { adjustItem, gain, receive, take, withFlags, type Inventory, type SimState } from '../state.js'
+import { explorePlan } from './movement.js'
+import { hasFeature, needAll, viewOf } from './view.js'
+
+const COUNT = z.number().int().min(1).max(256)
+const BLAZE_DAMAGE = 5
+const ENDERMAN_DAMAGE = 6
+const ANY_SWORD = 'wooden_sword'
+const NO_ARGS = z.object({})
+
+/** Lights the portal at the portal site by spending `cost`; `returned` goes back to the inventory. */
+function lightPortal(
+  ctx: SimCtx,
+  skill: string,
+  cost: Inventory,
+  returned: Inventory,
+): Planned<{ lit: true }> {
+  const view = viewOf(ctx)
+  if (!hasFeature(view.place, 'portal_site'))
+    return refuse('TARGET_GONE', `${view.place.name} is no portal site`)
+  if (view.state.flags.portalLit) return refuse('TARGET_GONE', 'the portal is already lit')
+  return {
+    seconds: ctx.sim.timing(skill).seconds,
+    commit(state) {
+      const spent = take(state, ctx.agent, cost)
+      if (!spent) return stop('NO_MATERIAL', 'ran out of materials')
+      return done(withFlags(receive(spent, ctx.agent, returned), { portalLit: true }), { lit: true as const })
+    },
+  }
+}
+
+export const buildPortalObsidian = defineSimSkill({
+  name: 'build_portal_obsidian',
+  description: 'Build and light a Nether portal from 10 obsidian at the portal site',
+  args: NO_ARGS,
+  failsWith: 'INTERNAL',
+  failDetail: 'the frame was placed wrongly',
+  preconditions: (ctx) => needAll(viewOf(ctx), { obsidian: PORTAL_OBSIDIAN, flint_and_steel: 1 }),
+  plan: (ctx) => lightPortal(ctx, 'build_portal_obsidian', { obsidian: PORTAL_OBSIDIAN }, {}),
+})
+
+export const castPortalBucket = defineSimSkill({
+  name: 'cast_portal_bucket',
+  description: 'Cast a Nether portal with a water and a lava bucket (no diamonds needed) and light it',
+  args: NO_ARGS,
+  failsWith: 'DANGER',
+  failDetail: 'the lava spread and the cast was lost',
+  preconditions: (ctx) => needAll(viewOf(ctx), { water_bucket: 1, lava_bucket: 1, flint_and_steel: 1 }),
+  plan: (ctx) => lightPortal(ctx, 'cast_portal_bucket', { water_bucket: 1, lava_bucket: 1 }, { bucket: 2 }),
+})
+
+export const findFortress = defineSimSkill({
+  name: 'find_fortress',
+  description: 'Search the Nether for a nether fortress',
+  args: NO_ARGS,
+  failsWith: 'TARGET_GONE',
+  failDetail: 'no fortress found in this part of the Nether',
+  preconditions: () => [],
+  plan(ctx) {
+    if (viewOf(ctx).place.dimension !== 'the_nether') return refuse('NO_PATH', 'fortresses are in the Nether')
+    return explorePlan(ctx, 'fortress', 'find_fortress')
+  },
+})
+
+function countHits(rng: Rng, tries: number, chance: number): number {
+  return Array.from({ length: tries }, () => rng.chance(chance)).filter(Boolean).length
+}
+
+function mobHunt(ctx: SimCtx, args: { n: number }, spec: HuntSpec): Planned<{ killed: number }> {
+  const view = viewOf(ctx)
+  if (!hasFeature(view.place, spec.mob)) return refuse('TARGET_GONE', `no ${spec.mob} at ${view.place.name}`)
+  return {
+    seconds: args.n * ctx.sim.timing(spec.skill).seconds,
+    failDamage: spec.damage,
+    commit(state) {
+      const drops = countHits(ctx.sim.rng, args.n, spec.dropChance)
+      return done(gain(state, ctx.agent, { [spec.drop]: drops }), { killed: args.n, [spec.drop]: drops })
+    },
+  }
+}
+
+interface HuntSpec {
+  readonly skill: string
+  readonly mob: string
+  readonly drop: string
+  readonly dropChance: number
+  readonly damage: number
+}
+
+const BLAZE: HuntSpec = {
+  skill: 'kill_blaze',
+  mob: 'blaze',
+  drop: 'blaze_rod',
+  dropChance: BLAZE_ROD_CHANCE,
+  damage: BLAZE_DAMAGE,
+}
+const ENDERMAN: HuntSpec = {
+  skill: 'kill_enderman',
+  mob: 'enderman',
+  drop: 'ender_pearl',
+  dropChance: ENDERMAN_PEARL_CHANCE,
+  damage: ENDERMAN_DAMAGE,
+}
+
+export const killBlaze = defineSimSkill({
+  name: 'kill_blaze',
+  description: 'Kill n blazes at a fortress; each drops a blaze rod about half the time',
+  args: z.object({ n: COUNT }),
+  failsWith: 'DANGER',
+  failDetail: 'the blazes overwhelmed the agent',
+  preconditions: (ctx) => toolMissing(viewOf(ctx).me.inventory, ANY_SWORD),
+  plan: (ctx, args) => mobHunt(ctx, args, BLAZE),
+})
+
+export const killEnderman = defineSimSkill({
+  name: 'kill_enderman',
+  description: 'Kill n endermen; each drops an ender pearl about half the time',
+  args: z.object({ n: COUNT }),
+  failsWith: 'DANGER',
+  failDetail: 'the enderman teleported and struck back',
+  preconditions: (ctx) => toolMissing(viewOf(ctx).me.inventory, ANY_SWORD),
+  plan: (ctx, args) => mobHunt(ctx, args, ENDERMAN),
+})
+
+/** Loot of `ingots` gold ingots dropped near piglins: pearls and obsidian by the 1.21.4 weights. */
+function barterLoot(rng: Rng, ingots: number): Inventory {
+  let loot: Inventory = {}
+  for (let i = 0; i < ingots; i++) {
+    if (!rng.chance(BARTER_ADULT_SHARE)) continue
+    const roll = rng.int(1, BARTER_TOTAL_WEIGHT)
+    if (roll <= BARTER_PEARL_WEIGHT) {
+      loot = adjustItem(loot, 'ender_pearl', rng.int(BARTER_PEARLS_MIN, BARTER_PEARLS_MAX))
+    } else if (roll <= BARTER_PEARL_WEIGHT + BARTER_OBSIDIAN_WEIGHT) {
+      loot = adjustItem(loot, 'obsidian', 1)
+    }
+  }
+  return loot
+}
+
+function barterCommit(ctx: SimCtx, gold: number) {
+  return (state: SimState) => {
+    const spent = take(state, ctx.agent, { gold_ingot: gold })
+    if (!spent) return stop('NO_MATERIAL', 'not enough gold ingots')
+    const loot = barterLoot(ctx.sim.rng, gold)
+    return done(gain(spent, ctx.agent, loot), loot)
+  }
+}
+
+export const barter = defineSimSkill({
+  name: 'barter',
+  description: 'Trade gold ingots with piglins at a bastion while wearing a golden helmet',
+  args: z.object({ gold: COUNT }),
+  failsWith: 'DANGER',
+  failDetail: 'the piglins turned hostile',
+  preconditions: (ctx, args) => needAll(viewOf(ctx), { golden_helmet: 1, gold_ingot: args.gold }),
+  plan(ctx, args) {
+    const view = viewOf(ctx)
+    if (!hasFeature(view.place, 'piglin')) return refuse('TARGET_GONE', `no piglins at ${view.place.name}`)
+    return { seconds: args.gold * ctx.sim.timing('barter').seconds, commit: barterCommit(ctx, args.gold) }
+  },
+})
