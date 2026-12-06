@@ -2,11 +2,13 @@ import { z } from 'zod'
 import { failed, succeeded, type SkillSpec } from '../../../contracts/index.js'
 import { errorMessage, withTimeout } from '../../../runtime/index.js'
 import type { BodyContext } from '../../context.js'
-import { meleeTargetState, pursue, waitWhileActive } from './pursuit.js'
+import { meleeTargetState, pursue, terrainIssue, waitWhileActive } from './pursuit.js'
 
 const SWING_GAP_MS = 700
 const AIM_TIMEOUT_MS = 1_000
 const FIGHT_TIMEOUT_MS = 12_000
+const GUARDED_WAIT_MS = 2_500
+const CONTACT_POLL_MS = 100
 const MS_PER_SECOND = 1_000
 
 const FightArgsSchema = z.object({ id: z.number().int().nonnegative() })
@@ -49,6 +51,54 @@ async function aimSword(ctx: BodyContext, target: Entity, signal: AbortSignal): 
   )
 }
 
+function canGuard(bot: Bot): boolean {
+  return hasShield(bot) && bot.pathfinder.goal === null && terrainIssue(bot, bot.entity.position) === null
+}
+
+async function watchContact(
+  { bot, clock }: BodyContext,
+  target: Entity,
+  deadline: number,
+  signal: AbortSignal,
+) {
+  while (clock.now() < deadline) {
+    signal.throwIfAborted()
+    if (!canGuard(bot)) return 'DANGER' as const
+    const state = meleeTargetState(bot, target)
+    if (state !== 'NO_PATH') return state
+    await waitWhileActive(() => clock.sleep(Math.min(CONTACT_POLL_MS, deadline - clock.now())), signal)
+  }
+  return 'DANGER' as const
+}
+
+async function guardForContact(ctx: BodyContext, target: Entity, remainingMs: number, signal: AbortSignal) {
+  const { bot, clock } = ctx
+  const duration = Math.min(remainingMs, GUARDED_WAIT_MS)
+  if (duration <= 0 || !canGuard(bot)) return 'DANGER' as const
+  const timeout = AbortSignal.timeout(duration)
+  const guard = AbortSignal.any([signal, timeout])
+  const deadline = clock.now() + duration
+  try {
+    await aimSword(ctx, target, guard)
+    if (!canGuard(bot)) return 'DANGER' as const
+    try {
+      bot.activateItem(true)
+      return await watchContact(ctx, target, deadline, guard)
+    } finally {
+      bot.deactivateItem()
+    }
+  } catch (error) {
+    if (!signal.aborted && timeout.aborted) return 'DANGER' as const
+    throw error
+  }
+}
+
+async function approachForStrike(ctx: BodyContext, target: Entity, deadline: number, signal: AbortSignal) {
+  const issue = await pursue(ctx, target, deadline - ctx.clock.now(), signal)
+  // The target may be standing in a hazard it can leave. Keep the bot on its own observed safe footing.
+  return issue === 'DANGER' ? guardForContact(ctx, target, deadline - ctx.clock.now(), signal) : issue
+}
+
 async function runFight(ctx: BodyContext, { id }: FightArgs, signal: AbortSignal) {
   const started = ctx.clock.now()
   const elapsed = () => ctx.clock.now() - started
@@ -71,7 +121,7 @@ async function runFight(ctx: BodyContext, { id }: FightArgs, signal: AbortSignal
       const state = meleeTargetState(ctx.bot, target)
       if (state === 'TARGET_GONE') return failed(state, 'Target is out of view', elapsed())
       const issue =
-        state === 'NO_PATH' ? await pursue(ctx, target, FIGHT_TIMEOUT_MS - elapsed(), signal) : null
+        state === 'NO_PATH' ? await approachForStrike(ctx, target, started + FIGHT_TIMEOUT_MS, signal) : null
       if (sawDeath() || elapsed() >= FIGHT_TIMEOUT_MS) break
       if (issue) return failed(issue, 'Could not approach the selected target', elapsed())
       await aimSword(ctx, target, signal)

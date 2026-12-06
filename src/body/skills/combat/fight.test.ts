@@ -150,6 +150,61 @@ describe('fight', () => {
     expect(bot.pathfinder.movements).toBe(originalMovements)
   })
 
+  it('uses the shield on dry footing until a target on dangerous terrain enters reach', async () => {
+    const { ctx, bot, stages, sleep, target } = fixture(5)
+    bot.blockAt.mockImplementation((p) => ({ name: p.x >= 4 ? 'water' : 'stone' }))
+    sleep.mockImplementationOnce(() => {
+      expect(bot.pathfinder.setGoal).not.toHaveBeenCalled()
+      expect(stages).toEqual(['raise shield'])
+      target.position.x = 2
+      return Promise.resolve()
+    })
+    bot.attack.mockImplementationOnce(() => {
+      stages.push('attack')
+      bot.emit('entityDead', target)
+    })
+    await expect(fight.run(ctx, { id: TARGET_ID }, new AbortController().signal)).resolves.toMatchObject({
+      ok: true,
+      out: { swings: 1 },
+    })
+    expect(stages).toEqual(['raise shield', 'lower shield', 'attack'])
+    expect(bot.attack).toHaveBeenCalledExactlyOnceWith(target)
+  })
+
+  it('does not stay to guard when its own footing is hazardous', async () => {
+    const { ctx, bot } = fixture(5)
+    bot.blockAt.mockImplementation((p) => ({ name: p.x === 0 ? 'water' : 'stone' }))
+    await expect(fight.run(ctx, { id: TARGET_ID }, new AbortController().signal)).resolves.toMatchObject({
+      ok: false,
+      code: 'DANGER',
+    })
+    expect(bot.activateItem).not.toHaveBeenCalled()
+    expect(bot.pathfinder.setGoal).not.toHaveBeenCalled()
+  })
+
+  it('releases the guarded stance on cancellation', async () => {
+    const { ctx, bot, sleep } = fixture(5)
+    bot.blockAt.mockImplementation((p) => ({ name: p.x >= 4 ? 'water' : 'stone' }))
+    let guarding: () => void = () => undefined
+    const started = new Promise<void>((resolve) => {
+      guarding = resolve
+    })
+    sleep.mockImplementationOnce(() => {
+      guarding()
+      return new Promise<void>(() => undefined)
+    })
+    const caller = new AbortController()
+    const attempt = fight.run(ctx, { id: TARGET_ID }, caller.signal)
+    try {
+      await Promise.race([started, attempt])
+      expect(bot.activateItem).toHaveBeenCalledExactlyOnceWith(true)
+    } finally {
+      caller.abort()
+    }
+    await expect(attempt).resolves.toMatchObject({ ok: false, code: 'CANCELLED' })
+    expect(bot.deactivateItem).toHaveBeenCalledOnce()
+  })
+
   it.each([{ replaced: false }, { replaced: true }])(
     'clears only its own goal on abort (replaced: $replaced)',
     async ({ replaced }) => {

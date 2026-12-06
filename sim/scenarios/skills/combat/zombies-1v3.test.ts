@@ -64,6 +64,22 @@ describe('one against three zombies acceptance', () => {
     expect(f.awarded()).toBe(false)
   })
 
+  it('retreats once from dangerous footing and then confirms all three kills', async () => {
+    const f = fixture()
+    f.invokeSkill
+      .mockResolvedValueOnce({ ok: false, code: 'DANGER', detail: 'Wet footing', took: 0 })
+      .mockResolvedValueOnce({ ok: true, out: { position: position(0, 64, 0) }, took: 0 })
+    await act(f.ctx)
+    expect(f.invokeSkill.mock.calls.map(([, skill, args]) => [skill, args])).toEqual([
+      ['fight', { id: 1 }],
+      ['retreat', { id: 1 }],
+      ['fight', { id: 1 }],
+      ['fight', { id: 2 }],
+      ['fight', { id: 3 }],
+    ])
+    expect(f.awarded()).toBe(true)
+  })
+
   it('rejects an unreadable final zombie count', async () => {
     const f = fixture(undefined, 'Unknown or incomplete command')
     await expect(act(f.ctx)).rejects.toThrow(/reply/i)

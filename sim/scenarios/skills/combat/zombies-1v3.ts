@@ -15,6 +15,7 @@ const FIGHTER = 'Fighter'
 const ZOMBIES = 3
 const ZOMBIE_DISTANCE = 8
 const SIGHT_BLOCKS = 32
+const MAX_RETREATS = 2
 const TARGET_WAIT_MS = 3_000
 const POLL_MS = 100
 const ZOMBIE_SELECTOR = `@e[type=minecraft:zombie,tag=${TARGET_TAG}]`
@@ -80,10 +81,17 @@ export async function act(ctx: SkillScenarioContext): Promise<void> {
   if (initial !== ZOMBIES) throw new Error(`Expected ${ZOMBIES} initial zombies, found ${initial}`)
 
   const defeated = new Set<number>()
-  for (let round = 0; round < ZOMBIES && !cancelled(); round++) {
+  let retreats = 0
+  while (defeated.size < ZOMBIES && !cancelled()) {
     const id = await target(ctx, defeated)
     if (id === undefined) break
     const result = await invokeSkill(FIGHTER, 'fight', { id })
+    if (!result.ok && result.code === 'DANGER' && retreats < MAX_RETREATS) {
+      retreats++
+      const withdrawal = await invokeSkill(FIGHTER, 'retreat', { id })
+      if (!withdrawal.ok) break
+      continue
+    }
     if (!result.ok || !result.out || typeof result.out !== 'object' || !('swings' in result.out)) break
     if (typeof result.out.swings !== 'number' || result.out.swings < 1) break
     defeated.add(id)
