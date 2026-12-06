@@ -261,6 +261,10 @@ Facts that already shaped the plan:
 - When `collectBlock` fails, cancel its task, or a stray task keeps steering the bot.
 - Craft one recipe unit per call and retry on "updateSlot timeout" (`craftWithRetry` in
   `src/body/crafting.ts`); bulk crafts failed with "missing ingredient".
+- In the 2×2 inventory grid, `bot.craft` races the server: it clicks the result slot before the
+  server has filled it, so back-to-back crafts lost logs or made the wrong item (`craft-planks`
+  passed 6 of 12). `craftInInventory` (`src/body/inventory-craft.ts`) waits for the server at each
+  step; use it for crafts without a table.
 - Placement occupancy checks must exclude `bot.entity` itself (the door bug).
 - In `record()`, spread `data` first so a field named `kind` cannot overwrite the event kind
   (`src/telemetry/run-log.ts`).
