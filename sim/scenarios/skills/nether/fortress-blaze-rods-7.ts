@@ -22,7 +22,7 @@ export default skillScenario({
 /** Fights blazes until the run ends; the success predicate stops it when the rods are in the inventory. */
 export async function act({ invokeSkill, clock, signal }: SkillScenarioContext): Promise<void> {
   while (!signal.aborted) {
-    await invokeSkill(HUNTER, 'kill_blaze')
+    await invokeSkill(HUNTER, 'kill_blaze', { count: RODS })
     await clock.sleep(PAUSE_MS)
   }
 }

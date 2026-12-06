@@ -19,5 +19,5 @@ export default skillScenario({
 
 export async function act({ invokeSkill }: SkillScenarioContext): Promise<void> {
   await invokeSkill(MINER, 'dig_down_safe', { y: DIAMOND_LEVEL })
-  await invokeSkill(MINER, 'branch_mine', { ore: 'diamond_ore', y: DIAMOND_LEVEL, count: DIAMONDS })
+  await invokeSkill(MINER, 'branch_mine', { ore: 'diamond', y: DIAMOND_LEVEL, count: DIAMONDS })
 }

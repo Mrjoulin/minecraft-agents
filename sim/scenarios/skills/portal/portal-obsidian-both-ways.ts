@@ -17,9 +17,9 @@ export default skillScenario({
 
 export async function act({ invokeSkill, rcon }: SkillScenarioContext): Promise<void> {
   await invokeSkill(TRAVELLER, 'build_portal_obsidian')
-  await invokeSkill(TRAVELLER, 'use_portal', { to: 'the_nether' })
+  await invokeSkill(TRAVELLER, 'use_portal')
   const wentThere = await isInDimension(rcon, TRAVELLER, 'the_nether')
-  await invokeSkill(TRAVELLER, 'use_portal', { to: 'overworld' })
+  await invokeSkill(TRAVELLER, 'use_portal')
   const cameBack = await isInDimension(rcon, TRAVELLER, 'overworld')
   if (wentThere && cameBack) await markPassed(rcon, TRAVELLER)
 }

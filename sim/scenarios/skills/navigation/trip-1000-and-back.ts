@@ -10,6 +10,8 @@ import {
 } from '../../../suite/index.js'
 
 const TRAVELLER = 'Traveller'
+// The place the agent was put at (`agents[].at`); the real `return_to` takes a place name.
+const START_PLACE = 'test-area'
 const START = { x: -620, z: -620, dimension: 'overworld' } as const
 const FAR = { x: START.x + 1000, z: START.z, dimension: 'overworld' } as const
 const ARRIVED_WITHIN = 12
@@ -31,7 +33,7 @@ export async function act({ invokeSkill, agents, rcon }: SkillScenarioContext): 
   const position = body ? positionAtOwnLevel(body, FAR) : { x: FAR.x, y: FALLBACK_Y, z: FAR.z }
   await invokeSkill(TRAVELLER, 'go_to', { position, range: 4 })
   const reachedFar = await isInArea(rcon, TRAVELLER, FAR, ARRIVED_WITHIN)
-  await invokeSkill(TRAVELLER, 'return_to', { x: START.x, z: START.z })
+  await invokeSkill(TRAVELLER, 'return_to', { place: START_PLACE })
   const backHome = await isInArea(rcon, TRAVELLER, START, ARRIVED_WITHIN)
   if (reachedFar && backHome) await markPassed(rcon, TRAVELLER)
 }

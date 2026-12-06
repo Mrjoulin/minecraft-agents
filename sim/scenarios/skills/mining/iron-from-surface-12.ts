@@ -18,5 +18,5 @@ export default skillScenario({
 })
 
 export async function act({ invokeSkill }: SkillScenarioContext): Promise<void> {
-  await invokeSkill(MINER, 'branch_mine', { ore: 'iron_ore', y: IRON_LEVEL, count: IRON })
+  await invokeSkill(MINER, 'branch_mine', { ore: 'iron', y: IRON_LEVEL, count: IRON })
 }

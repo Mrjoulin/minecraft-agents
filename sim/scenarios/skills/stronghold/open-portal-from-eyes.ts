@@ -20,6 +20,6 @@ export async function act({ invokeSkill, rcon }: SkillScenarioContext): Promise<
   await invokeSkill(FINDER, 'throw_eye')
   await invokeSkill(FINDER, 'triangulate')
   await invokeSkill(FINDER, 'open_end_portal')
-  await invokeSkill(FINDER, 'use_portal', { to: 'the_end' })
+  await invokeSkill(FINDER, 'use_portal')
   if (await isInDimension(rcon, FINDER, 'the_end')) await markPassed(rcon, FINDER)
 }
