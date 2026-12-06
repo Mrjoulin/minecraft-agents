@@ -4,7 +4,7 @@
 // real stage player lands the success rates are honestly 0 % because every stage is assisted.
 import fs from 'node:fs'
 import path from 'node:path'
-import { systemClock } from '../../src/runtime/index.js'
+import { errorMessage, systemClock } from '../../src/runtime/index.js'
 import { createRunLog } from '../../src/telemetry/index.js'
 import {
   ChainResultSchema,
@@ -24,12 +24,22 @@ function writeResult(result: ChainResult): void {
   fs.writeFileSync(file, JSON.stringify(result, null, 2))
 }
 
-/** Reads every stored chain result of this chain; a broken file fails loudly (boundary data). */
+/** Reads every stored chain result, oldest first. A corrupt file (killed process mid-write) is
+ * skipped with a named warning instead of crashing every later night; results are append-only. */
 function loadResults(): readonly ChainResult[] {
-  return fs
+  const files = fs
     .readdirSync(CHAIN_DIR)
     .filter((f) => f.startsWith('chain-') && f.endsWith('.json'))
-    .map((f) => ChainResultSchema.parse(JSON.parse(fs.readFileSync(path.join(CHAIN_DIR, f), 'utf8'))))
+    .sort()
+  const results: ChainResult[] = []
+  for (const f of files) {
+    try {
+      results.push(ChainResultSchema.parse(JSON.parse(fs.readFileSync(path.join(CHAIN_DIR, f), 'utf8'))))
+    } catch (err) {
+      process.stderr.write(`[chain] skipping unreadable result ${f}: ${errorMessage(err)}\n`)
+    }
+  }
+  return results
 }
 
 async function main(): Promise<void> {

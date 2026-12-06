@@ -104,9 +104,9 @@ describe('chain runner', () => {
     expect(result.stages[0]?.assisted).toBe(true)
     const assist = events.find((e) => e.kind === 'gm.assist')
     expect(assist?.data.milestone).toBe('m0')
-    // The milestone event still fires (the game state did reach the exit; the chain goes on) —
-    // it is the `assisted` flag that keeps the assist out of the success rates in the report.
-    expect(events.filter((e) => e.kind === 'milestone').map((e) => e.data.id)).toEqual(['m0', 'm1', 'm2'])
+    // The assisted reach fires no milestone event: E2 reads milestone times from them, and a
+    // Game Master assist must not fold into measured times (05 §5.5.5).
+    expect(events.filter((e) => e.kind === 'milestone').map((e) => e.data.id)).toEqual(['m1', 'm2'])
   })
 
   it('refuses assists in an L3 chain: the assisted stage fails and the chain stops', async () => {
@@ -124,6 +124,56 @@ describe('chain runner', () => {
     expect(result.ok).toBe(false)
     expect(result.stages[0]?.ok).toBe(false)
     expect(events.some((e) => e.kind === 'milestone')).toBe(false)
+  })
+
+  it('keeps the night reportable when a player throws: error recorded, failed stage, chain stops', async () => {
+    const events: { kind: EventKind; data: EventData }[] = []
+    const inner = scriptedPlayer({})
+    const player: StagePlayer = {
+      play(stage, handoff, signal) {
+        if (stage.id === 'm1') return Promise.reject(new Error('checkpoint restore failed'))
+        return inner.player.play(stage, handoff, signal)
+      },
+    }
+    const runner = createChainRunner({ config: threeStages, player, record: spyRecord(events), clock })
+    const result = await runner.run()
+
+    expect(inner.handoffs).toEqual(['m0@0'])
+    expect(result.ok).toBe(false)
+    expect(result.stages.map((s) => s.id)).toEqual(['m0', 'm1'])
+    expect(result.stages[1]?.note).toContain('checkpoint restore failed')
+    const error = events.find((e) => e.kind === 'error')
+    expect(String(error?.data.message)).toContain('checkpoint restore failed')
+    expect(events.filter((e) => e.kind === 'milestone').map((e) => e.data.id)).toEqual(['m0'])
+  })
+
+  it('stop() aborts the run: the pending stage fails and the chain resolves', async () => {
+    const events: { kind: EventKind; data: EventData }[] = []
+    const player: StagePlayer = {
+      play(_stage, _handoff, signal) {
+        const aborted: StagePlayResult = {
+          reached: false,
+          assisted: false,
+          deaths: 0,
+          gameMs: 0,
+          note: 'aborted',
+        }
+        return new Promise((resolve) => {
+          if (signal?.aborted) resolve(aborted)
+          else
+            signal?.addEventListener('abort', () => {
+              resolve(aborted)
+            })
+        })
+      },
+    }
+    const runner = createChainRunner({ config: threeStages, player, record: spyRecord(events), clock })
+    runner.stop()
+    const result = await runner.run()
+
+    expect(result.ok).toBe(false)
+    expect(result.stages).toHaveLength(1)
+    expect(result.stages[0]?.note).toBe('aborted')
   })
 })
 

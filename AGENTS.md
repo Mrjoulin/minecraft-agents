@@ -79,6 +79,7 @@ src/gm/            Game Master: server console, world setup, announcements, star
 src/cli/           entry points: demo, summarize, record, title-card, render-overlay, patch-viewer
 apps/dashboard/    spectator UI (3D viewer + speech + beliefs), SSE
 sim/checks/        manual checks against a running server (build, door, deposit, stop latch, probes)
+sim/chains/        chained runs L2/L3 over the measured milestones M0-M8 (E3)
 sim/spikes/        S0 experiments (dragon damage, crystals, eyes, portals, bartering, beds)
 scripts/           shell only: start/reset/configure server, wiki lookup, video composition
 docs/              plans and rules (see above)
