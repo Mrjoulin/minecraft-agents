@@ -122,12 +122,35 @@ lists every skill that exists on a lane branch (checked 2026-12-06: S1 prototype
 Entity ids come from the agent's own body at the moment of the call (`sim/suite/skill-args.ts`), never from a
 fixed number: a scenario that summons mobs finds them the way an agent would.
 
-Provisional, catalogue only (no lane branch has them yet; names and shapes stay as written until a lane lands
-them, and the lane then changes this section): `explore`, `return_to`, `pillar_up`, `dig_down_safe`,
-`mine_block`, `branch_mine`, `hunt`, `shear`, `farm_crops`, `kill_blaze`, `build_portal_obsidian`,
-`cast_portal_bucket`, `use_portal`, `throw_eye`, `triangulate`, `open_end_portal`, `fight_dragon`,
-`survive_night`. Their scenario shapes use `count` for quantities (as the real skills do); SimBody still has `n`
-for them and will follow when the real schema exists.
+### Provisional skills
+
+**Provisional: skill lanes may change, keep SimBody and scenarios in step.** These catalogue skills have no real
+skill on any lane branch yet. Scenarios and SimBody (`sim/simbody/skills/`) share one shape for each, so a
+scenario written today runs on SimBody and later on the real skill. Quantities are `count`, never `n`. When a lane
+lands one of them, that pull request changes the real schema, the SimBody spec, the scenario calls, this table and
+`sim/suite/provisional-shapes.ts` together (its test fails when a scenario call drifts from the table).
+
+| Skill (lane)                                  | Shared arguments                                              | Scenario call                        |
+| --------------------------------------------- | ------------------------------------------------------------- | ------------------------------------ |
+| `explore` (S5)                                | `{ target, radius? }`, `target` is a place or feature         | `{ target: 'village', radius: 700 }` |
+| `return_to` (S5)                              | `{ place }`, a known place name                               | `{ place: 'test-area' }`             |
+| `place_block`                                 | `{ item, position? }`                                         | not called                           |
+| `use_portal`                                  | `{}`, the portal the agent stands at                          | `{}`                                 |
+| `mine_block` (S3)                             | `{ block, count }`                                            | `{ block: 'stone', count }`          |
+| `branch_mine` (S3)                            | `{ ore, count, y? }`, `ore` is `coal`/`iron`/`gold`/`diamond` | `{ ore: 'iron', y, count }`          |
+| `dig_down_safe` (S3)                          | `{ y }`                                                       | `{ y }`                              |
+| `fill_bucket` (S3)                            | `{ liquid }`, `water` or `lava`                               | not called                           |
+| `hunt` (S8)                                   | `{ animal, count }`                                           | `{ animal: 'cow', count }`           |
+| `shear` (S8)                                  | `{ count }`, sheep to shear                                   | `{ count }`                          |
+| `farm_crops` (S8)                             | `{}`                                                          | `{}`                                 |
+| `kill_blaze`, `kill_enderman` (S10)           | `{ count }`, mobs to kill                                     | `{ count }`                          |
+| `build_portal_obsidian`, `cast_portal_bucket` | `{}`                                                          | `{}`                                 |
+| `throw_eye`, `triangulate`, `open_end_portal` | `{}`                                                          | `{}`                                 |
+| `fight_dragon` (S12)                          | `{}`                                                          | `{}`                                 |
+| `survive_night` (S2)                          | `{}`; returns at dawn                                         | `{}`                                 |
+
+`dig_down_safe` and `survive_night` exist only in the catalogue; SimBody has no spec for them yet. `pillar_up` has
+no shape yet because no scenario calls it.
 
 ## Places
 

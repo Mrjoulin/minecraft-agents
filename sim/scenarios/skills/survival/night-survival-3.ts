@@ -24,6 +24,6 @@ export default skillScenario({
 export async function act({ invokeSkill, signal }: SkillScenarioContext): Promise<void> {
   for (let night = 0; night < NIGHTS && !signal.aborted; night++) {
     await invokeSkill(SURVIVOR, 'equip_best')
-    await invokeSkill(SURVIVOR, 'survive_night', { until: 'dawn' })
+    await invokeSkill(SURVIVOR, 'survive_night')
   }
 }

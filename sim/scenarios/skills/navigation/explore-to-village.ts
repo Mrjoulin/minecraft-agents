@@ -18,6 +18,6 @@ export default skillScenario({
 })
 
 export async function act({ invokeSkill, rcon }: SkillScenarioContext): Promise<void> {
-  await invokeSkill(SCOUT, 'explore', { direction: 'any', radius: 700, until: { block: 'bell' } })
+  await invokeSkill(SCOUT, 'explore', { target: 'village', radius: 700 })
   if (await isInArea(rcon, SCOUT, VILLAGE, INSIDE_VILLAGE)) await markPassed(rcon, SCOUT)
 }

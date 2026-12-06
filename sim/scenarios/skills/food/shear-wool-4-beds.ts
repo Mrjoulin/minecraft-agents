@@ -6,7 +6,6 @@ import { skillScenario, summonRow } from '../../../suite/index.js'
 const SHEPHERD = 'Shepherd'
 const SHEEP = 4
 const BEDS = 4
-const WOOL_PER_BED = 3
 
 export default skillScenario({
   id: 'shear-wool-4-beds',
@@ -20,6 +19,6 @@ export default skillScenario({
 })
 
 export async function act({ invokeSkill }: SkillScenarioContext): Promise<void> {
-  await invokeSkill(SHEPHERD, 'shear', { animal: 'sheep', wool: BEDS * WOOL_PER_BED })
+  await invokeSkill(SHEPHERD, 'shear', { count: SHEEP })
   await invokeSkill(SHEPHERD, 'craft', { item: 'white_bed', count: BEDS })
 }
