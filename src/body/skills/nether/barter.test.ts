@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events'
+import minecraftData from 'minecraft-data'
 import { Vec3 } from 'vec3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { systemClock } from '../../../runtime/index.js'
@@ -8,6 +9,9 @@ import { barter } from './barter.js'
 type Bot = BodyContext['bot']
 const PIGLIN_ID = 4
 const BOT_ID = 2
+const JAVA_DATA = minecraftData('1.21.4')
+const TRADE_RANGE = 3
+const START_DISTANCE = 8
 const ADMIRE_MS = 6_000
 const STEP_DEADLINE_MS = 20_000
 const AT = { piglinId: PIGLIN_ID }
@@ -28,10 +32,18 @@ function setup(heldItem: typeof GOLD | null = GOLD) {
   const cursor = vi.fn<() => typeof piglin | null>(() => piglin)
   const inventory = vi.fn(() => [GOLD])
   const raycast = vi.fn<() => object | null>(() => null)
+  const slots: (typeof HELMET | undefined)[] = [HELMET]
+  const originalMovement = {}
   const pathfinder = {
     goal: null as object | null,
+    movements: originalMovement,
     goto: vi.fn().mockResolvedValue(undefined),
-    setGoal: vi.fn(),
+    setGoal: vi.fn((goal: object | null) => {
+      pathfinder.goal = goal
+    }),
+    setMovements: vi.fn((movements: object) => {
+      pathfinder.movements = movements
+    }),
   }
   const equip = vi.fn().mockResolvedValue(undefined)
   const activateEntity = vi.fn().mockResolvedValue(undefined)
@@ -41,9 +53,10 @@ function setup(heldItem: typeof GOLD | null = GOLD) {
     entities: visible,
     heldItem,
     world: { raycast },
-    registry: { entitiesByName: { piglin: { metadataKeys: ['baby'] } } },
+    registry: { ...JAVA_DATA, entitiesByName: { piglin: { metadataKeys: ['baby'] } } },
+    blockAt: vi.fn(() => ({ name: 'stone' })),
     getEquipmentDestSlot: slot,
-    inventory: { items: inventory, emptySlotCount: () => 1, slots: [HELMET] },
+    inventory: { items: inventory, emptySlotCount: () => 1, slots },
     entityAtCursor: cursor,
     lookAt: vi.fn().mockResolvedValue(undefined),
     equip,
@@ -76,10 +89,12 @@ function setup(heldItem: typeof GOLD | null = GOLD) {
     drop,
     equip,
     inventory,
+    originalMovement,
     pathfinder,
     piglin,
     raycast,
     run,
+    slots,
   }
 }
 
@@ -277,5 +292,101 @@ describe('barter', () => {
     await expect(pending).resolves.toMatchObject({ ok: false, code: 'TIMEOUT' })
     expect(fixture.activateEntity).toHaveBeenCalledOnce()
     expect(fixture.pathfinder.goto).not.toHaveBeenCalled()
+  })
+})
+
+describe('barter approach', () => {
+  it('safely walks to a selected adult beyond interaction range and pays once', async () => {
+    const fixture = setup()
+    fixture.piglin.position.x = START_DISTANCE
+    expect(barter.preconditions(fixture.ctx, AT)).toEqual([])
+    fixture.pathfinder.goto.mockImplementation((goal: object) => {
+      fixture.pathfinder.goal = goal
+      fixture.bot.entity.position.x = START_DISTANCE - 2
+      return Promise.resolve()
+    })
+    fixture.activateEntity.mockImplementation(() => {
+      expect(fixture.bot.entity.position.distanceTo(fixture.piglin.position)).toBeLessThan(TRADE_RANGE)
+      expect(fixture.pathfinder.goal).toBeNull()
+      fixture.acceptGold()
+      setTimeout(() => {
+        fixture.drop(15, 'gravel', 2, fixture.piglin.position)
+        fixture.collect(15, 2)
+      }, ADMIRE_MS)
+      return Promise.resolve()
+    })
+    const pending = fixture.run()
+    await vi.advanceTimersByTimeAsync(ADMIRE_MS + 100)
+    await expect(pending).resolves.toMatchObject({ ok: true, out: { spent: 1, items: { gravel: 2 } } })
+    expect(fixture.pathfinder.goto).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ x: START_DISTANCE, rangeSq: 1 }),
+    )
+    expect(fixture.pathfinder.setMovements).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ canDig: false, allowParkour: false, scafoldingBlocks: [], maxDropDown: 2 }),
+    )
+    expect(fixture.pathfinder.movements).toBe(fixture.originalMovement)
+    expect(fixture.activateEntity).toHaveBeenCalledExactlyOnceWith(fixture.piglin)
+  })
+
+  it('does not walk toward a piglin behind a block', async () => {
+    const fixture = setup()
+    fixture.piglin.position.x = START_DISTANCE
+    fixture.raycast.mockReturnValue({})
+    await expect(fixture.run()).resolves.toMatchObject({ ok: false, code: 'NO_PATH' })
+    expect(fixture.pathfinder.goto).not.toHaveBeenCalled()
+    expect(fixture.activateEntity).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['wearing gold', 'DANGER'],
+    ['the same entity', 'TARGET_GONE'],
+    ['within interaction range', 'NO_PATH'],
+  ] as const)('rechecks %s before paying after a walk', async (requirement, code) => {
+    const fixture = setup()
+    fixture.piglin.position.x = START_DISTANCE
+    fixture.pathfinder.goto.mockImplementation(() => {
+      if (requirement !== 'within interaction range') fixture.bot.entity.position.x = START_DISTANCE - 2
+      if (requirement === 'wearing gold') fixture.slots[0] = undefined
+      if (requirement === 'the same entity') fixture.bot.entities[PIGLIN_ID] = { ...fixture.piglin }
+      return Promise.resolve()
+    })
+    await expect(fixture.run()).resolves.toMatchObject({ ok: false, code })
+    expect(fixture.pathfinder.goto).toHaveBeenCalledOnce()
+    expect(fixture.activateEntity).not.toHaveBeenCalled()
+  })
+
+  it('rechecks armour after aiming even when no walk was needed', async () => {
+    const fixture = setup()
+    fixture.bot.lookAt.mockImplementation(() => {
+      fixture.slots[0] = undefined
+      return Promise.resolve()
+    })
+    const pending = fixture.run()
+    await vi.advanceTimersByTimeAsync(STEP_DEADLINE_MS)
+    await expect(pending).resolves.toMatchObject({ ok: false, code: 'DANGER' })
+    expect(fixture.pathfinder.goto).not.toHaveBeenCalled()
+    expect(fixture.activateEntity).not.toHaveBeenCalled()
+  })
+
+  it.each(['abort', 'timeout'] as const)('releases the safe approach on %s before paying', async (end) => {
+    const fixture = setup()
+    fixture.piglin.position.x = START_DISTANCE
+    fixture.pathfinder.goto.mockImplementation((goal: object) => {
+      fixture.pathfinder.goal = goal
+      return new Promise<void>(() => undefined)
+    })
+    const pending = fixture.run()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(fixture.pathfinder.goto).toHaveBeenCalledOnce()
+    if (end === 'abort') fixture.controller.abort()
+    await vi.advanceTimersByTimeAsync(STEP_DEADLINE_MS)
+    await expect(pending).resolves.toMatchObject({
+      ok: false,
+      code: end === 'abort' ? 'CANCELLED' : 'TIMEOUT',
+    })
+    expect(fixture.pathfinder.setGoal).toHaveBeenCalledExactlyOnceWith(null)
+    expect(fixture.pathfinder.movements).toBe(fixture.originalMovement)
+    expect(fixture.activateEntity).not.toHaveBeenCalled()
   })
 })

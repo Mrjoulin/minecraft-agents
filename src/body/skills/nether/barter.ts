@@ -9,10 +9,14 @@ import {
 } from '../../../contracts/index.js'
 import { errorMessage } from '../../../runtime/index.js'
 import type { BodyContext } from '../../context.js'
+import { barterMovements, unsafeBarterFooting } from './barter-movement.js'
 import { observeBarter } from './barter-observation.js'
 
 const ArgsSchema = z.object({ piglinId: z.number().int().positive() })
 const TRADE_RANGE = 3
+const MAX_APPROACH_DISTANCE = 24
+const APPROACH_RANGE = 1
+const APPROACH_TIMEOUT_MS = 6_000
 const CURSOR_REACH = 3.5
 const INTERACT_HEIGHT = 1
 const PICKUP_PATH_RANGES = [1, 0] as const
@@ -32,19 +36,20 @@ const ARMOUR = [
 ] as const
 const MISSING_GOLD = { need: GOLD_INGOT, count: 1 }
 const MISSING_ARMOUR = { need: 'equipped golden armour' }
-const MISSING_ADULT = { need: 'nearby adult piglin' }
+const MISSING_ADULT = { need: 'adult piglin within local approach range' }
 
 type Args = z.infer<typeof ArgsSchema>
 type Ctx = Pick<BodyContext, 'bot' | 'clock'>
 type Bot = Ctx['bot']
 type Entity = Bot['entity']
 type Observation = ReturnType<typeof observeBarter>
+type TradeFailure = SkillResult<never>
 interface Receipt {
   readonly spent: 1
   readonly items: Readonly<Record<string, number>>
 }
 
-function nearbyAdult(bot: Bot, { piglinId }: Args): Entity | undefined {
+function selectedAdult(bot: Bot, { piglinId }: Args): Entity | undefined {
   const entity = bot.entities[piglinId]
   if (!entity?.isValid || entity.name !== 'piglin') return
   const flagIndex = bot.registry.entitiesByName.piglin?.metadataKeys?.indexOf('baby')
@@ -52,11 +57,14 @@ function nearbyAdult(bot: Bot, { piglinId }: Args): Entity | undefined {
   const baby: unknown = entity.metadata[flagIndex]
   // The protocol can omit a metadata value that is at its default (adult).
   if (baby !== undefined && baby !== false) return
-  if (entity.position.distanceTo(bot.entity.position) <= TRADE_RANGE) return entity
+  if (distanceTo(bot, entity) <= MAX_APPROACH_DISTANCE) return entity
 }
 
-function canSeePiglin(bot: Bot, piglin: Entity): boolean {
-  if (bot.entityAtCursor(CURSOR_REACH)?.id !== piglin.id) return false
+function distanceTo(bot: Bot, piglin: Entity): number {
+  return bot.entity.position.distanceTo(piglin.position)
+}
+
+function hasSightline(bot: Bot, piglin: Entity): boolean {
   // Mineflayer can skip its block ray when pitch or yaw is zero.
   // Mineflayer assigns eyeHeight to spawned players, but prismarine-entity's type omits it.
   const eyeHeight: unknown = Reflect.get(bot.entity, 'eyeHeight')
@@ -87,7 +95,7 @@ function roomForReturn(bot: Bot): boolean {
 
 function preconditions({ bot }: Ctx, args: Args): readonly Missing[] {
   const missing: Missing[] = []
-  if (!nearbyAdult(bot, args)) missing.push(MISSING_ADULT)
+  if (!selectedAdult(bot, args)) missing.push(MISSING_ADULT)
   if (!wearingGold(bot)) missing.push(MISSING_ARMOUR)
   if (goldCount(bot) === 0) missing.push(MISSING_GOLD)
   if (!roomForReturn(bot)) missing.push({ need: 'inventory space for barter loot' })
@@ -108,6 +116,60 @@ async function abortable<T>(signal: AbortSignal, start: () => Promise<T>): Promi
     return await Promise.race([start(), abort])
   } finally {
     signal.removeEventListener('abort', onAbort)
+  }
+}
+
+function targetIssue(bot: Bot, args: Args, piglin: Entity): TradeFailure | null {
+  if (selectedAdult(bot, args) !== piglin) {
+    return failed('TARGET_GONE', 'Selected adult piglin left local range or became unavailable', 0)
+  }
+  if (!wearingGold(bot)) return failed('DANGER', 'The bot needs equipped golden armour', 0)
+  return null
+}
+
+async function approachPiglin(
+  bot: Bot,
+  args: Args,
+  piglin: Entity,
+  signal: AbortSignal,
+): Promise<TradeFailure | null> {
+  if (!hasSightline(bot, piglin)) return failed('NO_PATH', 'Piglin is obscured', 0)
+  if (unsafeBarterFooting(bot)) return failed('DANGER', 'Unsafe footing for piglin approach', 0)
+  const finder = bot.pathfinder
+  const currentGoal = () => finder.goal
+  if (currentGoal()) return failed('NO_PATH', 'Another movement goal is already active', 0)
+  const { x, y, z } = piglin.position
+  const goal = new pathfinder.goals.GoalNear(x, y, z, APPROACH_RANGE)
+  const previous = finder.movements
+  const safe = barterMovements(bot)
+  const interrupt = new AbortController()
+  const state: { issue: TradeFailure | null } = { issue: null }
+  const inspect = () => {
+    if (interrupt.signal.aborted) return
+    state.issue =
+      targetIssue(bot, args, piglin) ??
+      (unsafeBarterFooting(bot) ? failed('DANGER', 'Unsafe footing during piglin approach', 0) : null)
+    if (state.issue) interrupt.abort()
+  }
+  const timer = setTimeout(() => {
+    state.issue = failed('TIMEOUT', 'Piglin approach timed out', 0)
+    interrupt.abort()
+  }, APPROACH_TIMEOUT_MS)
+  try {
+    finder.setMovements(safe)
+    bot.on('physicsTick', inspect)
+    await abortable(AbortSignal.any([signal, interrupt.signal]), () => finder.goto(goal))
+    inspect()
+    if (state.issue) return state.issue
+    return distanceTo(bot, piglin) <= TRADE_RANGE ? null : failed('NO_PATH', 'Piglin remains out of reach', 0)
+  } catch (error) {
+    if (signal.aborted) throw error
+    return state.issue ?? failed('NO_PATH', `Could not approach piglin: ${errorMessage(error)}`, 0)
+  } finally {
+    clearTimeout(timer)
+    bot.removeListener('physicsTick', inspect)
+    if (currentGoal() === goal) finder.setGoal(null)
+    if (finder.movements === safe) finder.setMovements(previous)
   }
 }
 
@@ -180,20 +242,24 @@ async function collectReturn(
   return succeeded({ spent: 1, items: Object.freeze(Object.fromEntries(observer.received)) }, 0)
 }
 
-async function trade(ctx: Ctx, args: Args, signal: AbortSignal): Promise<SkillResult<Receipt>> {
+async function payAndCollect(
+  ctx: Ctx,
+  args: Args,
+  piglin: Entity,
+  signal: AbortSignal,
+): Promise<SkillResult<Receipt>> {
   const { bot } = ctx
-  const piglin = nearbyAdult(bot, args)
-  if (!piglin) return failed('TARGET_GONE', 'No nearby adult piglin with that ID', 0)
-  if (!wearingGold(bot)) return failed('DANGER', 'The bot needs equipped golden armour', 0)
   const gold = bot.inventory.items().find((i) => i.name === GOLD_INGOT)
   if (!gold) return failed('NO_MATERIAL', 'No gold ingot available', 0)
   if (!roomForReturn(bot)) return failed('INVENTORY_FULL', 'No room for the barter result', 0)
 
   await abortable(signal, () => bot.equip(gold, 'hand'))
-  if (bot.heldItem?.name !== GOLD_INGOT) return failed('NO_MATERIAL', 'Gold ingot is not held', 0)
   await abortable(signal, () => bot.lookAt(piglin.position.offset(0, INTERACT_HEIGHT, 0), true))
-  if (nearbyAdult(bot, args) !== piglin) return failed('TARGET_GONE', 'Piglin left interaction range', 0)
-  if (!canSeePiglin(bot, piglin)) {
+  if (bot.heldItem?.name !== GOLD_INGOT) return failed('NO_MATERIAL', 'Gold ingot is not held', 0)
+  const issue = targetIssue(bot, args, piglin)
+  if (issue) return issue
+  if (distanceTo(bot, piglin) > TRADE_RANGE) return failed('TARGET_GONE', 'Piglin left interaction range', 0)
+  if (bot.entityAtCursor(CURSOR_REACH) !== piglin || !hasSightline(bot, piglin)) {
     return failed('NO_PATH', 'Piglin is obscured', 0)
   }
   const before = goldCount(bot)
@@ -209,20 +275,44 @@ async function trade(ctx: Ctx, args: Args, signal: AbortSignal): Promise<SkillRe
   }
 }
 
+async function trade(ctx: Ctx, args: Args, signal: AbortSignal): Promise<SkillResult<Receipt>> {
+  const { bot } = ctx
+  const piglin = selectedAdult(bot, args)
+  if (!piglin) return failed('TARGET_GONE', 'No adult piglin with that ID in local range', 0)
+  const issue = targetIssue(bot, args, piglin)
+  if (issue) return issue
+  if (distanceTo(bot, piglin) > TRADE_RANGE) {
+    if (goldCount(bot) === 0) return failed('NO_MATERIAL', 'No gold ingot available', 0)
+    if (!roomForReturn(bot)) return failed('INVENTORY_FULL', 'No room for the barter result', 0)
+    const approachIssue = await approachPiglin(bot, args, piglin, signal)
+    if (approachIssue) return approachIssue
+  }
+  return await payAndCollect(ctx, args, piglin, signal)
+}
+
+function barterBudget(bot: Bot, args: Args): number {
+  const piglin = selectedAdult(bot, args)
+  const approach = piglin && distanceTo(bot, piglin) > TRADE_RANGE
+  return approach ? DEADLINE_MS + APPROACH_TIMEOUT_MS : DEADLINE_MS
+}
+
 /** Performs one gold-ingot barter with the requested adult piglin. */
 export const barter: SkillSpec<Ctx, Args, Receipt> = {
   name: 'barter',
   description: 'Offer a gold ingot to a nearby adult piglin and collect returned items.',
   args: ArgsSchema,
   preconditions,
-  estimate: () => ({ seconds: DEADLINE_MS / MS_PER_SECOND }),
+  estimate: ({ bot }, args) => ({ seconds: barterBudget(bot, args) / MS_PER_SECOND }),
   async run(ctx, args, signal) {
     const started = ctx.clock.now()
     const elapsed = () => ctx.clock.now() - started
     const deadline = new AbortController()
-    const timer = setTimeout(() => {
-      deadline.abort()
-    }, DEADLINE_MS)
+    const timer = setTimeout(
+      () => {
+        deadline.abort()
+      },
+      barterBudget(ctx.bot, args),
+    )
     try {
       signal.throwIfAborted()
       const result = await trade(ctx, args, AbortSignal.any([signal, deadline.signal]))
