@@ -43,7 +43,7 @@ async function aimSword(ctx: BodyContext, target: Entity, signal: AbortSignal): 
   await waitWhileActive(
     () =>
       withTimeout(
-        ctx.bot.lookAt(target.position.offset(0, target.height / 2, 0)),
+        ctx.bot.lookAt(target.position.offset(0, target.height / 2, 0), true),
         AIM_TIMEOUT_MS,
         'aim sword',
       ),
@@ -94,9 +94,14 @@ async function guardForContact(ctx: BodyContext, target: Entity, remainingMs: nu
 }
 
 async function approachForStrike(ctx: BodyContext, target: Entity, deadline: number, signal: AbortSignal) {
+  const hazardousTarget = terrainIssue(ctx.bot, target.position) === 'DANGER'
+  if (hazardousTarget && canGuard(ctx.bot)) {
+    const guarded = await guardForContact(ctx, target, deadline - ctx.clock.now(), signal)
+    if (guarded !== 'DANGER') return guarded
+  }
+  // The pursuit can stop at dry footing within reach even if the target stays in the hazard.
   const issue = await pursue(ctx, target, deadline - ctx.clock.now(), signal)
-  // The target may be standing in a hazard it can leave. Keep the bot on its own observed safe footing.
-  return issue === 'DANGER' ? guardForContact(ctx, target, deadline - ctx.clock.now(), signal) : issue
+  return hazardousTarget && issue === 'NO_PATH' ? 'DANGER' : issue
 }
 
 async function runFight(ctx: BodyContext, { id }: FightArgs, signal: AbortSignal) {

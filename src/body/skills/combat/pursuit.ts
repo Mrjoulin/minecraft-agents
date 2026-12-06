@@ -3,11 +3,11 @@ import type { Vec3 } from 'vec3'
 import type { BodyContext } from '../../context.js'
 
 const { Movements, goals } = pathfinderPkg
-const CLOSE_FOLLOW_RANGE = 1
+const CLOSE_FOLLOW_RANGE = 2
 const PURSUIT_POLL_MS = 100
 const PURSUIT_TIMEOUT_MS = 5_000
 const MAX_DROP_TO_SUPPORT = 2
-const BLOCKED_STEP_COST = 100
+const BLOCKED_STEP_COST = 101
 const HAZARDS = new Set([
   'bubble_column',
   'cactus',
@@ -50,10 +50,11 @@ export async function waitWhileActive<T>(start: () => Promise<T>, signal: AbortS
 }
 
 /** Identifies known hazards or unloaded cells at and below the supplied position. */
-export function terrainIssue(bot: Bot, position: Vec3): 'DANGER' | 'NO_PATH' | null {
+export function terrainIssue(bot: Bot, position: Vec3, ignoreWater = false): 'DANGER' | 'NO_PATH' | null {
   const feet = position.floored()
   const blocks = [bot.blockAt(feet), bot.blockAt(feet.offset(0, -1, 0))]
-  if (blocks.some((block) => block && HAZARDS.has(block.name))) return 'DANGER'
+  if (blocks.some((block) => block && HAZARDS.has(block.name) && !(ignoreWater && block.name === 'water')))
+    return 'DANGER'
   if (blocks.some((block) => !block)) return 'NO_PATH'
   return null
 }
@@ -120,8 +121,9 @@ export async function pursue(
   remainingMs: number,
   signal: AbortSignal,
 ): Promise<PursuitIssue | null> {
+  // Only the target may stay in water. Combat movements still exclude it under the bot's feet.
   const terrain = () =>
-    terrainIssue(ctx.bot, ctx.bot.entity.position) ?? terrainIssue(ctx.bot, target.position)
+    terrainIssue(ctx.bot, ctx.bot.entity.position) ?? terrainIssue(ctx.bot, target.position, true)
   const initialTerrain = terrain()
   if (initialTerrain) return initialTerrain
   const duration = Math.min(remainingMs, PURSUIT_TIMEOUT_MS)

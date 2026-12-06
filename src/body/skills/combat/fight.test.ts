@@ -41,7 +41,7 @@ function fixture(distance = 2) {
     heldItem: { name: 'iron_sword' },
     inventory: { slots: [{ name: 'shield' }] },
     getEquipmentDestSlot: () => 0,
-    lookAt: () => Promise.resolve(),
+    lookAt: vi.fn<(target: Vec3, force?: boolean) => Promise<void>>().mockResolvedValue(undefined),
     blockAt,
     pathfinder,
     registry: minecraftData('1.21.4'),
@@ -169,6 +169,8 @@ describe('fight', () => {
     })
     expect(stages).toEqual(['raise shield', 'lower shield', 'attack'])
     expect(bot.attack).toHaveBeenCalledExactlyOnceWith(target)
+    expect(bot.lookAt).toHaveBeenNthCalledWith(1, expect.any(Vec3), true)
+    expect(bot.lookAt).toHaveBeenNthCalledWith(2, expect.any(Vec3), true)
   })
 
   it('does not stay to guard when its own footing is hazardous', async () => {
@@ -180,6 +182,29 @@ describe('fight', () => {
     })
     expect(bot.activateItem).not.toHaveBeenCalled()
     expect(bot.pathfinder.setGoal).not.toHaveBeenCalled()
+  })
+
+  it('approaches within reach on dry footing when the selected target remains in water', async () => {
+    const { ctx, bot, sleep, target } = fixture(5)
+    bot.blockAt.mockImplementation((p) => ({ name: p.x >= 4 ? 'water' : 'stone' }))
+    const wait = sleep.getMockImplementation()
+    sleep.mockImplementation((ms) => {
+      if (bot.pathfinder.goal !== null) bot.entity.position.x = 2.5
+      return wait?.(ms) ?? Promise.resolve()
+    })
+    bot.attack.mockImplementationOnce(() => {
+      bot.emit('entityDead', target)
+    })
+    await expect(fight.run(ctx, { id: TARGET_ID }, new AbortController().signal)).resolves.toMatchObject({
+      ok: true,
+      out: { swings: 1 },
+    })
+    expect(bot.pathfinder.setGoal).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ entity: target, rangeSq: 4 }),
+      true,
+    )
+    expect(bot.entity.position.x).toBe(2.5)
   })
 
   it('releases the guarded stance on cancellation', async () => {
