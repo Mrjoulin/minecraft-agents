@@ -2,11 +2,8 @@
 // Usage: npx tsx sim/spikes/end-bed.ts
 import { Vec3 } from 'vec3'
 import { finish } from '../checks/index.js'
-import { withTimeout } from '../../src/runtime/index.js'
-import { give, report, startSpike } from './spike-kit.js'
+import { give, landInEnd, report, startSpike } from './spike-kit.js'
 
-const LAND_TIMEOUT_MS = 20000
-const SETTLE_MS = 3000
 const EXPLOSION_WAIT_MS = 1500
 const BED_OFFSET = 3
 
@@ -16,20 +13,9 @@ const run = (cmd: string) => kit.world.console.query(cmd)
 const difficulty = /is (\w+)/.exec(await run('difficulty'))?.[1]?.toLowerCase() ?? 'peaceful'
 
 async function land() {
-  await run('clear Tester')
-  await run('effect give Tester slow_falling 60 0 true')
+  await landInEnd(kit)
   // Resistance III takes 60 % off, so the explosion shows up as damage without killing the bot.
   await run('effect give Tester resistance 600 2 true')
-  await run('execute in minecraft:the_end run tp Tester 40 100 0')
-  await withTimeout(
-    (async () => {
-      while (!bot.game.dimension.endsWith('the_end') || !bot.entity.onGround) await kit.world.clock.sleep(250)
-    })(),
-    LAND_TIMEOUT_MS,
-    'land in the End',
-  )
-  await kit.world.clock.sleep(SETTLE_MS)
-  await run('kill @e[type=ender_dragon]')
 }
 
 async function placeAndUseBed() {

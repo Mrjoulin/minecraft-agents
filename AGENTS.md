@@ -28,6 +28,8 @@ goal is to make the team defeat the Ender Dragon.** The plan for that is in
 | [06 Simulation and testing](docs/dragon/06-simulation-and-testing.md)              | You add scenarios, run things in parallel, add events                                                |
 | [07 Tech stack](docs/dragon/07-tech-stack.md)                                      | You want to add a dependency or change a tool                                                        |
 | [08 Roadmap](docs/dragon/08-roadmap.md)                                            | You need the sprint plan or the report template                                                      |
+| [09 Game mechanics](docs/dragon/09-game-mechanics.md)                              | You need a game fact (damage, chances, ranges) or a speedrun tactic; sources and how to look up more |
+| [S0 spike report](docs/spikes/S0-report.md)                                        | You build a skill for the End, the Nether or the stronghold: what a bot was shown to do              |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/RESEARCH.md](docs/RESEARCH.md) | Background from the prototype phase and prior art                                                    |
 
 ## Rules of the experiment (do not break these)
@@ -76,7 +78,8 @@ src/gm/            Game Master: server console, world setup, announcements, star
 src/cli/           entry points: demo, summarize, record, title-card, render-overlay, patch-viewer
 apps/dashboard/    spectator UI (3D viewer + speech + beliefs), SSE
 sim/checks/        manual checks against a running server (build, door, deposit, stop latch, probes)
-scripts/           shell only: start/reset server, video composition
+sim/spikes/        S0 experiments (dragon damage, crystals, eyes, portals, bartering, beds)
+scripts/           shell only: start/reset/configure server, wiki lookup, video composition
 docs/              plans and rules (see above)
 site/              shareable plan pages (English, Russian)
 ```
@@ -197,6 +200,41 @@ them (`npm run check`). The ones that matter most:
 - Formatting is Prettier's (`semi: false`, `singleQuote: true`, `printWidth: 110`); do not format
   by hand.
 
+## Looking up game mechanics
+
+Do not guess how Minecraft works; check it, then prove it with a spike before building a skill on
+it. The target is **Java 1.21.4**.
+
+1. **Minecraft Wiki MCP** (`minecraft-wiki` in `.mcp.json`; approve it when your client asks).
+   Search a page, list its sections, read one section. It drops numbers that sit inside wiki
+   templates (health, damage, chances come back empty), so use it for text only.
+2. **Raw wikitext for numbers:** `scripts/wiki.sh "Ender Dragon" | grep -i perch` (`{{hp|50}}`,
+   `{{frac|10|459}}` are the values).
+3. **Check the version.** The wiki describes the newest release. Read the page's history rows for
+   changes after 1.21.4 (example: bartering odds are out of 459 in 1.21.4, 469 from 1.21.6).
+4. **Fandom wiki** (minecraft.fandom.com) is a second opinion, but it shows a bot check to scripts
+   and to the built-in browser; do not try to get around it.
+5. **Speedrun guides** tell you what works fast in practice; they are not rules.
+6. **Write what you learn** into [09 Game mechanics](docs/dragon/09-game-mechanics.md) with its
+   source, and spike results into the S0 report (or a new report for later spikes).
+
+Facts are for building and testing. None of them may go into an agent prompt as advice (rule 1);
+agents get facts only through lookup tools.
+
+Facts that already shaped the plan:
+
+- Dragon: 200 health; every part except the head takes `damage / 4 + 1`; arrows do nothing while it
+  perches; it leaves the perch after 50 damage there; crystals heal it 1 HP per 0.5 s.
+- Explosions: `damage = 7 × power × (impact² + impact) + 1`, `impact = (1 − distance / (2 × power))
+× exposure`. A bed is power 5: our bot took 33 damage at 3 blocks, so beds kill careless users.
+  Against the dragon the blast must reach the head (speedrunners pop 4–7 beds as it lands).
+- Eyes of ender break 20 % of the time and point at the stronghold's staircase chunk; the nearest
+  strongholds are 1,280–2,816 blocks from 0, 0.
+- Bartering works for our bot (toss or use the ingot); ~15 gold per pearl in 1.21.4. Only adult
+  piglins barter, and only on Easy or harder.
+- **Peaceful breaks the run:** no blazes, no endermen, no bartering, no explosion damage. The test
+  world is Peaceful; scenarios must set Normal.
+
 ## Mineflayer pitfalls already hit (keep the fixes)
 
 - `bot.pathfinder.stop()` latches when the bot is idle and cancels the _next_ walk. Use
@@ -212,6 +250,11 @@ them (`npm run check`). The ones that matter most:
 - In `record()`, spread `data` first so a field named `kind` cannot overwrite the event kind
   (`src/telemetry/run-log.ts`).
 - Give the LLM enough `maxTokens` for JSON replies; truncated JSON was a common failure.
+- Explosion and difficulty checks: read health over RCON (`data get entity <bot> Health`); the
+  first bed spike saw no change in `bot.health` and we never found out why. Set `difficulty normal`
+  and `gamemode survival` explicitly.
+- minecrafthawkeye is CommonJS with `exports.default`; under ESM the plugin is `module.default`.
+- A bot that tosses an item and stays close picks it up again; step back after `bot.toss`.
 - prismarine-viewer has no lighting (night is a dashboard overlay); its chase camera is patched
   on `npm install` by `src/cli/patch-viewer.ts`. Use `127.0.0.1`, not `localhost`, in viewer URLs.
 

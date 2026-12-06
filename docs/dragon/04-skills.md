@@ -153,5 +153,7 @@ right at the problem:
 | Beds in the End | Can a bot place and use a bed in the End to cause the explosion?      | Melee and arrows only                                                      |
 
 **Results (2026-12-06):** see the [S0 report](../spikes/S0-report.md). Dragon damage, crystal shots
-(with minecrafthawkeye), eye tracking and portal travel work; bartering is not settled; beds in the
-End are likely usable. The test world must run on Normal difficulty, not Peaceful.
+(with minecrafthawkeye), eye tracking, portal travel, bartering and bed explosions work; beds must
+go off next to the dragon's head to matter. The test world must run on Normal difficulty, not
+Peaceful. The game mechanics behind these skills, with numbers and sources, are in
+[09 Game mechanics](09-game-mechanics.md).
