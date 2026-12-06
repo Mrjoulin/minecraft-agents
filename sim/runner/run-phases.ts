@@ -14,9 +14,9 @@ import {
   type StartPlan,
 } from './setup.js'
 import type { StepResult } from './setup.js'
-import { serverSpecOf } from './server-spec.js'
+import { flavourProblem, serverSpecOf } from './server-spec.js'
 import type { ServerHandle } from './types.js'
-import { loadWorldManifest } from './world-manifest.js'
+import { loadWorldManifest, templateFolder } from './world-manifest.js'
 
 const SETTLE_MIN_MS = 1_000
 const SETTLE_POLL_MS = 250
@@ -39,6 +39,8 @@ export type Resolved =
 export async function resolveStart(ctx: RunContext): Promise<Resolved> {
   const { scenario } = ctx.loaded
   const { paths } = ctx.options
+  const problem = flavourProblem(serverSpecOf(ctx.options).flavour, scenario.tags)
+  if (problem) return { ok: false, message: problem }
   if ('checkpoint' in scenario.start) {
     const loaded = await loadCheckpoint(paths.checkpointsDir, scenario.start.checkpoint)
     if (!loaded.ok) return loaded
@@ -50,7 +52,10 @@ export async function resolveStart(ctx: RunContext): Promise<Resolved> {
   const agents = syntheticAgents(scenario) ?? []
   const planned = planStarts(agents, manifest.manifest)
   if (!planned.ok) return planned
-  const worldSource = path.resolve(paths.root, manifest.manifest.folder)
+  const worldSource = path.resolve(
+    paths.root,
+    templateFolder(manifest.manifest, serverSpecOf(ctx.options).flavour),
+  )
   return { ok: true, worldSource, restoreDir: null, names: agents.map((a) => a.name), plans: planned.plans }
 }
 

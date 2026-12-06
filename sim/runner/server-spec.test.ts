@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   checkServerJar,
   defaultServerSpec,
+  flavourProblem,
   missingJarMessage,
   resolveCheckedServer,
   resolveServerSpec,
@@ -64,5 +65,13 @@ describe('checkServerJar', () => {
     })
     const paper = await resolveCheckedServer({ serverDir: dir }, 'paper', null)
     expect(!paper.ok && paper.message).toContain('paper.jar')
+  })
+})
+
+describe('flavourProblem', () => {
+  it('keeps End fight scenarios off Paper and lets everything else through', () => {
+    expect(flavourProblem('paper', ['suite:smoke', 'phase:m8'])).toMatch(/vanilla only/)
+    expect(flavourProblem('vanilla', ['phase:m8'])).toBeNull()
+    expect(flavourProblem('paper', ['phase:m5'])).toBeNull()
   })
 })

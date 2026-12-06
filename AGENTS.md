@@ -118,11 +118,12 @@ stable Paper 1.21.4 build from the PaperMC downloads API into `server/paper.jar`
 (`--prime-cache` also runs Paper's patcher once, so runs can share its `cache/`, `libraries/` and
 `versions/` instead of downloading Mojang's jar every time). Then pick it with `MC_SERVER_FLAVOUR=paper`
 or `npm run sim -- run <scenario> --flavour paper` (`MC_SERVER_JAR` points at another jar). Paper migrates
-a vanilla world on its first start: start Paper once on a template, then save its three folders
-(`world`, `world_nether`, `world_the_end`) back as the Paper template (see
-[doc 06 §6.4](docs/dragon/06-simulation-and-testing.md#paper-test-profile)). **Re-run the bed-on-dragon
-spike (`npx tsx sim/spikes/bed-damage.ts`, on a Paper server) before Paper is used for End scenarios**:
-Spigot-based servers once ignored bed blasts on a landing dragon ([09 §9.2](docs/dragon/09-game-mechanics.md)).
+a vanilla world on its first start: start Paper once on a copy of the template with nobody online, then
+save its three folders (`world`, `world_nether`, `world_the_end`) as the Paper template and name it in
+the world manifest's `paperFolder` (`local.json` uses `world-backup-paper`; see
+[doc 06 §6.4](docs/dragon/06-simulation-and-testing.md#paper-test-profile)). **Paper is not for the End
+fight**: on Paper 1.21.4 (build 232) bed explosions hurt players as on vanilla but do not hurt the dragon
+([S0 report](docs/spikes/S0-report.md)), so the runner refuses `phase:m8` scenarios on Paper.
 
 ## Running
 
@@ -313,6 +314,10 @@ Facts that already shaped the plan:
   and `gamemode survival` explicitly.
 - minecrafthawkeye is CommonJS with `exports.default`; under ESM the plugin is `module.default`.
 - A bot that tosses an item and stays close picks it up again; step back after `bot.toss`.
+- On Paper the bot's own position can lag the server's after a teleport. Place blocks for a bot at
+  the position read over RCON (`data get entity <bot> Pos`) and wait until the bot sees them
+  (`sim/spikes/bed-damage.ts`); placing them relative to `execute at <bot>` and looking relative to
+  `bot.entity.position` missed on Paper.
 - prismarine-viewer has no lighting (night is a dashboard overlay); its chase camera is patched
   on `npm install` by `src/cli/patch-viewer.ts`. Use `127.0.0.1`, not `localhost`, in viewer URLs.
 

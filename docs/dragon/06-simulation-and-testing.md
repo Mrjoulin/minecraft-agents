@@ -142,7 +142,9 @@ to Paper (`scripts/get-paper.sh` fetches the jar; see AGENTS.md, Setup). What th
   `world`, `world_nether`, `world_the_end` and captured into checkpoints; a missing nether or end
   folder is skipped. A vanilla template (one `world` with `DIM-1` and `DIM1`) also starts on Paper,
   which migrates it on that first start, but it pays the migration every run. Convert once: start
-  Paper on the template, stop it, and save the three folders as the Paper template.
+  Paper on a copy of the template with no players, stop it, and save the three folders as the Paper
+  template; a world manifest names it in `paperFolder` (`sim/worlds/local.json` uses
+  `world-backup-paper`), and Paper runs start from it.
 - **Config written per run** (four small commented files; only keys that differ from Paper's defaults,
   or that are pinned so a Paper update cannot change a test): vanilla explosions, redstone, global mob
   cap (`per-player-mob-spawns: false`) and entity collisions; entities stay active and tracked across
@@ -156,6 +158,10 @@ to Paper (`scripts/get-paper.sh` fetches the jar; see AGENTS.md, Setup). What th
 - **Start time.** Each run records the time from spawning the server to its "Done" line (`serverStartMs`
   in the run's `gm` event, the run report and `batch.json`; a column in the batch table). Target for a
   template world: under 15 s.
+  Measured with `craft-planks` on 2026-12-07: Paper 5.4–6.6 s from its template (8.2 s when it still
+  migrated the vanilla template), vanilla 3.8–4.0 s.
+- **Not for the End fight.** On Paper, bed explosions do not hurt the dragon (S0 report, "Bed damage on
+  Paper"), so `phase:m8` scenarios refuse to run on Paper.
 
 ## 6.5 Running many simulations at once
 

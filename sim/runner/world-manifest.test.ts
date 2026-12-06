@@ -4,6 +4,7 @@ import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { findKit, kitCommands, KITS } from '../kits.js'
 import {
+  templateFolder,
   forceloadCommand,
   loadWorldManifest,
   resolvePlace,
@@ -48,6 +49,16 @@ describe('resolvePlace', () => {
     const result = resolvePlace(manifest, 'nowhere')
     expect(result.ok).toBe(false)
     expect(!result.ok && result.message).toContain('camp')
+  })
+})
+
+describe('templateFolder', () => {
+  const manifest = { folder: 'world-backup', places: {} }
+  it('uses the Paper template only for Paper, when there is one', () => {
+    const withPaper = { ...manifest, paperFolder: 'world-backup-paper' }
+    expect(templateFolder(withPaper, 'paper')).toBe('world-backup-paper')
+    expect(templateFolder(withPaper, 'vanilla')).toBe('world-backup')
+    expect(templateFolder(manifest, 'paper')).toBe('world-backup')
   })
 })
 
