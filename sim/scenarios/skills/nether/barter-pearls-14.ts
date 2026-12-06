@@ -2,11 +2,12 @@
 // gold helmet and carries plenty of gold (about fifteen ingots per pearl in 1.21.4). Needs Normal difficulty:
 // piglins do not barter on Peaceful.
 import type { SkillScenarioContext } from '../../../runner/index.js'
-import { skillScenario } from '../../../suite/index.js'
+import { nearestEntityId, skillScenario } from '../../../suite/index.js'
 
 const TRADER = 'Trader'
 const PEARLS = 14
 const PAUSE_MS = 2_000
+const SIGHT_BLOCKS = 24
 const BASTION_RULES = { mobs: true, daylightCycle: false, time: 'day' } as const
 
 export default skillScenario({
@@ -20,9 +21,14 @@ export default skillScenario({
   suites: ['nightly'],
 })
 
-export async function act({ invokeSkill, clock, signal }: SkillScenarioContext): Promise<void> {
+export async function act({ invokeSkill, agents, clock, signal }: SkillScenarioContext): Promise<void> {
+  const body = agents[TRADER]
   while (!signal.aborted) {
-    await invokeSkill(TRADER, 'barter', { item: 'gold_ingot', count: 16 })
+    // One call offers one gold ingot to one visible piglin, named by its entity id.
+    const piglinId = body && nearestEntityId(body, ['piglin'], SIGHT_BLOCKS)
+    if (piglinId !== null && piglinId !== undefined) {
+      await invokeSkill(TRADER, 'barter', { piglinId })
+    }
     await clock.sleep(PAUSE_MS)
   }
 }

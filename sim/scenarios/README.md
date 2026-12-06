@@ -87,6 +87,48 @@ Mobs and targets summoned by a scenario carry the tag `e1-target` (`summonRow`, 
 `act` may loop until `signal.aborted` (the run ends when the predicate turns true or the timeout passes). Put a
 `clock.sleep` in the loop.
 
+## Skill argument shapes
+
+**The real skills are the source of truth.** A skill's name and its zod `args` schema are whatever the lane that
+built it merged; SimBody (`sim/simbody/skills/`) and these scenarios follow them, not the other way round. When a
+skill lane changes a schema, it fixes the scenario call and the SimBody spec in the same pull request. The table
+lists every skill that exists on a lane branch (checked 2026-12-06: S1 prototype skills on `s1-skill-runtime`, S2
+`s2-survival`, S6 `s6-melee-combat`, S7 `s7-ranged-combat`, S10 `s10-piglin-barter`, S12 `s12-end-fight`, S4
+`s4-crafting`, PR #57).
+
+| Skill (lane)                                               | Real arguments                                               | Scenario call                                              |
+| ---------------------------------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------- |
+| `go_to` (S1)                                               | `{ position: {x,y,z}, range?, timeoutMs? }`                  | `{ position, range }`; `y` from `positionAtOwnLevel`       |
+| `collect_logs` (S1)                                        | `{ count, options?: { anchor?, shouldStop? } }`              | `{ count }`                                                |
+| `deposit`, `withdraw` (S1)                                 | `{ position, pattern, count }`                               | not called by a scenario                                   |
+| `read_chest` (S1)                                          | `{ position, pattern }`                                      | not called                                                 |
+| `give` (S1)                                                | `{ name, pattern, count }`                                   | not called                                                 |
+| `approach_player` (S1)                                     | `{ name, range?, timeoutMs? }`                               | not called                                                 |
+| `follow_entity` (S1)                                       | `{ id, ms }`                                                 | not called                                                 |
+| `craft_planks`, `build_cells`, `craft_and_place_door` (S1) | `{ count }`, `{ cells, options? }`, `{ chest, table, door }` | `craft-planks` calls `body.craftPlanks` directly           |
+| `eat` (S2)                                                 | `{}`                                                         | `{}`                                                       |
+| `equip_best` (S2)                                          | `{}`                                                         | `{}`                                                       |
+| `sleep` (S2)                                               | `{}`                                                         | not called                                                 |
+| `flee` (S2)                                                | `{ from?: {x,y,z} }`                                         | `{ from }` with the lava position (`positionBeside`)       |
+| `fight` (S6)                                               | `{ id }` (entity id)                                         | `{ id }` from `nearestEntityId(body, ['zombie'], 32)`      |
+| `retreat` (S6)                                             | `{ id }`                                                     | not called                                                 |
+| `shoot` (S7)                                               | `{ entityId }` or `{ position }`                             | `{ entityId }` of the nearest `armor_stand`                |
+| `destroy_crystal` (S12)                                    | `{ crystalId }` (entity id)                                  | `{ crystalId }` of the nearest `end_crystal`               |
+| `barter` (S10)                                             | `{ piglinId }` (one ingot per call)                          | `{ piglinId }` of the nearest `piglin`, one call per ingot |
+| `find_fortress` (S10)                                      | `{ direction?: 'north' \| 'south' }`                         | `{}`                                                       |
+| `craft` (S4)                                               | `{ item, count }`                                            | `{ item, count }`                                          |
+| `smelt` (S4)                                               | `{ item, count }`; `item` is the product, coal is the fuel   | `{ item, count }`                                          |
+
+Entity ids come from the agent's own body at the moment of the call (`sim/suite/skill-args.ts`), never from a
+fixed number: a scenario that summons mobs finds them the way an agent would.
+
+Provisional, catalogue only (no lane branch has them yet; names and shapes stay as written until a lane lands
+them, and the lane then changes this section): `explore`, `return_to`, `pillar_up`, `dig_down_safe`,
+`mine_block`, `branch_mine`, `hunt`, `shear`, `farm_crops`, `kill_blaze`, `build_portal_obsidian`,
+`cast_portal_bucket`, `use_portal`, `throw_eye`, `triangulate`, `open_end_portal`, `fight_dragon`,
+`survive_night`. Their scenario shapes use `count` for quantities (as the real skills do); SimBody still has `n`
+for them and will follow when the real schema exists.
+
 ## Places
 
 `sim/worlds/local.json` holds the places for the local test world (seed `-4172144997902289642`), with a note on

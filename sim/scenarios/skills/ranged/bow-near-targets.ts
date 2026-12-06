@@ -4,6 +4,7 @@ import {
   countEntities,
   markerReached,
   markPassed,
+  nearestEntityId,
   skillScenario,
   standsAt,
   TARGET_TAG,
@@ -12,6 +13,7 @@ import {
 const ARCHER = 'Archer'
 const TARGETS = 3
 const DISTANCE = 20
+const SIGHT_BLOCKS = 48
 const STANDS = `@e[type=minecraft:armor_stand,tag=${TARGET_TAG}]`
 
 export default skillScenario({
@@ -25,9 +27,13 @@ export default skillScenario({
   suites: ['smoke'],
 })
 
-export async function act({ invokeSkill, rcon, signal }: SkillScenarioContext): Promise<void> {
+export async function act({ invokeSkill, agents, rcon, signal }: SkillScenarioContext): Promise<void> {
+  const body = agents[ARCHER]
   for (let shot = 0; shot < TARGETS * 2 && !signal.aborted; shot++) {
-    await invokeSkill(ARCHER, 'shoot', { target: 'armor_stand' })
+    // `shoot` takes the entity id of one visible target (or a position); the nearest stand is next.
+    const entityId = body && nearestEntityId(body, ['armor_stand'], SIGHT_BLOCKS)
+    if (entityId === null || entityId === undefined) break
+    await invokeSkill(ARCHER, 'shoot', { entityId })
   }
   if ((await countEntities(rcon, STANDS)) === 0) await markPassed(rcon, ARCHER)
 }

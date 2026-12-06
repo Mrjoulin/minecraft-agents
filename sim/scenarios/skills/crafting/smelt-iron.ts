@@ -16,5 +16,5 @@ export default skillScenario({
 })
 
 export async function act({ invokeSkill }: SkillScenarioContext): Promise<void> {
-  await invokeSkill(SMELTER, 'smelt', { item: 'iron_ingot', count: INGOTS, fuel: 'coal' })
+  await invokeSkill(SMELTER, 'smelt', { item: 'iron_ingot', count: INGOTS })
 }
