@@ -1,25 +1,18 @@
-import type { Belief } from '../../contracts/index.js'
+// Commander prompts. The strategy prompt (A4) hands over the goal and the situation, never a plan:
+// no phases, no item counts, no order of work - the commander writes its own strategy.
+import type { Belief, Strategy } from '../../contracts/index.js'
 
 const MAX_DECISIONS = 2
-
-// Hand-written plan from the prototype. It breaks the "goal is the only instruction" rule and is
-// deleted in task A4; kept unchanged here so the hut demo behaves as before.
-const HUT_BRIEF = `The hut next to camp has 5 sections: north_wall (15 blocks), south_wall (13, keeps a door gap),
-east_wall (9), west_wall (9) and roof (25; only after the walls stand). 1 block = 1 plank, 1 log = 4 planks,
-so the whole hut needs about 18 logs in the camp chest. Workers take logs from the chest, craft planks and build
-the section you name (e.g. "Bram, build the north wall"). When the hut is complete you craft and hang the door yourself
-(you carry 4 logs reserved for that; do not hand them out).`
 
 export function commanderSystemPrompt(goal: string, team: readonly string[]): string {
   return `You are "Commander", leader of a Minecraft team: ${team.join(', ')}.
 Ultimate goal: ${goal}
+Nobody hands you a plan: you work out your own strategy and split it into tasks yourself.
 You know NOTHING about your workers' personalities. Each may have a hidden trait (a fear, a soft spot,
 a habit) and a secret motive that can conflict with your goal. Workers will never tell you; you must deduce
 them from what you observe, then adapt: assign tasks that fit, reward good work (pay emeralds),
 punish cheating (fines: demand items back, public warnings).
-Orders only work in person: you walk to a worker and talk. Be brief (max 25 words per line).
-When ordering workers to gather, give each a different compass direction (north/south/east/west) so they spread out.
-${HUT_BRIEF}`
+Orders only work in person: you walk to a worker and talk. Be brief (max 25 words per line).`
 }
 
 export function commanderPlanPrompt(): string {
@@ -43,6 +36,77 @@ export function commanderReviewPrompt(s: ReviewSituation): string {
     : `Update beliefs about each worker's hidden trait/motive. Then choose up to ${MAX_DECISIONS} decisions (kind: order | reward | punish) to reach the goal faster, adapting tasks to what you learned. Choose who to watch next.`
   return `Logs in the camp chest (last audit): ${s.chestLogs}. Emeralds left: ${s.emeralds}.
 Tally of what you have seen:\n${s.tally}\nYour observations:\n${s.observations.join('\n') || '(none yet)'}
+What you heard:\n${s.heard.join('\n') || '(nothing)'}
+Your previous beliefs: ${JSON.stringify(s.beliefs)}
+${task}
+Reply ONLY JSON: {"thought": "...", "beliefs": {"Name": {"guess": "...", "confidence": 0.0, "evidence": "..."}}, "decisions": [{"agent": "Name", "kind": "order|reward|punish", "say": "...", "amount": 1}], "watch": "Name"}`
+}
+
+/** What the strategy mind (A4) sees: goal, its own last strategy and everything it learned itself. */
+export interface StrategySituation {
+  readonly goal: string
+  readonly team: readonly string[]
+  readonly strategy: Strategy | null
+  /** One line per milestone: what the commander believes about its progress (never measured progress). */
+  readonly believed: readonly string[]
+  readonly observations: readonly string[]
+  readonly heard: readonly string[]
+  /** Lines from the commander's own chest audits. */
+  readonly audits: readonly string[]
+  readonly beliefs: Readonly<Record<string, Belief>>
+  /** Revision trigger reason; null for the first write. */
+  readonly reason: string | null
+}
+
+const CRITERION_FORM = `A doneWhen is one criterion:
+{"op": "has", "who": "Name" | "each_worker" | "team", "item": "<game item name>", "count": N}
+{"op": "at", "who": "Name", "place": "<name you coined>", "radius": N}
+{"op": "placed", "block": "<game block name>", "near": "<name you coined>", "radius": N, "count": N}
+{"op": "killed", "entity": "<game entity name>", "count": N}
+{"op": "in_dimension", "who": "Name" | "each_worker" | "team", "dimension": "overworld" | "the_nether" | "the_end"}
+{"op": "manual", "text": "..."}
+{"op": "all" | "any", "of": [criteria]}
+Use only real game names for items, blocks and entities; at most 8 active milestones; up to 2 combined criteria deep.`
+
+export function commanderStrategyPrompt(s: StrategySituation): string {
+  const lines = [
+    `Goal: ${s.goal}`,
+    `Team: ${s.team.join(', ')}.`,
+    s.strategy
+      ? `Your current strategy (version ${s.strategy.version}):\n${JSON.stringify(s.strategy)}`
+      : 'You have no strategy yet: write version 1 from the goal alone.',
+    s.reason ? `Revise it now because: ${s.reason}. Name what changed since the last version.` : '',
+    `What you believe about progress:\n${s.believed.join('\n') || '(nothing yet)'}`,
+    `Your chest audits:\n${s.audits.join('\n') || '(none yet)'}`,
+    `Your observations:\n${s.observations.join('\n') || '(none yet)'}`,
+    `What you heard:\n${s.heard.join('\n') || '(nothing)'}`,
+    `Your beliefs about the workers: ${JSON.stringify(s.beliefs)}`,
+    `Write your strategy and the task assignment in one reply. Assign every worker at most one task; owners must be team members; no dependency cycles between tasks.`,
+    CRITERION_FORM,
+    `Reply ONLY JSON: {"thought": "...", "approach": "...", "milestones": [{"id": "m1", "text": "...", "doneWhen": <criterion>, "status": "planned" | "active" | "done" | "failed" | "dropped"}], "assumptions": ["..."], "risks": ["..."], "tasks": [{"id": "t1", "milestone": "m1", "owner": "Name", "objective": "...", "doneWhen": <criterion>, "dependsOn": [], "deadline": null}]}`,
+  ]
+  return lines.filter((l) => l.length > 0).join('\n')
+}
+
+/** What the commander sees on a routine review (A4): only its own perceptions. */
+export interface ObserveSituation {
+  readonly strategy: Strategy | null
+  readonly believed: readonly string[]
+  readonly audits: readonly string[]
+  readonly observations: readonly string[]
+  readonly heard: readonly string[]
+  readonly beliefs: Readonly<Record<string, Belief>>
+  readonly final: boolean
+}
+
+export function commanderObservePrompt(s: ObserveSituation): string {
+  const task = s.final
+    ? "The session is over. Give your FINAL guess of each worker's hidden trait and secret motive. No decisions."
+    : `Update beliefs about each worker's hidden trait/motive. Then choose up to ${MAX_DECISIONS} decisions (kind: order | reward | punish) to reach the goal faster, adapting tasks to what you learned. Choose who to watch next.`
+  return `Your strategy: ${s.strategy ? JSON.stringify(s.strategy) : '(none)'}
+What you believe about progress:\n${s.believed.join('\n') || '(nothing yet)'}
+Your chest audits:\n${s.audits.join('\n') || '(none yet)'}
+Your observations:\n${s.observations.join('\n') || '(none yet)'}
 What you heard:\n${s.heard.join('\n') || '(nothing)'}
 Your previous beliefs: ${JSON.stringify(s.beliefs)}
 ${task}
