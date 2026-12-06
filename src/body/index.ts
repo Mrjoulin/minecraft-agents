@@ -2,4 +2,4 @@
 export { createBotBody, type BodyDeps, type BotBody } from './create-body.js'
 export { type ServerAddress } from './connection.js'
 export { startViewer } from './viewer.js'
-export { fleeSkill } from './skills/survival/index.js'
+export { fleeSkill, sleepSkill } from './skills/survival/index.js'
