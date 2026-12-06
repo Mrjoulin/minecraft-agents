@@ -64,6 +64,8 @@ export type Env = Readonly<Record<string, string | undefined>>
 export interface AppConfig {
   readonly root: string
   readonly logDir: string
+  /** Scenario run folders (`runs/<id>/`), see RUN_FILES in contracts. */
+  readonly runsDir: string
   readonly consoleFifo: string
   /** Null when no RCON password is set; the console pipe is used instead. */
   readonly rcon: Readonly<{ host: string; port: number; password: string }> | null
@@ -110,6 +112,7 @@ export function loadConfig(env: Env): AppConfig {
   return Object.freeze({
     root: ROOT,
     logDir: path.join(ROOT, 'logs'),
+    runsDir: path.join(ROOT, 'runs'),
     consoleFifo: e.MC_CONSOLE_FIFO ?? path.join(ROOT, 'server', 'console.fifo'),
     rcon: e.RCON_PASSWORD
       ? Object.freeze({ host: e.RCON_HOST ?? e.MC_HOST, port: e.RCON_PORT, password: e.RCON_PASSWORD })

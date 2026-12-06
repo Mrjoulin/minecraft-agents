@@ -1,0 +1,199 @@
+// Types shared by the runner's parts: options, the adapters a run is wired from and the context
+// skill scenarios receive. Adapters are interfaces so tests (and later the orchestrator) can swap them.
+import type {
+  Body,
+  Checkpoint,
+  MilestoneReached,
+  RecordEvent,
+  RunResult,
+  Scenario,
+} from '../../src/contracts/index.js'
+import type { ServerConsole } from '../../src/gm/index.js'
+import type { Clock } from '../../src/runtime/index.js'
+
+/** Where the runner reads templates from and writes runs to. All absolute. */
+export interface RunPaths {
+  readonly root: string
+  readonly runsDir: string
+  readonly checkpointsDir: string
+  readonly worldsDir: string
+  readonly scenariosDir: string
+  /** Template server folder: `server.jar` and `server.properties`. Its world is never touched. */
+  readonly serverDir: string
+}
+
+export interface RunPorts {
+  readonly game: number
+  readonly rcon: number
+}
+
+export interface RunLimits {
+  /** Pause between measurements. */
+  readonly pollMs: number
+  /** How long the server may take to print "Done". */
+  readonly serverStartMs: number
+  /** How long a clean `stop` may take before the process is killed. */
+  readonly serverStopMs: number
+  /** How long a skill scenario gets to return after it is told to stop. */
+  readonly actStopMs: number
+  /** Wall-clock cap; default is twice the game-time timeout plus a minute. */
+  readonly wallCapMs: number | null
+}
+
+export interface RunOptions {
+  /** Scenario id (searched in `scenariosDir`), a path to a scenario module, or an already loaded scenario. */
+  readonly scenario: string | LoadedScenario
+  readonly variant?: string
+  readonly seed?: number | null
+  readonly ports: RunPorts
+  readonly paths: RunPaths
+  readonly mcVersion: string
+  /** Keep `runs/<id>/server/` (the world clone) after the run; it is deleted by default. */
+  readonly keepServer?: boolean
+  /** Capture a checkpoint just before the server stops. */
+  readonly checkpointAtEnd?: boolean
+  readonly limits?: Partial<RunLimits>
+  readonly signal?: AbortSignal
+  /** One-line progress messages; the runner itself prints nothing. */
+  readonly log?: (line: string) => void
+}
+
+export type RunReport =
+  | { readonly ok: true; readonly result: RunResult; readonly runDir: string; readonly resultPath: string }
+  | { readonly ok: false; readonly message: string }
+
+/** A running server and the ways to talk to it. */
+export interface ServerHandle {
+  readonly console: ServerConsole
+  /** Waits until the server log has a line matching `pattern`. */
+  readonly waitForLog: (pattern: RegExp, timeoutMs: number, signal?: AbortSignal) => Promise<LogWait>
+  /** `stop` over RCON, then waits for the process; kills it after the timeout. Never throws. */
+  readonly stop: () => Promise<StopResult>
+}
+
+export type LogWait = 'found' | 'timeout' | 'exited' | 'aborted'
+
+export interface StopResult {
+  readonly graceful: boolean
+  readonly note: string | null
+}
+
+export interface ServerStartOptions {
+  readonly serverFolder: string
+  readonly jarPath: string
+  readonly logFile: string
+  readonly ports: RunPorts
+  readonly rconPassword: string
+  readonly startTimeoutMs: number
+  readonly stopTimeoutMs: number
+  readonly signal: AbortSignal
+}
+
+export type ServerStart = { ok: true; server: ServerHandle } | { ok: false; message: string }
+
+/** An agent the runner connected itself (skill scenarios). */
+export interface RunAgent {
+  readonly name: string
+  readonly body: Body
+  /** True when the agent stands on the ground (after a teleport). */
+  readonly isSettled: () => boolean
+  readonly close: () => void
+}
+
+export interface ConnectOptions {
+  readonly names: readonly string[]
+  readonly port: number
+  readonly mcVersion: string
+  readonly record: RecordEvent
+  readonly clock: Clock
+  readonly timeoutMs: number
+  readonly signal: AbortSignal
+}
+
+export type AgentsConnect = { ok: true; agents: readonly RunAgent[] } | { ok: false; message: string }
+
+/** What a skill scenario's `act` receives. */
+export interface SkillScenarioContext {
+  readonly names: readonly string[]
+  /** The bodies of the connected agents by name. */
+  readonly agents: Readonly<Record<string, Body>>
+  readonly rcon: ServerConsole
+  readonly clock: Clock
+  readonly record: RecordEvent
+  readonly signal: AbortSignal
+}
+
+export type SkillAct = (ctx: SkillScenarioContext) => Promise<void>
+
+/** Everything the runner needs from a scenario module. */
+export interface LoadedScenario {
+  readonly scenario: Scenario
+  readonly act: SkillAct | null
+  readonly file: string
+}
+
+export type ScenarioLoad = { ok: true; loaded: LoadedScenario } | { ok: false; message: string }
+
+/** What the runner hands a team launcher: team scenarios need the agent runtime (tasks A1, A3, A4). */
+export interface TeamLaunchContext {
+  readonly scenario: Scenario
+  readonly names: readonly string[]
+  readonly server: { readonly host: string; readonly port: number; readonly version: string }
+  readonly rcon: ServerConsole
+  readonly record: RecordEvent
+  readonly clock: Clock
+  readonly signal: AbortSignal
+}
+
+/** Connected team, minds not yet running. */
+export interface TeamSession {
+  readonly names: readonly string[]
+  readonly start: () => void
+  readonly close: () => Promise<void>
+}
+
+type TeamLaunch = { ok: true; session: TeamSession } | { ok: false; reason: string }
+
+export interface TeamLauncher {
+  readonly launch: (ctx: TeamLaunchContext) => Promise<TeamLaunch>
+}
+
+export interface MeasureInput {
+  /** Milestone ids from `scenario.measure`. */
+  readonly measure: readonly string[]
+  readonly agents: readonly string[]
+  readonly console: ServerConsole
+  readonly gameMs: number
+  readonly signal: AbortSignal
+}
+
+/** Reads the game state and reports newly reached milestones; lane 5 builds the real one. */
+export interface Measurer {
+  readonly poll: (input: MeasureInput) => Promise<readonly MilestoneReached[]>
+}
+
+/** Saves and restores what lives outside the world: agent memories, plans, mission queues (lane 4). */
+export interface AgentStateStore {
+  readonly capture: (dir: string) => Promise<void>
+  readonly restore: (dir: string) => Promise<void>
+}
+
+export interface CloneResult {
+  readonly method: 'clone' | 'copy'
+}
+
+/** The adapters a run is wired from. `createDefaultServices` builds the real ones. */
+export interface RunServices {
+  readonly clock: Clock
+  /** `n` random lowercase letters and digits. */
+  readonly randomId: (n: number) => string
+  readonly startServer: (options: ServerStartOptions) => Promise<ServerStart>
+  readonly connectAgents: (options: ConnectOptions) => Promise<AgentsConnect>
+  readonly cloneFolder: (from: string, to: string) => Promise<CloneResult>
+  readonly teamLauncher: TeamLauncher
+  readonly measurer: Measurer
+  readonly agentState: AgentStateStore
+}
+
+export type CheckpointCapture =
+  { readonly ok: true; readonly checkpoint: Checkpoint } | { readonly ok: false; readonly message: string }

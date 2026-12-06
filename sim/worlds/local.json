@@ -1,0 +1,8 @@
+{
+  "folder": "world-backup",
+  "places": {
+    "camp": { "x": -443, "y": 71, "z": -441 },
+    "test-area": { "x": -620, "z": -620 },
+    "end-arrival": { "x": 40, "z": 0, "dimension": "the_end" }
+  }
+}
