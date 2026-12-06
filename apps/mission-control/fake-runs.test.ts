@@ -28,13 +28,13 @@ afterEach(() => {
 })
 
 describe('createFakeRuns', () => {
-  it('creates six runs, two of them already finished, that the collector can read', async () => {
+  it('creates seven runs, two of them already finished, that the collector can read', async () => {
     const fake = createFakeRuns({ runsDir: dir, clock, random: seededRandom(1) })
-    expect(fake.runIds).toHaveLength(6)
+    expect(fake.runIds).toHaveLength(7)
     const collector = createCollector({ runsDir: dir, clock })
     await collector.pollOnce()
     const status = collector.summaries().map((s) => s.status)
-    expect(status.filter((s) => s === 'running')).toHaveLength(4)
+    expect(status.filter((s) => s === 'running')).toHaveLength(5)
     expect(status.filter((s) => s !== 'running')).toHaveLength(2)
     const result = RunResultSchema.parse(
       JSON.parse(fs.readFileSync(path.join(dir, 'demo-iron-tools-1', 'result.json'), 'utf8')),

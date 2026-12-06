@@ -6,9 +6,9 @@ import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { RUN_FILES } from '../../src/contracts/index.js'
 import type { Clock } from '../../src/runtime/index.js'
+import type { PlanView } from '../plan-view/index.js'
 import type { Collector } from './collector.js'
 import { HOST, LOG_HEADERS, isOwnRequest, readJsonBody, sendError, sendJson, sendText } from './http-utils.js'
-import { planPlaceholderPage } from './plan-placeholder.js'
 import { writeRunRequest } from './requests.js'
 import { findRunDir, isRunId } from './run-id.js'
 import type { StreamHub } from './stream-hub.js'
@@ -21,6 +21,8 @@ export interface RouterDeps {
   readonly clock: Clock
   readonly collector: Collector
   readonly hub: StreamHub
+  /** The Plan view (task P10), mounted under /plan/<runId>. */
+  readonly plan: PlanView
   readonly page: string
   /** The port the server really listens on (known after listen when 0 was asked for). */
   readonly port: () => number
@@ -106,10 +108,15 @@ async function writeAndReply(
   else sendError(res, REQUEST_STATUS[outcome.code], outcome.message)
 }
 
-const planRoute: Route = (_req, res, match) => {
-  const id = runIdFrom(match[1])
-  if (id === null) sendError(res, 404, 'no such run')
-  else sendText(res, 200, 'text/html', planPlaceholderPage(id))
+type PlanHandler = (req: http.IncomingMessage, res: http.ServerResponse, runId: string) => Promise<void>
+
+/** Hands a /plan/<runId>… request to the Plan view once the run id is known to be valid. */
+function planRoute(handle: PlanHandler): Route {
+  return async (req, res, match) => {
+    const id = runIdFrom(match[1])
+    if (id === null) sendError(res, 404, 'no such run')
+    else await handle(req, res, id)
+  }
 }
 
 function routeTable(deps: RouterDeps): readonly (readonly [string, RegExp, Route])[] {
@@ -137,7 +144,9 @@ function routeTable(deps: RouterDeps): readonly (readonly [string, RegExp, Route
       },
     ],
     ['GET', /^\/runs\/([^/]+)\/events\.jsonl$/, logRoute(deps.runsDir)],
-    ['GET', /^\/plan\/([^/]+)$/, planRoute],
+    ['GET', /^\/plan\/([^/]+)$/, planRoute((_req, res, id) => deps.plan.page(res, id))],
+    ['GET', /^\/plan\/([^/]+)\/api$/, planRoute((req, res, id) => deps.plan.api(req, res, id))],
+    ['GET', /^\/plan\/([^/]+)\/events$/, planRoute((req, res, id) => deps.plan.events(req, res, id))],
     ['POST', /^\/api\/runs\/([^/]+)\/requests$/, requestRoute(deps)],
   ]
 }
