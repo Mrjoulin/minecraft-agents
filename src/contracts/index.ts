@@ -1,6 +1,8 @@
 // Shared types and schemas. Every lane builds against these; change them only with every lane's approval.
 export {
   EVENT_KINDS,
+  EVENT_PAYLOADS,
+  checkEventPayload,
   RunEventSchema,
   type EventKind,
   type EventData,
@@ -62,3 +64,78 @@ export {
   type DecisionKind,
   type Belief,
 } from './agent-replies.js'
+export {
+  FAILURE_CODES,
+  succeeded,
+  failed,
+  type FailureCode,
+  type SkillResult,
+  type SkillSpec,
+  type Missing,
+} from './skills.js'
+export {
+  CriterionSchema,
+  HolderSchema,
+  DIMENSIONS,
+  isMeasurable,
+  namesIn,
+  type Criterion,
+  type Dimension,
+} from './criteria.js'
+export {
+  StrategySchema,
+  MilestoneSchema,
+  TaskSchema,
+  WorkerPlanSchema,
+  PlanStepSchema,
+  StatusReportSchema,
+  RevisionSchema,
+  MILESTONE_STATUSES,
+  TASK_STATUSES,
+  STEP_STATUSES,
+  MAX_ACTIVE_MILESTONES,
+  MAX_PLAN_STEPS,
+  dependencyCycles,
+  type Strategy,
+  type Milestone,
+  type MilestoneStatus,
+  type Task,
+  type TaskStatus,
+  type WorkerPlan,
+  type PlanStep,
+  type StepStatus,
+  type StatusReport,
+  type Revision,
+} from './plans.js'
+export {
+  MissionPacketSchema,
+  MissionResponseSchema,
+  RendezvousSchema,
+  RewardSchema,
+  MISSION_ANSWERS,
+  type MissionPacket,
+  type MissionResponse,
+  type MissionAnswer,
+  type Rendezvous,
+  type Reward,
+} from './missions.js'
+export {
+  ObservationSchema,
+  OBSERVATION_KINDS,
+  type Observation,
+  type ObservationKind,
+} from './observations.js'
+export {
+  ScenarioSchema,
+  SCENARIO_KINDS,
+  LLM_MODES,
+  PERSONA_MODES,
+  DRAGON_GOAL,
+  defineScenario,
+  type Scenario,
+  type ScenarioInput,
+  type ScenarioKind,
+  type ScenarioView,
+  type ScenarioPredicate,
+  type LlmMode,
+} from './scenario.js'
