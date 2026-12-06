@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from './load-config.js'
 
@@ -14,7 +15,7 @@ describe('loadConfig', () => {
       waitForStart: false,
       mirrorChat: true,
     })
-    expect(config.consoleFifo.endsWith('server/console.fifo')).toBe(true)
+    expect(config.consoleFifo.endsWith(path.join('server', 'console.fifo'))).toBe(true)
     expect(Object.isFrozen(config)).toBe(true)
   })
 
@@ -58,7 +59,7 @@ describe('loadConfig', () => {
       cassette: '/tmp/tape.jsonl',
     })
     expect(loadConfig({}).llm).toMatchObject({ mode: 'live', agentModels: {}, maxCalls: null })
-    expect(loadConfig({}).llm.cassette.endsWith('logs/cassettes/default.jsonl')).toBe(true)
+    expect(loadConfig({}).llm.cassette.endsWith(path.join('logs', 'cassettes', 'default.jsonl'))).toBe(true)
     expect(() => loadConfig({ LLM_MODE: 'psychic' })).toThrow(/LLM_MODE/)
     expect(() => loadConfig({ LLM_AGENT_MODELS: 'Commander' })).toThrow(/Agent=model/)
   })
