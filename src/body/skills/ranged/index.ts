@@ -1,1 +1,1 @@
-export { shootSkill } from './shoot.js'
+export { shootOnce, shootSkill } from './shoot.js'

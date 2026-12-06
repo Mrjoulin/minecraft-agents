@@ -1,13 +1,15 @@
 import type { Bot } from 'mineflayer'
 import { Vec3 } from 'vec3'
 import { z } from 'zod'
-import { failed, succeeded, type SkillSpec } from '../../../contracts/index.js'
+import { failed, succeeded, type SkillResult, type SkillSpec } from '../../../contracts/index.js'
 import { errorMessage, type Clock } from '../../../runtime/index.js'
 import { aimBow } from './aim.js'
+import { cancelDraw, cancellationSlot, findBow, selectBow } from './bow-hand.js'
 
 const ARROWS = new Set(['arrow', 'spectral_arrow', 'tipped_arrow'])
 const DRAW_MS = 1_200
 const SHOT_TIMEOUT_MS = 8_000
+const SHOT_TIMEOUT = Symbol('Bow shot deadline')
 const MS_PER_SECOND = 1_000
 
 const ShootArgsSchema = z.union([
@@ -18,10 +20,13 @@ const ShootArgsSchema = z.union([
 type ShootArgs = z.infer<typeof ShootArgsSchema>
 type ShootContext = { readonly bot: Bot; readonly clock: Clock }
 type ShootResult = { readonly released: true }
-
-function findBow(bot: Bot) {
-  const held = bot.heldItem
-  return held?.name === 'bow' ? held : bot.inventory.items().find((item) => item.name === 'bow')
+type AimTarget = Parameters<typeof aimBow>[1]
+type Target = () => AimTarget | undefined
+interface Shot {
+  readonly target: Target
+  readonly signal: AbortSignal
+  readonly canRelease: () => boolean
+  readonly slot: number
 }
 
 function hasArrows(bot: Bot): boolean {
@@ -30,16 +35,19 @@ function hasArrows(bot: Bot): boolean {
   return (offHand != null && matches(offHand)) || bot.inventory.items().some(matches)
 }
 
-function findTarget(bot: Bot, args: ShootArgs) {
+function selectTarget(bot: Bot, args: ShootArgs): Target {
   if ('position' in args) {
     const { x, y, z } = args.position
-    return { position: new Vec3(x, y, z), velocity: new Vec3(0, 0, 0) }
+    const target = { position: new Vec3(x, y, z), velocity: new Vec3(0, 0, 0) }
+    return () => target
   }
   const entity = bot.entities[args.entityId]
-  if (!entity?.isValid) return undefined
-  return {
-    position: entity.position.offset(0, entity.height / 2, 0),
-    velocity: entity.velocity.clone(),
+  return () => {
+    if (!entity?.isValid || bot.entities[args.entityId] !== entity) return undefined
+    return {
+      position: entity.position.offset(0, entity.height / 2, 0),
+      velocity: entity.velocity.clone(),
+    }
   }
 }
 
@@ -59,30 +67,111 @@ async function untilAborted<T>(operation: Promise<T>, signal: AbortSignal): Prom
   }
 }
 
-async function aimAndRelease({ bot, clock }: ShootContext, args: ShootArgs, signal: AbortSignal) {
-  const target = findTarget(bot, args)
-  if (!target) return failed('TARGET_GONE', 'The target is no longer visible', 0)
-  const aim = aimBow(bot, target)
-  if (!aim) return failed('NO_PATH', 'No clear bow trajectory to the target', 0)
-  await untilAborted(bot.look(aim.yaw, aim.pitch, true), signal)
-  signal.throwIfAborted()
+function shotVetoed(): SkillResult<never> {
+  return failed('DANGER', 'Bow release is no longer permitted', 0)
+}
+
+function noTarget(): SkillResult<never> {
+  return failed('TARGET_GONE', 'The selected target is no longer visible', 0)
+}
+
+async function confirmAim(bot: Bot, shot: Shot, initial: AimTarget): Promise<SkillResult<never> | undefined> {
+  const updated = shot.target()
+  if (!updated) return noTarget()
+  if (!shot.canRelease()) return shotVetoed()
+  if (initial.position.equals(updated.position) && initial.velocity.equals(updated.velocity)) return
+  const reaim = aimBow(bot, updated)
+  if (!reaim) return failed('NO_PATH', 'No clear bow trajectory to the target', 0)
+  // Wait for this adjustment to reach the server before releasing the already drawn bow.
+  await untilAborted(bot.look(reaim.yaw, reaim.pitch, false), shot.signal)
+}
+
+function hasSelectedBow(bot: Bot, slot: number): boolean {
+  return bot.quickBarSlot === slot && bot.heldItem?.name === 'bow'
+}
+
+async function drawAndRelease(
+  { bot, clock }: ShootContext,
+  shot: Shot,
+  initial: AimTarget,
+  cancelSlot: number,
+): Promise<SkillResult<ShootResult>> {
+  let released = false
   try {
     bot.activateItem()
-    await untilAborted(clock.sleep(DRAW_MS), signal)
-    signal.throwIfAborted()
-    const updated = findTarget(bot, args)
-    if (!updated) return failed('TARGET_GONE', 'The target is no longer visible', 0)
-    if (!target.position.equals(updated.position) || !target.velocity.equals(updated.velocity)) {
-      const reaim = aimBow(bot, updated)
-      if (!reaim) return failed('NO_PATH', 'No clear bow trajectory to the target', 0)
-      // Wait for this adjustment to reach the server before releasing the already drawn bow.
-      await untilAborted(bot.look(reaim.yaw, reaim.pitch, false), signal)
-      signal.throwIfAborted()
-    }
-  } finally {
+    await untilAborted(clock.sleep(DRAW_MS), shot.signal)
+    shot.signal.throwIfAborted()
+    const invalidAim = await confirmAim(bot, shot, initial)
+    if (invalidAim) return invalidAim
+    shot.signal.throwIfAborted()
+    if (!shot.target()) return noTarget()
+    if (!shot.canRelease() || !hasSelectedBow(bot, shot.slot) || !bot.usingHeldItem) return shotVetoed()
+    if (!hasArrows(bot)) return failed('NO_MATERIAL', 'An arrow is required', 0)
+    shot.signal.throwIfAborted()
     bot.deactivateItem()
+    released = true
+    return succeeded({ released: true }, 0)
+  } finally {
+    if (!released) cancelDraw(bot, shot.slot, cancelSlot)
   }
-  return succeeded<ShootResult>({ released: true }, 0)
+}
+
+async function aimAndRelease(ctx: ShootContext, shot: Shot): Promise<SkillResult<ShootResult>> {
+  const { bot } = ctx
+  const target = shot.target()
+  if (!target) return noTarget()
+  if (!shot.canRelease()) return shotVetoed()
+  const aim = aimBow(bot, target)
+  if (!aim) return failed('NO_PATH', 'No clear bow trajectory to the target', 0)
+  await untilAborted(bot.look(aim.yaw, aim.pitch, true), shot.signal)
+  shot.signal.throwIfAborted()
+  if (!shot.target()) return noTarget()
+  if (!shot.canRelease() || !hasSelectedBow(bot, shot.slot) || bot.usingHeldItem) return shotVetoed()
+  const cancelSlot = cancellationSlot(bot, shot.slot)
+  if (cancelSlot === undefined)
+    return failed('DANGER', 'No other observed hotbar slot can cancel a bow draw', 0)
+  shot.signal.throwIfAborted()
+  return drawAndRelease(ctx, shot, target, cancelSlot)
+}
+
+/** Executes one bow shot. The caller can veto before drawing or releasing. */
+export async function shootOnce(
+  ctx: ShootContext,
+  args: ShootArgs,
+  signal: AbortSignal,
+  canRelease: () => boolean = () => true,
+): Promise<SkillResult<ShootResult>> {
+  const { bot, clock } = ctx
+  const started = clock.now()
+  const elapsed = () => Math.max(0, clock.now() - started)
+  const cancelled = () => failed('CANCELLED', 'Bow shot cancelled', elapsed())
+  if (signal.aborted) return cancelled()
+  const bow = findBow(bot)
+  if (!bow) return failed('NO_TOOL', 'A bow is required', elapsed())
+  if (!hasArrows(bot)) return failed('NO_MATERIAL', 'An arrow is required', elapsed())
+  const target = selectTarget(bot, args)
+  if (!target()) return { ...noTarget(), took: elapsed() }
+
+  const deadline = new AbortController()
+  const timer = setTimeout(() => {
+    deadline.abort(SHOT_TIMEOUT)
+  }, SHOT_TIMEOUT_MS)
+  const active = AbortSignal.any([signal, deadline.signal])
+  try {
+    if (bot.usingHeldItem || !canRelease()) return { ...shotVetoed(), took: elapsed() }
+    const selected = await selectBow(bot, bow, active)
+    active.throwIfAborted()
+    if (!selected.ok) return { ...selected, took: elapsed() }
+    const result = await aimAndRelease(ctx, { target, signal: active, canRelease, slot: selected.out })
+    active.throwIfAborted()
+    return { ...result, took: elapsed() }
+  } catch (error) {
+    if (active.reason === SHOT_TIMEOUT) return failed('TIMEOUT', 'Bow shot timed out', elapsed())
+    if (active.aborted) return cancelled()
+    return failed('INTERNAL', errorMessage(error), elapsed())
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /** Draws and releases one arrow toward a local position or a visible entity. */
@@ -97,32 +186,5 @@ export const shootSkill: SkillSpec<ShootContext, ShootArgs, ShootResult> = {
     return missing
   },
   estimate: () => ({ seconds: SHOT_TIMEOUT_MS / MS_PER_SECOND }),
-  async run(ctx, args, signal) {
-    const { bot, clock } = ctx
-    const started = clock.now()
-    const elapsed = () => Math.max(0, clock.now() - started)
-    if (signal.aborted) return failed('CANCELLED', 'Bow shot cancelled', elapsed())
-    const bow = findBow(bot)
-    if (!bow) return failed('NO_TOOL', 'A bow is required', elapsed())
-    if (!hasArrows(bot)) return failed('NO_MATERIAL', 'An arrow is required', elapsed())
-    if (!findTarget(bot, args)) return failed('TARGET_GONE', 'The target is no longer visible', elapsed())
-
-    const timer = new AbortController()
-    const deadline = setTimeout(() => {
-      timer.abort()
-    }, SHOT_TIMEOUT_MS)
-    const shotSignal = AbortSignal.any([signal, timer.signal])
-    try {
-      if (bot.heldItem !== bow) await untilAborted(bot.equip(bow, 'hand'), shotSignal)
-      shotSignal.throwIfAborted()
-      const result = await aimAndRelease(ctx, args, shotSignal)
-      return { ...result, took: elapsed() }
-    } catch (error) {
-      if (timer.signal.aborted) return failed('TIMEOUT', 'Bow shot timed out', elapsed())
-      if (shotSignal.aborted) return failed('CANCELLED', 'Bow shot cancelled', elapsed())
-      return failed('INTERNAL', errorMessage(error), elapsed())
-    } finally {
-      clearTimeout(deadline)
-    }
-  },
+  run: (ctx, args, signal) => shootOnce(ctx, args, signal),
 }
