@@ -23,3 +23,6 @@ coverage/
 
 # OS
 .DS_Store
+
+# saved worlds that scenario runs can start from (large; regenerate locally)
+checkpoints/

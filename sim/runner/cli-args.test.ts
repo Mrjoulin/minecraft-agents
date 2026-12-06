@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest'
+import { parseRunArgs } from './cli-args.js'
+
+describe('parseRunArgs', () => {
+  it('uses the default ports that never clash with the normal server', () => {
+    const parsed = parseRunArgs(['run', 'craft-planks'])
+    expect(parsed).toEqual({
+      ok: true,
+      args: {
+        scenario: 'craft-planks',
+        variant: undefined,
+        seed: null,
+        ports: { game: 25600, rcon: 25601 },
+        keepServer: false,
+        checkpointAtEnd: false,
+      },
+    })
+  })
+  it('reads every flag, before or after the scenario', () => {
+    const parsed = parseRunArgs([
+      'run',
+      '--variant',
+      'fast',
+      'x.ts',
+      '--seed',
+      '4',
+      '--port',
+      '25700',
+      '--rcon-port',
+      '25701',
+      '--keep-server',
+      '--checkpoint-at-end',
+    ])
+    expect(parsed).toMatchObject({
+      ok: true,
+      args: {
+        scenario: 'x.ts',
+        variant: 'fast',
+        seed: 4,
+        ports: { game: 25700, rcon: 25701 },
+        keepServer: true,
+      },
+    })
+  })
+  it.each([
+    [[], 'missing command'],
+    [['go', 'x'], 'unknown command'],
+    [['run'], 'missing scenario'],
+    [['run', 'a', 'b'], 'unexpected argument'],
+    [['run', 'a', '--nope'], 'unknown option'],
+    [['run', 'a', '--port', 'abc'], '--port needs'],
+    [['run', 'a', '--port', '70000'], '--port needs'],
+    [['run', 'a', '--seed'], '--seed needs'],
+    [['run', 'a', '--variant'], '--variant needs'],
+    [['run', 'a', '--port', '25600', '--rcon-port', '25600'], 'must differ'],
+  ])('rejects %j', (argv, message) => {
+    const parsed = parseRunArgs(argv)
+    expect(!parsed.ok && parsed.message).toContain(message)
+  })
+})
