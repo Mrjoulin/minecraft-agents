@@ -4,13 +4,13 @@ The remaining 33 tasks of the [task graph](../dragon/05-task-graph.md) are split
 per person. Each person gives their coding agent one brief and lets it work through the lane in
 order. All five start on the same day.
 
-| Lane | Brief                                                | Person | Tasks, in order             |
-| ---- | ---------------------------------------------------- | ------ | --------------------------- |
-| 1    | [Platform and simulation](lane-1-platform.md)        | _name_ | P5, P6, P9, P7, P10, P8, E1 |
-| 2    | [World skills](lane-2-world-skills.md)               | _name_ | P4, S3, S5, S9, S8, S11     |
-| 3    | [Combat, survival and the End](lane-3-combat-end.md) | _name_ | S1, S2, S7, S6, S12, S10    |
-| 4    | [Minds and coordination](lane-4-minds.md)            | _name_ | A2, K4, A1, A3, A5, A6, E2  |
-| 5    | [Planning and results](lane-5-planning-results.md)   | _name_ | K2, K3, S4, A4, E3, E4, E5  |
+| Lane | Brief                                                | Person   | Tasks, in order             |
+| ---- | ---------------------------------------------------- | -------- | --------------------------- |
+| 1    | [Platform and simulation](lane-1-platform.md)        | Matthew  | P5, P6, P9, P7, P10, P8, E1 |
+| 2    | [World skills](lane-2-world-skills.md)               | Yaroslav | P4, S3, S5, S9, S8, S11     |
+| 3    | [Combat, survival and the End](lane-3-combat-end.md) | Zhenya   | S1, S2, S7, S6, S12, S10    |
+| 4    | [Minds and coordination](lane-4-minds.md)            | Artem    | A2, K4, A1, A3, A5, A6, E2  |
+| 5    | [Planning and results](lane-5-planning-results.md)   | Eugene   | K2, K3, S4, A4, E3, E4, E5  |
 
 Already done (PRs #6–#11): P0, P1 contracts, P2 RCON, P3 LLM gateway, K1 fact tools, S0 spikes,
 game mechanics notes. The lanes match [roadmap §8.1](../dragon/08-roadmap.md#81-lanes-and-people).
@@ -26,7 +26,7 @@ against the contract and a stub (table below).
    contracts, RCON, the LLM gateway, the fact tools and the spike results.
 2. **Decide on PRs #2, #3 and #4.** They were written on the old layout (before P0) and cannot be
    merged. List what is worth keeping as notes on the matching tasks, then close them.
-3. **Put a name in each row above** and assign that person the issues with their lane's label.
+3. **Assign each person the issues with their lane's label.**
    Every open task has an issue ([#13–#47](https://github.com/Mrjoulin/minecraft-agents/issues))
    with its "done when", what it waits for and a link to the brief. Two are not in the task graph:
    #13 (persona hook contract for skills, lane 4) and #14 (Paper server profile, the rest of P2,
