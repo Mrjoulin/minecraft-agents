@@ -16,18 +16,25 @@ const MS_PER_SECOND = 1_000
 const UPPER_TEST_BUDGET_MS = 45_000
 
 type Bot = BodyContext['bot']
+type TestBlock = Pick<NonNullable<ReturnType<Bot['blockAt']>>, 'name' | 'shapes'>
+const AIR: TestBlock = { name: 'air', shapes: [] }
+const FLOOR: TestBlock = { name: 'end_stone', shapes: [[0, 0, 0, 1, 1, 1]] }
 
 function setup() {
   const target = { id: TARGET_ID, name: 'end_crystal', isValid: true, position: TARGET_POS.clone() }
   const other = { id: OTHER_ID, name: 'end_crystal', isValid: true, position: OTHER_POS.clone() }
   const entities: Record<number, typeof target | undefined> = { [TARGET_ID]: target, [OTHER_ID]: other }
   const client = new EventEmitter()
-  const blockAt = vi.fn<(p: Vec3) => { name: string } | null>(() => ({ name: 'air' }))
+  let footing: TestBlock | null = FLOOR
+  const blockAt = vi.fn<(p: Vec3) => TestBlock | null>(({ x, y, z }) =>
+    x === 0 && y === 64 && z === 0 ? footing : AIR,
+  )
   const bot = Object.assign(new EventEmitter(), {
     entities,
     blockAt,
     _client: client,
     game: { dimension: 'the_end' },
+    entity: { position: new Vec3(0.5, 65, 0.5) },
   })
   // The fake covers only the body observations the crystal skill reads.
   const ctx = { bot: bot as unknown as Bot, clock: systemClock }
@@ -43,7 +50,24 @@ function setup() {
     crystal.isValid = false
     entities[crystal.id] = undefined
   }
-  return { blockAt, bot, client, controller, ctx, disappear, explosion, other, run, shoot, skill, target }
+  const setFooting = (block: TestBlock | null) => {
+    footing = block
+  }
+  return {
+    blockAt,
+    bot,
+    client,
+    controller,
+    ctx,
+    disappear,
+    explosion,
+    other,
+    run,
+    setFooting,
+    shoot,
+    skill,
+    target,
+  }
 }
 
 beforeEach(() => vi.useFakeTimers())
@@ -125,6 +149,7 @@ describe('destroy_crystal', () => {
     const cage = setup()
     cage.blockAt.mockImplementation(({ x, y, z }) => ({
       name: x === 22 && y === 71 && z === 0 ? 'iron_bars' : 'air',
+      shapes: [],
     }))
     await expect(cage.run()).resolves.toMatchObject({ ok: false, code: 'NO_PATH' })
     expect(cage.shoot).not.toHaveBeenCalled()
@@ -139,6 +164,27 @@ describe('destroy_crystal', () => {
     expect(missing.skill.preconditions(missing.ctx, { crystalId: TARGET_ID })).not.toHaveLength(0)
     await expect(missing.run()).resolves.toMatchObject({ ok: false, code: 'TARGET_GONE' })
     expect(missing.shoot).not.toHaveBeenCalled()
+  })
+
+  it.each([AIR, null])('refuses to fire from unsupported or unobserved End footing (%j)', async (footing) => {
+    const fixture = setup()
+    fixture.setFooting(footing)
+    const pending = fixture.run()
+    await vi.advanceTimersByTimeAsync(UPPER_TEST_BUDGET_MS)
+    await expect(pending).resolves.toMatchObject({ ok: false, code: 'DANGER' })
+    expect(fixture.shoot).not.toHaveBeenCalled()
+  })
+
+  it('checks the End footing again between attempts', async () => {
+    const fixture = setup()
+    fixture.shoot.mockImplementationOnce(() => {
+      fixture.setFooting(AIR)
+      return Promise.resolve(succeeded(undefined, 0))
+    })
+    const pending = fixture.run()
+    await vi.advanceTimersByTimeAsync(UPPER_TEST_BUDGET_MS)
+    await expect(pending).resolves.toMatchObject({ ok: false, code: 'DANGER' })
+    expect(fixture.shoot).toHaveBeenCalledOnce()
   })
 
   it('propagates a shooter failure without firing again', async () => {

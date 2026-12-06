@@ -9,6 +9,7 @@ import {
 import { errorMessage } from '../../../runtime/index.js'
 import type { BodyContext } from '../../context.js'
 import { watchCrystalDetonation } from './crystal-detonation.js'
+import { inspectEndFooting } from './end-footing.js'
 
 const ArgsSchema = z.object({ crystalId: z.number().int().positive() })
 const MAX_SHOTS = 4
@@ -97,6 +98,11 @@ async function attemptShots(
       signal.throwIfAborted()
       if (watched.state() !== 'visible')
         return failed('TARGET_GONE', 'Selected crystal is no longer visible', 0)
+      const feet = ctx.bot.entity.position
+      const footing =
+        ctx.bot.game.dimension === 'the_end' ? inspectEndFooting(ctx.bot, feet, feet) : 'supported'
+      if (footing === 'unknown') return failed('DANGER', 'End footing under the bot is unverified', 0)
+      if (footing === 'unsupported') return failed('DANGER', 'No full-block End footing under the bot', 0)
       // Keep ownership until the injected shot has released its inputs after abort.
       const launch = await shoot(target, signal)
       signal.throwIfAborted()
