@@ -1,42 +1,73 @@
-// Item skills: deposit, withdraw, give, equip_best, eat.
+// Item skills: deposit, withdraw, give, equip_best, eat. Names and arguments follow the real skills
+// (`src/body/skills/prototype/skills.ts` and `src/body/skills/survival/` on the lane 3 branches).
 import { z } from 'zod'
+import type { Missing } from '../../../src/contracts/index.js'
 import { FOOD_VALUES, MAX_FOOD } from '../constants.js'
 import { armourPieces, bestTier } from '../gear.js'
-import { defineSimSkill, done, refuse, stop } from '../kit.js'
 import {
+  ItemFilterSchema,
+  countMatching,
+  filterLabel,
+  pickMatching,
+  totalOf,
+  type ItemFilter,
+} from '../item-filter.js'
+import { defineSimSkill, done, refuse, stop } from '../kit.js'
+import { PositionSchema, isWithinPlace } from '../positions.js'
+import {
+  addItems,
+  agentOf,
   countOf,
   patchAgent,
   receive,
+  removeItems,
   take,
   updateContainer,
-  addItems,
-  removeItems,
   type Inventory,
 } from '../state.js'
-import { hasStation, needItems, viewOf } from './view.js'
+import { hasStation, viewOf, type View } from './view.js'
 
-const COUNT = z.number().int().min(1).max(4096)
-const ItemArgs = z.object({ item: z.string().min(1), n: COUNT })
+const TransferArgs = z.object({ position: PositionSchema, pattern: ItemFilterSchema, count: z.number() })
+const GiveArgs = z.object({ name: z.string(), pattern: ItemFilterSchema, count: z.number() })
+// The real `equip_best` and `eat` take no arguments at all.
+const NO_ARGS = z.strictObject({})
 const CHEST = 'chest'
+
+/** Needs of a transfer out of the agent's own inventory: something must match the filter. */
+function needMatching(view: View, filter: ItemFilter): readonly Missing[] {
+  return countMatching(view.me.inventory, filter) > 0 ? [] : [{ need: filterLabel(filter) }]
+}
+
+/**
+ * The real `deposit` and `withdraw` walk to the chest at `position`. SimBody does not: the chest must
+ * be at the place the agent stands in, and the position must fall into that place (use `go_to` first).
+ */
+function chestProblem(view: View, position: z.infer<typeof PositionSchema>): string | null {
+  const at = view.place.name
+  if (!isWithinPlace(view.place, position)) return `no chest within reach of that position (you are at ${at})`
+  return hasStation(view.state, at, CHEST) ? null : `no chest at ${at}`
+}
 
 export const deposit = defineSimSkill({
   name: 'deposit',
-  description: 'Put n of an item into the chest at this place',
-  args: ItemArgs,
+  description: 'Deposit up to a specified count of items in a chest',
+  args: TransferArgs,
   failsWith: 'INTERNAL',
   failDetail: 'the chest would not open',
-  preconditions: (ctx, args) => needItems(viewOf(ctx), args.item, args.n),
+  preconditions: (ctx, args) => needMatching(viewOf(ctx), args.pattern),
   plan(ctx, args) {
     const view = viewOf(ctx)
     const at = view.place.name
-    if (!hasStation(view.state, at, CHEST)) return refuse('TARGET_GONE', `no chest at ${at}`)
+    const problem = chestProblem(view, args.position)
+    if (problem) return refuse('TARGET_GONE', problem)
     return {
       seconds: ctx.sim.timing('deposit').seconds,
       commit(state) {
-        const spent = take(state, ctx.agent, { [args.item]: args.n })
-        if (!spent) return stop('NO_MATERIAL', `no ${args.item} left`)
-        const stored = updateContainer(spent, at, (inv) => addItems(inv, { [args.item]: args.n }))
-        return done(stored, { stored: args.n })
+        const moved = pickMatching(agentOf(state, ctx.agent).inventory, args.pattern, args.count)
+        const spent = take(state, ctx.agent, moved)
+        if (!spent || totalOf(moved) === 0) return stop('NO_MATERIAL', 'nothing matching is left to deposit')
+        const stored = updateContainer(spent, at, (inv) => addItems(inv, moved))
+        return done(stored, { stored: totalOf(moved) })
       },
     }
   },
@@ -44,26 +75,27 @@ export const deposit = defineSimSkill({
 
 export const withdraw = defineSimSkill({
   name: 'withdraw',
-  description: 'Take n of an item out of the chest at this place',
-  args: ItemArgs,
+  description: 'Withdraw up to a specified count of items from a chest',
+  args: TransferArgs,
   failsWith: 'INTERNAL',
   failDetail: 'the chest would not open',
   preconditions: () => [],
   plan(ctx, args) {
     const view = viewOf(ctx)
     const at = view.place.name
-    if (!hasStation(view.state, at, CHEST)) return refuse('TARGET_GONE', `no chest at ${at}`)
+    const problem = chestProblem(view, args.position)
+    if (problem) return refuse('TARGET_GONE', problem)
     return {
       seconds: ctx.sim.timing('withdraw').seconds,
       commit(state) {
-        const left = removeItems(state.containers[at] ?? {}, { [args.item]: args.n })
-        if (!left)
-          return stop(
-            'NO_MATERIAL',
-            `the chest holds ${countOf(state.containers[at] ?? {}, args.item)} ${args.item}`,
-          )
+        const held = state.containers[at] ?? {}
+        const moved = pickMatching(held, args.pattern, args.count)
+        const left = removeItems(held, moved)
+        if (!left || totalOf(moved) === 0) {
+          return stop('NO_MATERIAL', `the chest holds nothing matching ${filterLabel(args.pattern)}`)
+        }
         const emptied = updateContainer(state, at, () => left)
-        return done(receive(emptied, ctx.agent, { [args.item]: args.n }), { taken: args.n })
+        return done(receive(emptied, ctx.agent, moved), { taken: totalOf(moved) })
       },
     }
   },
@@ -71,23 +103,24 @@ export const withdraw = defineSimSkill({
 
 export const give = defineSimSkill({
   name: 'give',
-  description: 'Hand n of an item to an agent standing at the same place',
-  args: z.object({ agent: z.string().min(1), item: z.string().min(1), n: COUNT }),
+  description: 'Give up to a specified count of items to a visible player',
+  args: GiveArgs,
   failsWith: 'TARGET_GONE',
   failDetail: 'the receiver walked away',
-  preconditions: (ctx, args) => needItems(viewOf(ctx), args.item, args.n),
+  preconditions: (ctx, args) => needMatching(viewOf(ctx), args.pattern),
   plan(ctx, args) {
     const view = viewOf(ctx)
-    const receiver = view.state.agents[args.agent]
+    const receiver = view.state.agents[args.name]
     if (!receiver || receiver.place !== view.me.place) {
-      return refuse('TARGET_GONE', `${args.agent} is not here`)
+      return refuse('TARGET_GONE', `${args.name} is not here`)
     }
     return {
       seconds: ctx.sim.timing('give').seconds,
       commit(state) {
-        const spent = take(state, ctx.agent, { [args.item]: args.n })
-        if (!spent) return stop('NO_MATERIAL', `no ${args.item} left`)
-        return done(receive(spent, args.agent, { [args.item]: args.n }), { given: args.n })
+        const moved = pickMatching(agentOf(state, ctx.agent).inventory, args.pattern, args.count)
+        const spent = take(state, ctx.agent, moved)
+        if (!spent || totalOf(moved) === 0) return stop('NO_MATERIAL', 'nothing matching is left to give')
+        return done(receive(spent, args.name, moved), { given: totalOf(moved) })
       },
     }
   },
@@ -98,7 +131,7 @@ const TIER_NAMES = ['wooden', 'stone', 'iron', 'diamond', 'netherite'] as const
 export const equipBest = defineSimSkill({
   name: 'equip_best',
   description: 'Wield the best sword and wear the best armour you carry',
-  args: z.object({}),
+  args: NO_ARGS,
   failsWith: 'INTERNAL',
   failDetail: 'the inventory would not sort',
   preconditions: () => [],
@@ -122,7 +155,7 @@ function bestFood(inventory: Inventory): string | null {
 export const eat = defineSimSkill({
   name: 'eat',
   description: 'Eat the best food you carry',
-  args: z.object({}),
+  args: NO_ARGS,
   failsWith: 'INTERNAL',
   failDetail: 'could not eat',
   preconditions: (ctx) => (bestFood(viewOf(ctx).me.inventory) ? [] : [{ need: 'food' }]),

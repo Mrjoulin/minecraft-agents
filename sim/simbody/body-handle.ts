@@ -1,7 +1,10 @@
 // What an agent mind gets from SimBody: skills to call and a look at its own surroundings. It never
 // holds the ground-truth state or the Game Master's measurements (rule 3 and 4 in AGENTS.md).
 import { failed, type SkillResult } from '../../src/contracts/index.js'
+import type { Position } from '../../src/runtime/index.js'
+import { entitiesAt, type SimEntity } from './entities.js'
 import type { SimCtx } from './kit.js'
+import { placePosition } from './positions.js'
 import type { CallableSkill } from './skills/callable.js'
 import { agentOf, type Inventory, type SimState } from './state.js'
 
@@ -12,6 +15,10 @@ export interface Look {
   readonly features: readonly string[]
   /** Places the team knows about. */
   readonly knownPlaces: readonly string[]
+  /** Where each known place is: what `go_to`, `deposit` and `withdraw` take as a position. */
+  readonly positions: Readonly<Record<string, Position>>
+  /** The mobs and end crystals here, with the ids `fight`, `shoot`, `barter` and `destroy_crystal` take. */
+  readonly entities: readonly SimEntity[]
   readonly agentsHere: readonly string[]
   readonly inventory: Inventory
   readonly health: number
@@ -37,6 +44,13 @@ export function lookAt(state: SimState, agent: string): Look {
     dimension: place.dimension,
     features: place.features,
     knownPlaces: state.discovered,
+    positions: Object.fromEntries(
+      state.discovered.flatMap((name) => {
+        const known = state.places[name]
+        return known ? [[name, placePosition(known)]] : []
+      }),
+    ),
+    entities: entitiesAt(place, state.flags.crystalsLeft),
     agentsHere: Object.values(state.agents)
       .filter((a) => a.place === me.place && a.name !== agent)
       .map((a) => a.name),

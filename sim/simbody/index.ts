@@ -8,7 +8,7 @@
 //   const world = createSimWorld({ seed: 7, agents: ['Ana', 'Bram'], record })
 //   const ana = world.bodyFor('Ana')            // what an agent mind gets: call / estimate / look
 //   const run = async () => {                   // each agent is an async function, running "at once"
-//     await ana.call('collect_logs', { n: 6 })  // validated like a real executor call
+//     await ana.call('collect_logs', { count: 6 }) // validated like a real executor call
 //   }
 //   const done = run()
 //   await world.runUntilIdle()                  // jumps the simulated clock to each completion

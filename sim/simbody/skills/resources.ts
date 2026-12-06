@@ -5,6 +5,7 @@ import type { Facts } from '../../../src/knowledge/index.js'
 import { GRAVEL_FLINT_CHANCE } from '../constants.js'
 import { toolMissing, toolSpeedFactor } from '../gear.js'
 import { defineSimSkill, done, refuse, stop, type Planned, type SimCtx } from '../kit.js'
+import { PositionSchema } from '../positions.js'
 import type { Rng } from '../rng.js'
 import { adjustItem, gain, take, type Inventory } from '../state.js'
 import { hasFeature, needItems, viewOf } from './view.js'
@@ -112,8 +113,17 @@ function digPlan(ctx: SimCtx, job: DigJob): Planned<Inventory> {
 
 export const collectLogs = defineSimSkill({
   name: 'collect_logs',
-  description: 'Chop logs from the trees at this place',
-  args: z.object({ n: COUNT }),
+  description: 'Gather up to a specified number of logs',
+  // The shape of the real skill. SimBody has no anchor and no stop callback: `options` is accepted and ignored.
+  args: z.object({
+    count: z.number().int().min(1).max(256),
+    options: z
+      .object({
+        anchor: PositionSchema.nullish(),
+        shouldStop: z.custom<() => boolean>((v) => typeof v === 'function').optional(),
+      })
+      .optional(),
+  }),
   failsWith: 'TARGET_GONE',
   failDetail: 'the trees ran out or could not be reached',
   preconditions: () => [],
@@ -121,8 +131,9 @@ export const collectLogs = defineSimSkill({
     const view = viewOf(ctx)
     if (!hasFeature(view.place, 'logs')) return refuse('TARGET_GONE', `no trees at ${view.place.name}`)
     return {
-      seconds: args.n * ctx.sim.timing('collect_logs').seconds * toolSpeedFactor(view.me.inventory, 'axe'),
-      commit: (state) => done(gain(state, ctx.agent, { [NATURAL_LOG]: args.n }), { logs: args.n }),
+      seconds:
+        args.count * ctx.sim.timing('collect_logs').seconds * toolSpeedFactor(view.me.inventory, 'axe'),
+      commit: (state) => done(gain(state, ctx.agent, { [NATURAL_LOG]: args.count }), { logs: args.count }),
     }
   },
 })

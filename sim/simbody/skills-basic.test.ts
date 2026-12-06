@@ -1,7 +1,7 @@
 // Skills of the first game phases and the failure paths every skill shares (contract: typed failures).
 import { describe, expect, it } from 'vitest'
 import { checkEventPayload } from '../../src/contracts/index.js'
-import { callSkill, items, makeWorld } from './__fixtures__/world-kit.js'
+import { at, callSkill, chestAt, items, makeWorld } from './__fixtures__/world-kit.js'
 
 const MS = 1000
 
@@ -16,14 +16,14 @@ describe('failure paths', () => {
 
   it('returns NO_MATERIAL when crafting without the materials', async () => {
     const world = makeWorld(['Ana'])
-    const result = await callSkill(world, 'Ana', 'craft', { item: 'stone_pickaxe' })
+    const result = await callSkill(world, 'Ana', 'craft', { item: 'stone_pickaxe', count: 1 })
     expect(result).toMatchObject({ ok: false, code: 'NO_MATERIAL' })
   })
 
   it('cancels a running skill when the signal fires, with no effects and the time that passed', async () => {
     const world = makeWorld([{ name: 'Ana', place: 'forest' }])
     const controller = new AbortController()
-    const pending = world.bodyFor('Ana').call('collect_logs', { n: 60 }, controller.signal)
+    const pending = world.bodyFor('Ana').call('collect_logs', { count: 60 }, controller.signal)
     await world.advanceBy(10 * MS)
     controller.abort()
     await world.runUntilIdle()
@@ -78,8 +78,8 @@ describe('failure paths', () => {
   it('refuses a second call while the agent is busy', async () => {
     const world = makeWorld([{ name: 'Ana', place: 'forest' }])
     const body = world.bodyFor('Ana')
-    const first = body.call('collect_logs', { n: 5 })
-    const second = await body.call('collect_logs', { n: 5 })
+    const first = body.call('collect_logs', { count: 5 })
+    const second = await body.call('collect_logs', { count: 5 })
     expect(second).toMatchObject({ ok: false, code: 'INTERNAL' })
     await world.runUntilIdle()
     expect((await first).ok).toBe(true)
@@ -87,7 +87,9 @@ describe('failure paths', () => {
 
   it('reports bad arguments and unknown skills as typed failures, not exceptions', async () => {
     const world = makeWorld(['Ana'])
-    expect(await callSkill(world, 'Ana', 'collect_logs', { n: 'many' })).toMatchObject({ code: 'INTERNAL' })
+    expect(await callSkill(world, 'Ana', 'collect_logs', { count: 'many' })).toMatchObject({
+      code: 'INTERNAL',
+    })
     expect(await callSkill(world, 'Ana', 'fly', {})).toMatchObject({ code: 'INTERNAL' })
   })
 
@@ -99,8 +101,8 @@ describe('failure paths', () => {
 describe('events', () => {
   it('records skill.start and skill.end that match the event contracts', async () => {
     const world = makeWorld([{ name: 'Ana', place: 'forest' }])
-    await callSkill(world, 'Ana', 'collect_logs', { n: 3 })
-    await callSkill(world, 'Ana', 'craft', { item: 'blaze_rod' })
+    await callSkill(world, 'Ana', 'collect_logs', { count: 3 })
+    await callSkill(world, 'Ana', 'craft', { item: 'blaze_rod', count: 1 })
     const events = world.events().filter((e) => e.kind.startsWith('skill.'))
     expect(events.map((e) => e.kind)).toEqual(['skill.start', 'skill.end', 'skill.start', 'skill.end'])
     for (const event of events)
@@ -120,7 +122,7 @@ describe('events', () => {
 describe('time and concurrency', () => {
   it('moves the clock by the walking distance and the skill overhead', async () => {
     const world = makeWorld(['Ana'])
-    const result = await callSkill(world, 'Ana', 'go_to', { place: 'sheep_field' })
+    const result = await callSkill(world, 'Ana', 'go_to', { position: at('sheep_field') })
     const seconds = Math.hypot(120, 90) / 4 + 2
     expect(result.took / MS).toBeGreaterThan(seconds * 0.8)
     expect(result.took / MS).toBeLessThan(seconds * 1.2)
@@ -133,8 +135,8 @@ describe('time and concurrency', () => {
       { name: 'Ana', place: 'forest' },
       { name: 'Bram', place: 'forest' },
     ])
-    const a = world.bodyFor('Ana').call('collect_logs', { n: 20 })
-    const b = world.bodyFor('Bram').call('collect_logs', { n: 20 })
+    const a = world.bodyFor('Ana').call('collect_logs', { count: 20 })
+    const b = world.bodyFor('Bram').call('collect_logs', { count: 20 })
     await world.runUntilIdle()
     const [ra, rb] = await Promise.all([a, b])
     expect(world.state().timeMs).toBe(Math.max(ra.took, rb.took))
@@ -144,18 +146,32 @@ describe('time and concurrency', () => {
   it('estimates the duration without running the skill', () => {
     const world = makeWorld([{ name: 'Ana', place: 'forest' }])
     const body = world.bodyFor('Ana')
-    expect(body.estimate('collect_logs', { n: 10 })).toEqual({ seconds: 40 })
-    expect(body.estimate('collect_logs', { n: 0 })).toBeNull()
+    expect(body.estimate('collect_logs', { count: 10 })).toEqual({ seconds: 40 })
+    expect(body.estimate('collect_logs', { count: 0 })).toBeNull()
     expect(items(world, 'Ana')).toEqual({})
   })
 })
 
 describe('movement', () => {
-  it('cannot walk to an unknown place, across dimensions or through a dark portal', async () => {
+  it('cannot walk to an unknown place, to open ground or through a dark portal', async () => {
     const world = makeWorld(['Ana'])
-    expect(await callSkill(world, 'Ana', 'go_to', { place: 'cave_iron' })).toMatchObject({ code: 'NO_PATH' })
-    expect(await callSkill(world, 'Ana', 'go_to', { place: 'nether_hub' })).toMatchObject({ code: 'NO_PATH' })
+    expect(await callSkill(world, 'Ana', 'go_to', { position: at('cave_iron') })).toMatchObject({
+      code: 'NO_PATH',
+    })
+    const openGround = { position: { x: 9000, y: 64, z: 9000 } }
+    expect(await callSkill(world, 'Ana', 'go_to', openGround)).toMatchObject({ code: 'NO_PATH' })
     expect(await callSkill(world, 'Ana', 'use_portal')).toMatchObject({ code: 'NO_PATH' })
+  })
+
+  it('reads a position as a place of the agent dimension: range widens it, a timeout bounds the walk', async () => {
+    const world = makeWorld(['Ana'])
+    const near = { x: 60 + 30, y: 70, z: -40 } // 30 blocks from the forest centre: outside its radius
+    expect(await callSkill(world, 'Ana', 'go_to', { position: near })).toMatchObject({ code: 'NO_PATH' })
+    expect(world.state().agents.Ana?.place).toBe('camp')
+    const tooSlow = { position: at('forest'), timeoutMs: 1000 }
+    expect(await callSkill(world, 'Ana', 'go_to', tooSlow)).toMatchObject({ code: 'TIMEOUT' })
+    const widened = await callSkill(world, 'Ana', 'go_to', { position: near, range: 10 })
+    expect(widened).toMatchObject({ ok: true, out: { place: 'forest' } })
   })
 
   it('explore finds a hidden place by name or by what it holds, and makes it a known place', async () => {
@@ -164,7 +180,7 @@ describe('movement', () => {
     expect(found).toMatchObject({ ok: true, out: { found: 'deep_diamonds' } })
     expect(world.state().discovered).toContain('deep_diamonds')
     expect(world.state().agents.Ana?.place).toBe('deep_diamonds')
-    expect(await callSkill(world, 'Ana', 'go_to', { place: 'camp' })).toMatchObject({ ok: true })
+    expect(await callSkill(world, 'Ana', 'go_to', { position: at('camp') })).toMatchObject({ ok: true })
     expect(await callSkill(world, 'Ana', 'explore', { target: 'unicorns' })).toMatchObject({
       code: 'TARGET_GONE',
     })
@@ -198,7 +214,7 @@ describe('resources and crafting', () => {
       { name: 'Ana', place: 'cave_iron', inventory: { stone_pickaxe: 1 } },
       { name: 'Bram', place: 'forest' },
     ])
-    await callSkill(world, 'Bram', 'collect_logs', { n: 6 })
+    await callSkill(world, 'Bram', 'collect_logs', { count: 6 })
     expect(items(world, 'Bram').oak_log).toBe(6)
     await callSkill(world, 'Ana', 'branch_mine', { ore: 'iron', n: 4 })
     await callSkill(world, 'Ana', 'mine_block', { block: 'gravel', n: 100 })
@@ -213,7 +229,9 @@ describe('resources and crafting', () => {
 
   it('crafts intermediates and places a table when it needs one', async () => {
     const world = makeWorld([{ name: 'Ana', inventory: { oak_log: 3 } }])
-    expect(await callSkill(world, 'Ana', 'craft', { item: 'wooden_pickaxe' })).toMatchObject({ ok: true })
+    expect(await callSkill(world, 'Ana', 'craft', { item: 'wooden_pickaxe', count: 1 })).toMatchObject({
+      ok: true,
+    })
     expect(items(world, 'Ana').wooden_pickaxe).toBe(1)
     expect(world.state().placed.camp).toEqual({ crafting_table: 1 })
     expect(world.state().ledger.wooden_pickaxe).toBe(1)
@@ -223,36 +241,36 @@ describe('resources and crafting', () => {
     const world = makeWorld([
       { name: 'Ana', inventory: { oak_log: 8, white_wool: 3, cobblestone: 8, crafting_table: 1 } },
     ])
-    expect(await callSkill(world, 'Ana', 'craft', { item: 'bed' })).toMatchObject({ ok: true })
-    expect(await callSkill(world, 'Ana', 'craft', { item: 'furnace' })).toMatchObject({ ok: true })
+    expect(await callSkill(world, 'Ana', 'craft', { item: 'bed', count: 1 })).toMatchObject({ ok: true })
+    expect(await callSkill(world, 'Ana', 'craft', { item: 'furnace', count: 1 })).toMatchObject({ ok: true })
     expect(items(world, 'Ana')).toMatchObject({ white_bed: 1, furnace: 1 })
   })
 
   it('says why an item cannot be crafted', async () => {
     const world = makeWorld(['Ana'])
-    const raw = await callSkill(world, 'Ana', 'craft', { item: 'blaze_rod' })
+    const raw = await callSkill(world, 'Ana', 'craft', { item: 'blaze_rod', count: 1 })
     expect(raw).toMatchObject({ code: 'TARGET_GONE' })
-    expect(await callSkill(world, 'Ana', 'craft', { item: 'diamond' })).toMatchObject({ code: 'NO_MATERIAL' })
-    const bogus = await callSkill(world, 'Ana', 'craft', { item: 'plasma_rifle' })
+    expect(await callSkill(world, 'Ana', 'craft', { item: 'diamond', count: 1 })).toMatchObject({
+      code: 'NO_MATERIAL',
+    })
+    const bogus = await callSkill(world, 'Ana', 'craft', { item: 'plasma_rifle', count: 1 })
     expect(bogus.ok ? '' : bogus.detail).toContain('not an item')
   })
 
   it('smelts with a furnace and fuel, and names what is missing', async () => {
     const world = makeWorld([{ name: 'Ana', inventory: { raw_iron: 9, coal: 1, furnace: 1 } }])
-    expect(
-      await callSkill(world, 'Ana', 'smelt', { item: 'raw_iron', n: 9, fuel: 'oak_planks' }),
-    ).toMatchObject({
+    expect(await callSkill(world, 'Ana', 'smelt', { item: 'iron_ingot', count: 9 })).toMatchObject({
       code: 'NO_MATERIAL',
     })
-    expect(await callSkill(world, 'Ana', 'smelt', { item: 'raw_iron', n: 8, fuel: 'coal' })).toMatchObject({
+    expect(await callSkill(world, 'Ana', 'smelt', { item: 'iron_ingot', count: 8 })).toMatchObject({
       ok: true,
     })
     expect(items(world, 'Ana')).toEqual({ raw_iron: 1, iron_ingot: 8 })
-    expect(await callSkill(world, 'Ana', 'smelt', { item: 'raw_iron', n: 1, fuel: 'coal' })).toMatchObject({
+    expect(await callSkill(world, 'Ana', 'smelt', { item: 'iron_ingot', count: 1 })).toMatchObject({
       code: 'NO_MATERIAL',
     })
     const odd = makeWorld([{ name: 'Bram', inventory: { diamond: 1, coal: 1, furnace: 1 } }])
-    expect(await callSkill(odd, 'Bram', 'smelt', { item: 'diamond', n: 1, fuel: 'coal' })).toMatchObject({
+    expect(await callSkill(odd, 'Bram', 'smelt', { item: 'diamond', count: 1 })).toMatchObject({
       code: 'TARGET_GONE',
     })
   })
@@ -265,29 +283,33 @@ describe('items, hunger and danger', () => {
       { name: 'Bram' },
       { name: 'Cleo', place: 'forest' },
     ])
-    expect(await callSkill(world, 'Ana', 'deposit', { item: 'cobblestone', n: 1 })).toMatchObject({
+    expect(await callSkill(world, 'Ana', 'deposit', chestAt('camp', 'cobblestone', 1))).toMatchObject({
       code: 'TARGET_GONE',
     })
     await callSkill(world, 'Ana', 'place_block', { item: 'chest' })
-    await callSkill(world, 'Ana', 'deposit', { item: 'cobblestone', n: 6 })
+    await callSkill(world, 'Ana', 'deposit', chestAt('camp', 'cobblestone', 6))
     expect(world.state().containers.camp).toEqual({ cobblestone: 6 })
-    expect(await callSkill(world, 'Bram', 'withdraw', { item: 'cobblestone', n: 9 })).toMatchObject({
+    expect(await callSkill(world, 'Bram', 'withdraw', chestAt('camp', 'iron_ingot', 9))).toMatchObject({
       code: 'NO_MATERIAL',
     })
-    await callSkill(world, 'Bram', 'withdraw', { item: 'cobblestone', n: 2 })
-    await callSkill(world, 'Ana', 'give', { agent: 'Bram', item: 'cobblestone', n: 3 })
+    // The count is an upper bound: asking for more than the chest holds takes what is there.
+    expect(await callSkill(world, 'Bram', 'withdraw', chestAt('camp', 'cobblestone', 2))).toMatchObject({
+      ok: true,
+      out: { taken: 2 },
+    })
+    await callSkill(world, 'Ana', 'give', { name: 'Bram', pattern: /^cobble/, count: 3 })
     expect(items(world, 'Bram').cobblestone).toBe(5)
-    expect(await callSkill(world, 'Ana', 'give', { agent: 'Cleo', item: 'cobblestone', n: 1 })).toMatchObject(
-      {
-        code: 'TARGET_GONE',
-      },
-    )
+    expect(
+      await callSkill(world, 'Ana', 'give', { name: 'Cleo', pattern: 'cobblestone', count: 1 }),
+    ).toMatchObject({
+      code: 'TARGET_GONE',
+    })
     expect(world.state().ledger.cobblestone).toBeUndefined()
   })
 
   it('eats the best food, refills hunger and fails without food', async () => {
     const world = makeWorld([{ name: 'Ana', place: 'forest', inventory: { beef: 1, cooked_beef: 1 } }])
-    await callSkill(world, 'Ana', 'collect_logs', { n: 250 })
+    await callSkill(world, 'Ana', 'collect_logs', { count: 250 })
     const hungry = world.state().agents.Ana?.food ?? 20
     expect(hungry).toBeLessThan(20)
     expect(await callSkill(world, 'Ana', 'eat')).toMatchObject({ ok: true, out: { ate: 'cooked_beef' } })
@@ -312,7 +334,18 @@ describe('items, hunger and danger', () => {
     const look = world.bodyFor('Ana').look()
     expect(look).toMatchObject({ place: 'forest', agentsHere: ['Bram'], dimension: 'overworld' })
     expect(Object.keys(look).sort()).toEqual(
-      ['agentsHere', 'dimension', 'features', 'food', 'health', 'inventory', 'knownPlaces', 'place'].sort(),
+      [
+        'agentsHere',
+        'dimension',
+        'entities',
+        'features',
+        'food',
+        'health',
+        'inventory',
+        'knownPlaces',
+        'place',
+        'positions',
+      ].sort(),
     )
     expect(look.knownPlaces).not.toContain('cave_iron')
   })

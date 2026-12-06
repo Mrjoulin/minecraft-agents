@@ -11,6 +11,7 @@ import {
   ENDERMAN_PEARL_CHANCE,
   PORTAL_OBSIDIAN,
 } from '../constants.js'
+import { mobKindOf } from '../entities.js'
 import { toolMissing } from '../gear.js'
 import { defineSimSkill, done, refuse, stop, type Planned, type SimCtx } from '../kit.js'
 import type { Rng } from '../rng.js'
@@ -67,8 +68,9 @@ export const castPortalBucket = defineSimSkill({
 
 export const findFortress = defineSimSkill({
   name: 'find_fortress',
-  description: 'Search the Nether for a nether fortress',
-  args: NO_ARGS,
+  description: 'Look for visible signs of a Nether fortress near you.',
+  // The real skill (s10-piglin-barter) takes an optional search direction; SimBody has no compass.
+  args: z.strictObject({ direction: z.enum(['north', 'south']).optional() }),
   failsWith: 'TARGET_GONE',
   failDetail: 'no fortress found in this part of the Nether',
   preconditions: () => [],
@@ -162,16 +164,20 @@ function barterCommit(ctx: SimCtx, gold: number) {
   }
 }
 
+/** One call offers one gold ingot to one piglin, like the real skill (s10-piglin-barter). */
 export const barter = defineSimSkill({
   name: 'barter',
-  description: 'Trade gold ingots with piglins at a bastion while wearing a golden helmet',
-  args: z.object({ gold: COUNT }),
+  description: 'Offer a gold ingot to a nearby adult piglin and collect returned items.',
+  args: z.object({ piglinId: z.number().int().positive() }),
   failsWith: 'DANGER',
   failDetail: 'the piglins turned hostile',
-  preconditions: (ctx, args) => needAll(viewOf(ctx), { golden_helmet: 1, gold_ingot: args.gold }),
+  preconditions: (ctx) => needAll(viewOf(ctx), { golden_helmet: 1, gold_ingot: 1 }),
   plan(ctx, args) {
     const view = viewOf(ctx)
-    if (!hasFeature(view.place, 'piglin')) return refuse('TARGET_GONE', `no piglins at ${view.place.name}`)
-    return { seconds: args.gold * ctx.sim.timing('barter').seconds, commit: barterCommit(ctx, args.gold) }
+    // SimBody has a kind of piglin, not single piglins: the id is the one `look().entities` lists.
+    if (mobKindOf(args.piglinId) !== 'piglin' || !hasFeature(view.place, 'piglin')) {
+      return refuse('TARGET_GONE', `no piglin ${args.piglinId} at ${view.place.name}`)
+    }
+    return { seconds: ctx.sim.timing('barter').seconds, commit: barterCommit(ctx, 1) }
   },
 })

@@ -1,5 +1,6 @@
 // Test fixture, never shown to agents: helpers for the scripted team that plays M0-M8 in SimBody.
 import type { FailureCode } from '../../../src/contracts/index.js'
+import type { Position } from '../../../src/runtime/index.js'
 import type { SimBodyHandle } from '../body-handle.js'
 
 const MAX_ATTEMPTS = 15
@@ -90,23 +91,64 @@ export async function must(body: SimBodyHandle, skill: string, args: unknown = {
 
 /** Takes cooked food from the camp chest, if there is any; a missing stack is not a problem here. */
 export async function restock(body: SimBodyHandle): Promise<void> {
-  for (const item of COOKED) await body.call('withdraw', { item, n: RESTOCK_FOOD })
+  for (const item of COOKED) await body.call('withdraw', chestArgs(body, item, RESTOCK_FOOD))
+}
+
+/** Where the agent stands, as a position the real skills take (the team's chest is at camp). */
+function hereOf(body: SimBodyHandle): Position {
+  const look = body.look()
+  const here = look.positions[look.place]
+  if (!here) throw new Error(`${body.agent} is at ${look.place}, which it does not know`)
+  return here
+}
+
+function chestArgs(body: SimBodyHandle, item: string, count: number) {
+  return { position: hereOf(body), pattern: item, count }
+}
+
+/** `go_to` for a place the agent knows, by the position it was told for it. */
+export async function goToPlace(body: SimBodyHandle, place: string): Promise<unknown> {
+  const position = body.look().positions[place]
+  if (!position) throw new Error(`${body.agent} does not know a place called ${place}`)
+  return must(body, 'go_to', { position })
+}
+
+/** Puts up to `count` of an item into the chest where the agent stands. */
+export function deposit(body: SimBodyHandle, item: string, count: number): Promise<unknown> {
+  return must(body, 'deposit', chestArgs(body, item, count))
+}
+
+/** Takes up to `count` of an item out of the chest where the agent stands. */
+export function withdraw(body: SimBodyHandle, item: string, count: number): Promise<unknown> {
+  return must(body, 'withdraw', chestArgs(body, item, count))
+}
+
+/** The id of a mob or crystal the agent sees where it stands (the highest id when several stand). */
+export function entityHere(body: SimBodyHandle, name: string): number {
+  const ids = body
+    .look()
+    .entities.filter((e) => e.name === name)
+    .map((e) => e.id)
+  if (ids.length === 0) throw new Error(`${body.agent} sees no ${name} at ${body.look().place}`)
+  return Math.max(...ids)
 }
 
 /** Reads a number field of a skill's output (`out` is unknown to the caller). */
-export function outNumber(out: unknown, key: string): number {
+function outNumber(out: unknown, key: string): number {
   const value = typeof out === 'object' && out !== null ? (out as Record<string, unknown>)[key] : undefined
   return typeof value === 'number' ? value : Number.NaN
 }
 
-/** Repeats a skill until the agent holds `target` of `item`. */
+/** Repeats a skill until the agent holds `target` of `item`; `args` may be read afresh on every call. */
 export async function until(
   body: SimBodyHandle,
   target: { item: string; count: number },
   skill: string,
   args: unknown,
 ): Promise<void> {
-  while (have(body, target.item) < target.count) await must(body, skill, args)
+  while (have(body, target.item) < target.count) {
+    await must(body, skill, typeof args === 'function' ? (args as () => unknown)() : args)
+  }
 }
 
 /** Fights perch after perch until the dragon is dead (shared by every scripted fighter). */
