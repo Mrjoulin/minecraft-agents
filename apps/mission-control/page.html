@@ -1,0 +1,519 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Mission Control</title>
+    <style>
+      :root {
+        --bg: #f4f5f7;
+        --panel: #ffffff;
+        --line: #d9dce3;
+        --text: #1b1e25;
+        --muted: #667085;
+        --accent: #2f6fed;
+        --good: #1a7f4b;
+        --bad: #c4352b;
+        --warn: #a15c07;
+        --chip: #e8ecf5;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0f1115;
+          --panel: #171a21;
+          --line: #2a2f3b;
+          --text: #e6e8ee;
+          --muted: #8a91a3;
+          --accent: #6ea0ff;
+          --good: #5fd391;
+          --bad: #ff7b72;
+          --warn: #f0b255;
+          --chip: #232838;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          14px/1.4 ui-sans-serif,
+          system-ui,
+          sans-serif;
+      }
+      header.top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 8px 18px;
+        padding: 14px 16px;
+        border-bottom: 1px solid var(--line);
+        background: var(--panel);
+      }
+      header.top h1 {
+        font-size: 18px;
+        margin: 0;
+      }
+      main {
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: 16px;
+        display: grid;
+        gap: 12px;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      .live {
+        margin-left: auto;
+        font-size: 12px;
+      }
+      .live.off {
+        color: var(--bad);
+      }
+      .run {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-left: 4px solid var(--line);
+        border-radius: 8px;
+        padding: 12px 14px;
+        display: grid;
+        gap: 6px;
+      }
+      .run.running {
+        border-left-color: var(--accent);
+      }
+      .run.passed {
+        border-left-color: var(--good);
+      }
+      .run.failed,
+      .run.error,
+      .run.timeout,
+      .run.cancelled {
+        border-left-color: var(--bad);
+      }
+      .run.alerting {
+        box-shadow: 0 0 0 1px var(--bad);
+      }
+      .head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 6px 12px;
+      }
+      .head h2 {
+        font-size: 16px;
+        margin: 0;
+      }
+      .badge {
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .badge.running {
+        color: var(--accent);
+      }
+      .badge.passed {
+        color: var(--good);
+      }
+      .badge.failed,
+      .badge.error,
+      .badge.timeout,
+      .badge.cancelled {
+        color: var(--bad);
+      }
+      .chip {
+        display: inline-block;
+        background: var(--chip);
+        border-radius: 999px;
+        padding: 1px 9px;
+        font-size: 12px;
+        margin: 0 4px 2px 0;
+      }
+      .chip.ms {
+        border: 1px solid var(--good);
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 16px;
+        align-items: baseline;
+      }
+      .approach,
+      .revision {
+        margin: 0;
+      }
+      .alerts {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 2px;
+      }
+      .alert {
+        color: var(--bad);
+        font-weight: 600;
+        font-size: 13px;
+      }
+      .alert.stale,
+      .alert.error,
+      .alert.llm-error {
+        color: var(--warn);
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+      .actions button,
+      .actions a {
+        font: inherit;
+        font-size: 13px;
+        padding: 4px 12px;
+        border-radius: 6px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        color: var(--text);
+        text-decoration: none;
+        cursor: pointer;
+      }
+      .actions button.stop {
+        color: var(--bad);
+        border-color: var(--bad);
+      }
+      .actions button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      details summary {
+        cursor: pointer;
+        color: var(--muted);
+      }
+      .table-wrap {
+        overflow-x: auto;
+        margin-top: 6px;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        min-width: 760px;
+      }
+      th,
+      td {
+        text-align: left;
+        vertical-align: top;
+        padding: 5px 8px;
+        border-top: 1px solid var(--line);
+        font-size: 13px;
+      }
+      th {
+        color: var(--muted);
+        font-weight: 600;
+      }
+      .flag-stuck,
+      .fail {
+        color: var(--bad);
+        font-weight: 600;
+      }
+      .flag-idle {
+        color: var(--warn);
+        font-weight: 600;
+      }
+      #toast {
+        position: fixed;
+        bottom: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: var(--text);
+        color: var(--bg);
+        padding: 8px 14px;
+        border-radius: 8px;
+        font-size: 13px;
+        opacity: 0;
+        transition: opacity 0.2s;
+        pointer-events: none;
+        max-width: calc(100vw - 32px);
+      }
+      #toast.show {
+        opacity: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <h1>Mission Control</h1>
+      <span id="summary" class="muted"></span>
+      <span id="live" class="live off">connecting...</span>
+    </header>
+    <main id="runs"><p class="muted">Waiting for runs...</p></main>
+    <div id="toast" role="status"></div>
+    <script>
+      'use strict'
+      // Every string from the event logs is put on the page with textContent, never as HTML.
+      const state = { runs: [], open: new Set() }
+      const REQUEST_LABELS = { stop: 'Stop requested', checkpoint: 'Checkpoint requested' }
+
+      function h(tag, props, ...kids) {
+        const el = document.createElement(tag)
+        for (const [k, v] of Object.entries(props || {})) {
+          if (v === null || v === undefined || v === false) continue
+          if (k === 'class') el.className = v
+          else if (k.startsWith('on')) el.addEventListener(k.slice(2), v)
+          else el.setAttribute(k, v === true ? '' : String(v))
+        }
+        for (const kid of kids.flat()) {
+          if (kid === null || kid === undefined || kid === false) continue
+          el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)))
+        }
+        return el
+      }
+
+      function duration(ms) {
+        const total = Math.max(0, Math.round(ms / 1000))
+        const hours = Math.floor(total / 3600)
+        const minutes = Math.floor((total % 3600) / 60)
+        const seconds = total % 60
+        if (hours > 0) return `${hours}h ${String(minutes).padStart(2, '0')}m`
+        return minutes > 0 ? `${minutes}m ${String(seconds).padStart(2, '0')}s` : `${seconds}s`
+      }
+
+      const elapsedOf = (run) =>
+        run.status === 'running' && run.startedAtMs ? Date.now() - run.startedAtMs : run.elapsedMs
+      const num = (n) => n.toLocaleString('en-US')
+
+      function toast(text) {
+        const el = document.getElementById('toast')
+        el.textContent = text
+        el.classList.add('show')
+        clearTimeout(toast.timer)
+        toast.timer = setTimeout(() => el.classList.remove('show'), 3500)
+      }
+
+      async function sendRequest(run, kind, button) {
+        if (kind === 'stop' && !confirm(`Stop run ${run.id}?`)) return
+        button.disabled = true
+        try {
+          const res = await fetch(`/api/runs/${encodeURIComponent(run.id)}/requests`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ kind }),
+          })
+          const body = await res.json()
+          toast(res.ok ? `${REQUEST_LABELS[kind]} for ${run.id}` : `Failed: ${body.error || res.status}`)
+        } catch (err) {
+          toast(`Failed: ${err.message}`)
+        } finally {
+          setTimeout(() => {
+            button.disabled = false
+          }, 1500)
+        }
+      }
+
+      function milestones(run) {
+        if (run.milestones.length === 0) return h('span', { class: 'muted' }, 'no milestones yet')
+        return run.milestones.map((m) =>
+          h(
+            'span',
+            { class: 'chip ms', title: `game time ${duration(m.gameMs)}` },
+            `${m.id} ${duration(m.gameMs)}`,
+          ),
+        )
+      }
+
+      function llmLine(run) {
+        const avg = run.llm.calls > 0 ? Math.round(run.llm.ms / run.llm.calls) : 0
+        return [
+          h(
+            'span',
+            {},
+            `LLM ${num(run.llm.calls)} calls, ${num(run.llm.tokens)} tokens`,
+            avg ? `, ${num(avg)} ms avg` : '',
+          ),
+          run.llm.errors > 0 && h('span', { class: 'fail' }, `${run.llm.errors} LLM errors`),
+          h('span', { class: run.deaths ? 'fail' : '' }, `deaths ${run.deaths}`),
+          run.assists > 0 && h('span', { class: 'flag-idle' }, `GM assists ${run.assists}`),
+          run.gameMs !== null && h('span', { class: 'muted' }, `game time ${duration(run.gameMs)}`),
+        ]
+      }
+
+      function agentStatus(a) {
+        const parts = []
+        if (a.flag)
+          parts.push(h('span', { class: `flag-${a.flag}` }, `${a.flag} ${Math.round(a.flagMs / 1000)}s`))
+        if (a.deaths) parts.push(h('span', { class: 'fail' }, ` died x${a.deaths}`))
+        if (a.health !== null) parts.push(h('span', { class: 'muted' }, ` hp ${a.health}`))
+        return parts.length ? parts : h('span', { class: 'muted' }, 'ok')
+      }
+
+      function agentRow(a) {
+        const task = a.task
+          ? `${a.task.id}: ${a.task.text}${a.task.status ? ` [${a.task.status}]` : ''}`
+          : '-'
+        const step = a.step
+          ? `step ${Math.min(a.step.done + 1, a.step.total)}/${a.step.total}${a.step.text ? `: ${a.step.text}` : ''}`
+          : ''
+        const skill = a.skill
+          ? `${a.skill.name} ${a.skill.ok === null ? '...' : a.skill.ok ? 'ok' : `failed ${a.skill.code || ''}`}`
+          : '-'
+        return h(
+          'tr',
+          {},
+          h('td', {}, a.name),
+          h('td', {}, task, step && h('div', { class: 'muted' }, step)),
+          h(
+            'td',
+            {},
+            a.report
+              ? `${a.report.progress}${a.report.blockers.length ? ` (blocked: ${a.report.blockers.join('; ')})` : ''}`
+              : '-',
+          ),
+          h('td', {}, a.said ? `"${a.said}"` : '-'),
+          h('td', { class: a.skill && a.skill.ok === false ? 'fail' : '' }, skill),
+          h('td', {}, agentStatus(a)),
+        )
+      }
+
+      function agentsTable(run) {
+        if (run.agents.length === 0) return null
+        const head = ['Agent', 'Task and step', 'Last report', 'Last said', 'Last skill', 'Status']
+        const details = h(
+          'details',
+          { open: state.open.has(run.id) },
+          h('summary', {}, `Agents (${run.agents.length})`),
+          h(
+            'div',
+            { class: 'table-wrap' },
+            h(
+              'table',
+              {},
+              h(
+                'thead',
+                {},
+                h(
+                  'tr',
+                  {},
+                  head.map((t) => h('th', {}, t)),
+                ),
+              ),
+              h('tbody', {}, run.agents.map(agentRow)),
+            ),
+          ),
+        )
+        details.addEventListener('toggle', () => {
+          details.open ? state.open.add(run.id) : state.open.delete(run.id)
+        })
+        return details
+      }
+
+      function actions(run) {
+        const running = run.status === 'running'
+        return h(
+          'div',
+          { class: 'actions' },
+          running &&
+            h('button', { class: 'stop', onclick: (e) => sendRequest(run, 'stop', e.currentTarget) }, 'Stop'),
+          running &&
+            h('button', { onclick: (e) => sendRequest(run, 'checkpoint', e.currentTarget) }, 'Checkpoint'),
+          h(
+            'a',
+            { href: `/runs/${encodeURIComponent(run.id)}/events.jsonl`, target: '_blank', rel: 'noopener' },
+            'Log',
+          ),
+          h('a', { href: `/plan/${encodeURIComponent(run.id)}` }, 'Plan'),
+        )
+      }
+
+      function runCard(run) {
+        const approach = run.strategy && (run.strategy.approach || run.strategy.goal)
+        return h(
+          'article',
+          { class: `run ${run.status}${run.alerts.length ? ' alerting' : ''}` },
+          h(
+            'div',
+            { class: 'head' },
+            h('h2', {}, run.scenario || run.id),
+            run.variant && h('span', { class: 'chip' }, run.variant),
+            h('span', { class: 'muted' }, run.seed === null ? 'no seed' : `seed ${run.seed}`),
+            h('span', { class: `badge ${run.status}` }, run.status),
+            h('span', { class: 'elapsed', 'data-id': run.id }, duration(elapsedOf(run))),
+            h('span', { class: 'muted' }, run.id),
+          ),
+          h('div', {}, milestones(run)),
+          h('div', { class: 'row' }, llmLine(run)),
+          approach
+            ? h(
+                'p',
+                { class: 'approach' },
+                h('b', {}, 'Approach '),
+                approach,
+                run.strategy.version ? h('span', { class: 'muted' }, ` (v${run.strategy.version})`) : null,
+              )
+            : null,
+          run.revisionReason
+            ? h('p', { class: 'revision' }, h('b', {}, 'Last revision '), run.revisionReason)
+            : null,
+          run.reason ? h('p', { class: 'muted' }, `Ended: ${run.reason}`) : null,
+          run.problem ? h('p', { class: 'flag-idle' }, run.problem) : null,
+          h(
+            'ul',
+            { class: 'alerts' },
+            run.alerts.slice(0, 6).map((a) => h('li', { class: `alert ${a.kind}` }, a.text)),
+          ),
+          actions(run),
+          agentsTable(run),
+        )
+      }
+
+      function render() {
+        const running = state.runs.filter((r) => r.status === 'running').length
+        const alerts = state.runs.reduce((n, r) => n + r.alerts.length, 0)
+        document.getElementById('summary').textContent =
+          `${running} running, ${state.runs.length - running} finished, ${alerts} alerts`
+        const main = document.getElementById('runs')
+        main.replaceChildren(
+          ...(state.runs.length
+            ? state.runs.map(runCard)
+            : [h('p', { class: 'muted' }, 'No runs found in the runs folder yet.')]),
+        )
+      }
+
+      function tickElapsed() {
+        for (const el of document.querySelectorAll('.elapsed')) {
+          const run = state.runs.find((r) => r.id === el.dataset.id)
+          if (run && run.status === 'running') el.textContent = duration(elapsedOf(run))
+        }
+      }
+
+      function update(runs) {
+        state.runs = runs
+        render()
+      }
+
+      function connect() {
+        const live = document.getElementById('live')
+        const source = new EventSource('/api/events')
+        source.onopen = () => {
+          live.textContent = 'live'
+          live.className = 'live'
+        }
+        source.onmessage = (e) => update(JSON.parse(e.data))
+        source.onerror = () => {
+          live.textContent = 'reconnecting...'
+          live.className = 'live off'
+        }
+      }
+
+      fetch('/api/runs')
+        .then((r) => r.json())
+        .then(update)
+        .catch((err) => toast(`Cannot load runs: ${err.message}`))
+      connect()
+      setInterval(tickElapsed, 1000)
+    </script>
+  </body>
+</html>

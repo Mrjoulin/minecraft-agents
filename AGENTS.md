@@ -142,6 +142,14 @@ npm run summarize
 
 Prints a readable timeline of the latest run log.
 
+```bash
+npm run mission-control
+```
+
+Mission Control: one page with every run in `runs/` (http://127.0.0.1:3200, `MISSION_CONTROL_PORT`). It
+tails each `events.jsonl`, reads `result.json`, and its Stop and Checkpoint buttons drop a file into
+`runs/<id>/requests/`. `npm run mission-control -- --demo` shows six fake runs, no Minecraft needed.
+
 ## Testing
 
 ```bash

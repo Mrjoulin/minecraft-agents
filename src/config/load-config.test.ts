@@ -15,6 +15,7 @@ describe('loadConfig', () => {
       mirrorChat: true,
     })
     expect(config.consoleFifo.endsWith('server/console.fifo')).toBe(true)
+    expect(config.missionControlPort).toBe(3200)
     expect(Object.isFrozen(config)).toBe(true)
   })
 
@@ -33,6 +34,11 @@ describe('loadConfig', () => {
     expect(config.demo.mirrorChat).toBe(false)
     expect(config.demo.sessionMs).toBe(1000)
     expect(config.consoleFifo).toBe('/tmp/fifo')
+  })
+
+  it('reads the Mission Control port', () => {
+    expect(loadConfig({ MISSION_CONTROL_PORT: '3300' }).missionControlPort).toBe(3300)
+    expect(() => loadConfig({ MISSION_CONTROL_PORT: '0' })).toThrow(/MISSION_CONTROL_PORT/)
   })
 
   it('rejects invalid values with a readable error', () => {
