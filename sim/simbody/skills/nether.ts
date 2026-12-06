@@ -105,13 +105,6 @@ interface HuntSpec {
   readonly damage: number
 }
 
-const BLAZE: HuntSpec = {
-  skill: 'kill_blaze',
-  mob: 'blaze',
-  drop: 'blaze_rod',
-  dropChance: BLAZE_ROD_CHANCE,
-  damage: BLAZE_DAMAGE,
-}
 const ENDERMAN: HuntSpec = {
   skill: 'kill_enderman',
   mob: 'enderman',
@@ -122,12 +115,25 @@ const ENDERMAN: HuntSpec = {
 
 export const killBlaze = defineSimSkill({
   name: 'kill_blaze',
-  description: 'Kill count blazes at a fortress; each drops a blaze rod about half the time',
-  args: z.strictObject({ count: COUNT }),
+  description: 'Fight the selected blaze; a kill drops a blaze rod about half the time',
+  args: z.strictObject({ blazeId: z.number().int().nonnegative() }),
   failsWith: 'DANGER',
-  failDetail: 'the blazes overwhelmed the agent',
+  failDetail: 'the blaze overwhelmed the agent',
   preconditions: (ctx) => toolMissing(viewOf(ctx).me.inventory, ANY_SWORD),
-  plan: (ctx, args) => mobHunt(ctx, args, BLAZE),
+  plan(ctx, { blazeId }) {
+    const { place } = viewOf(ctx)
+    if (mobKindOf(blazeId) !== 'blaze' || !hasFeature(place, 'blaze')) {
+      return refuse('TARGET_GONE', `no blaze ${blazeId} at ${place.name}`)
+    }
+    return {
+      seconds: ctx.sim.timing('kill_blaze').seconds,
+      failDamage: BLAZE_DAMAGE,
+      commit(state) {
+        const rods = Number(ctx.sim.rng.chance(BLAZE_ROD_CHANCE))
+        return done(gain(state, ctx.agent, { blaze_rod: rods }), { blazeId, killed: 1, blaze_rod: rods })
+      },
+    }
+  },
 })
 
 export const killEnderman = defineSimSkill({

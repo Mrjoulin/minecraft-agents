@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { callSkill, entityId, items, makeWorld } from './__fixtures__/world-kit.js'
 
-const MAX_CALL = 250
+const BLAZE_TRIALS = 250
 
 describe('Nether skills', () => {
   it('barters gold for pearls at the 1.21.4 odds, only with a golden helmet at piglins', async () => {
@@ -31,20 +31,44 @@ describe('Nether skills', () => {
     expect(await callSkill(bare, 'Bram', 'barter', { piglinId: 1 })).toMatchObject({ code: 'NO_TOOL' })
   })
 
-  it('gets rods and pearls from about half the kills and needs a sword', async () => {
+  it('gets rods from about half the individual blaze kills and needs a sword', async () => {
     const world = makeWorld([
       { name: 'Ana', place: 'fortress', inventory: { iron_sword: 1 } },
       { name: 'Bram', place: 'fortress' },
     ])
-    await callSkill(world, 'Ana', 'kill_blaze', { count: MAX_CALL })
+    for (let trial = 0; trial < BLAZE_TRIALS; trial++) {
+      const blazeId = entityId(world, 'Ana', 'blaze')
+      const result = await callSkill(world, 'Ana', 'kill_blaze', { blazeId })
+      expect(result).toMatchObject({ ok: true, out: { blazeId, killed: 1 } })
+      if (result.ok) expect([0, 1]).toContain((result.out as { blaze_rod: unknown }).blaze_rod)
+    }
     const rods = items(world, 'Ana').blaze_rod ?? 0
     expect(rods).toBeGreaterThan(90)
     expect(rods).toBeLessThan(160)
     expect(world.state().ledger.blaze_rod).toBe(rods)
-    expect(await callSkill(world, 'Bram', 'kill_blaze', { count: 1 })).toMatchObject({ code: 'NO_TOOL' })
+    expect(
+      await callSkill(world, 'Bram', 'kill_blaze', { blazeId: entityId(world, 'Bram', 'blaze') }),
+    ).toMatchObject({ code: 'NO_TOOL' })
     expect(await callSkill(world, 'Ana', 'kill_enderman', { count: 1 })).toMatchObject({
       code: 'TARGET_GONE',
     })
+  })
+
+  it('does not kill or award rods for an unknown, wrong-kind, or nonlocal entity id', async () => {
+    const world = makeWorld([
+      { name: 'Ana', place: 'fortress', inventory: { iron_sword: 1 } },
+      { name: 'Bram', place: 'bastion', inventory: { iron_sword: 1 } },
+    ])
+    const blazeId = entityId(world, 'Ana', 'blaze')
+    const piglinId = entityId(world, 'Bram', 'piglin')
+    expect(await callSkill(world, 'Ana', 'kill_blaze', { blazeId: 42 })).toMatchObject({
+      code: 'TARGET_GONE',
+    })
+    expect(await callSkill(world, 'Bram', 'kill_blaze', { blazeId: piglinId })).toMatchObject({
+      code: 'TARGET_GONE',
+    })
+    expect(await callSkill(world, 'Bram', 'kill_blaze', { blazeId })).toMatchObject({ code: 'TARGET_GONE' })
+    expect(world.state().ledger.blaze_rod).toBeUndefined()
   })
 
   it('lights the portal with obsidian or with buckets, once', async () => {
