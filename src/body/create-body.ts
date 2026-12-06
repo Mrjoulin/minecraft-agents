@@ -17,6 +17,7 @@ import {
   playerPosition,
   registerPrototypeSkills,
 } from './skills/prototype/index.js'
+import { registerNavigationSkills } from './skills/navigation/index.js'
 
 export interface BodyDeps {
   readonly server: ServerAddress
@@ -42,6 +43,7 @@ function createBodySkills(
   const registry = createSkillRegistry<BodyContext>()
   const prototype = registerPrototypeSkills(registry)
   registerEndSkills(registry, ctx, deps.server.version, deps.endCrystalAccess)
+  registerNavigationSkills(registry)
   const executor = createSkillExecutor({
     agent: name,
     clock: ctx.clock,
