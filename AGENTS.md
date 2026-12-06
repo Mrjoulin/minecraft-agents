@@ -175,6 +175,12 @@ with coverage (≥ 80 % lines for the pure-logic modules). It must pass before e
 hooks run Prettier and ESLint on each commit and the type check and tests before each push.
 `npm test` runs only the unit tests; `npm run test:watch` keeps them running.
 
+GitHub Actions runs `npm run check` on every push to `main` and every pull request
+(`.github/workflows/ci.yml`). The nightly workflow (`nightly.yml`) runs the `smoke` scenario suite
+with `npm run sim -- batch` on a self-hosted runner labelled `minecraft`, which needs Java 21 and
+`MINECRAFT_HOME` pointing at a folder with `server/` and `world-backup/`; it can also be started by
+hand from the Actions tab.
+
 Unit tests sit next to the code (`*.test.ts`). The planned test tiers (unit, SimBody, scenarios
 from checkpoints, chained runs) are in [doc 06](docs/dragon/06-simulation-and-testing.md); until
 the scenario runner (P5) exists, skill changes are checked against a running server with the
