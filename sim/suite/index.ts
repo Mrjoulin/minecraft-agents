@@ -34,5 +34,6 @@ export {
 } from './catalogue.js'
 export { milestoneScenario, type MilestoneScenarioSpec } from './milestone-scenario.js'
 export { skillScenario, QUIET_DAY, type SkillScenarioSpec } from './skill-scenario.js'
+export { nearestEntityId, positionAtOwnLevel, positionBeside } from './skill-args.js'
 export { findStrategyLeaks } from './leaks.js'
 export { listScenarios, parseListArgs, LIST_USAGE, type ListResult } from './list-command.js'

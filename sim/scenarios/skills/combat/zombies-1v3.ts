@@ -6,6 +6,7 @@ import {
   countEntities,
   markerReached,
   markPassed,
+  nearestEntityId,
   skillScenario,
   summonRow,
   TARGET_TAG,
@@ -14,6 +15,7 @@ import {
 const FIGHTER = 'Fighter'
 const ZOMBIES = 3
 const ZOMBIE_DISTANCE = 8
+const SIGHT_BLOCKS = 32
 const ZOMBIE_SELECTOR = `@e[type=minecraft:zombie,tag=${TARGET_TAG}]`
 
 export default skillScenario({
@@ -28,9 +30,13 @@ export default skillScenario({
   suites: ['smoke'],
 })
 
-export async function act({ invokeSkill, rcon, signal }: SkillScenarioContext): Promise<void> {
+export async function act({ invokeSkill, agents, rcon, signal }: SkillScenarioContext): Promise<void> {
+  const body = agents[FIGHTER]
   for (let round = 0; round < ZOMBIES && !signal.aborted; round++) {
-    await invokeSkill(FIGHTER, 'fight', { entity: 'zombie' })
+    // `fight` takes the entity id of one visible mob; read it from the body just before the call.
+    const id = body && nearestEntityId(body, ['zombie'], SIGHT_BLOCKS)
+    if (id === null || id === undefined) break
+    await invokeSkill(FIGHTER, 'fight', { id })
   }
   if ((await countEntities(rcon, ZOMBIE_SELECTOR)) === 0) await markPassed(rcon, FIGHTER)
 }

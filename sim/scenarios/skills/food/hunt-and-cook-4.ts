@@ -18,5 +18,5 @@ export default skillScenario({
 
 export async function act({ invokeSkill }: SkillScenarioContext): Promise<void> {
   await invokeSkill(COOK, 'hunt', { animal: 'cow', count: COWS })
-  await invokeSkill(COOK, 'smelt', { item: 'cooked_beef', count: COWS, fuel: 'coal' })
+  await invokeSkill(COOK, 'smelt', { item: 'cooked_beef', count: COWS })
 }
