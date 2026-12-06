@@ -89,13 +89,20 @@ afterEach(async () => {
 })
 
 describe('pages and data', () => {
-  it('serves the page and the plan placeholder', async () => {
+  it('serves the page and mounts the Plan view under /plan/<runId>', async () => {
     const page = await request('GET', `${control.url}/`)
     expect(page.status).toBe(200)
     expect(page.body).toContain('Mission Control')
     const plan = await request('GET', `${control.url}/plan/live-1`)
-    expect(plan.body).toContain('Plan view comes with P10')
+    expect(plan.status).toBe(200)
+    expect(plan.body).toContain('Plan view')
+    const api = await request('GET', `${control.url}/plan/live-1/api`)
+    expect((JSON.parse(api.body) as { runId: string }).runId).toBe('live-1')
+    expect((await request('GET', `${control.url}/plan/live-1/api?t=nope`)).status).toBe(400)
+    expect((await request('GET', `${control.url}/plan/nope`)).status).toBe(404)
+    expect((await request('GET', `${control.url}/plan/nope/api`)).status).toBe(404)
     expect((await request('GET', `${control.url}/plan/..%2Fx`)).status).toBe(404)
+    expect((await request('GET', `${control.url}/plan/%zz/api`)).status).toBe(404)
   })
 
   it('lists runs, running first, with event text kept as data', async () => {

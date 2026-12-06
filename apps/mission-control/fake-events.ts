@@ -1,6 +1,7 @@
 // Plausible events for the demo runs (`npm run mission-control -- --demo`), so Mission Control can be tried
 // without a Minecraft server. Pure: the same spec, state and random numbers give the same events.
 import type { EventKind, RunEvent, RunStatus } from '../../src/contracts/index.js'
+import { planDemoDrafts } from '../plan-view/index.js'
 
 const STEP_RUN_MS = 4000
 export const GAME_PER_RUN = 4
@@ -18,7 +19,8 @@ const MILESTONE_EVERY_STEPS = 6
 const LLM_TOKENS = 600
 const FAIL_STREAK_FROM_STEP = 5
 
-type Flavor = 'normal' | 'stuck' | 'deaths' | 'failing'
+/** `plan` runs follow the scripted plan story of the Plan view instead of random plan events. */
+type Flavor = 'normal' | 'stuck' | 'deaths' | 'failing' | 'plan'
 
 export interface FakeSpec {
   readonly id: string
@@ -30,6 +32,8 @@ export interface FakeSpec {
   /** Step after which the run ends; null keeps it running for the whole demo. */
   readonly endAtStep: number | null
   readonly endStatus: RunStatus
+  /** Steps already written when the demo starts (a running run); the default is a short history. */
+  readonly backfillSteps?: number
 }
 
 export interface FakeState {
@@ -67,7 +71,7 @@ function startEvents(spec: FakeSpec): readonly Draft[] {
         seed: spec.seed,
       },
     ],
-    ['plan.strategy', { agent: 'Commander', strategy }],
+    ...(spec.flavor === 'plan' ? [] : ([['plan.strategy', { agent: 'Commander', strategy }]] as const)),
   ]
 }
 
@@ -98,7 +102,7 @@ function workerDrafts(spec: FakeSpec, agent: string, state: FakeState, random: R
   ]
   if (random() < 0.3)
     drafts.push(['speech', { agent, text: pick(LINES, random), to: 'Commander', heardBy: ['Commander'] }])
-  if (random() < 0.25) drafts.push(...planDrafts(agent, state))
+  if (spec.flavor !== 'plan' && random() < 0.25) drafts.push(...planDrafts(agent, state))
   return drafts
 }
 
@@ -152,7 +156,7 @@ function commanderDrafts(spec: FakeSpec, state: FakeState, random: Random): read
       { agent: 'Commander', model: 'deepseek-v4.1-flash', mode: 'live', ms: 2200, tokens: LLM_TOKENS * 2 },
     ],
   ]
-  if (state.step > 0 && state.step % 9 === 0) {
+  if (spec.flavor !== 'plan' && state.step > 0 && state.step % 9 === 0) {
     drafts.push([
       'plan.revision',
       {
@@ -173,6 +177,7 @@ function commanderDrafts(spec: FakeSpec, state: FakeState, random: Random): read
 }
 
 function scriptedDrafts(spec: FakeSpec, state: FakeState): readonly Draft[] {
+  if (spec.flavor === 'plan') return planDemoDrafts(state.step)
   const drafts: Draft[] = []
   if (state.step > 0 && state.step % MILESTONE_EVERY_STEPS === 0) {
     const id = MILESTONE_IDS[state.step / MILESTONE_EVERY_STEPS - 1]

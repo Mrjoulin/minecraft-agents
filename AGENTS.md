@@ -148,7 +148,9 @@ npm run mission-control
 
 Mission Control: one page with every run in `runs/` (http://127.0.0.1:3200, `MISSION_CONTROL_PORT`). It
 tails each `events.jsonl`, reads `result.json`, and its Stop and Checkpoint buttons drop a file into
-`runs/<id>/requests/`. `npm run mission-control -- --demo` shows six fake runs, no Minecraft needed.
+`runs/<id>/requests/`. `npm run mission-control -- --demo` shows seven fake runs, no Minecraft needed. Each run's **Plan** link opens the
+Plan view (`apps/plan-view/`, `/plan/<runId>`): strategy versions with diffs, task board (reported / measured /
+believed), worker plans, timeline and a replay slider; the demo run `demo-plan-story-7` has a full scripted story.
 
 ## Testing
 

@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { RUN_FILES, RunResultSchema, type RunResultInput } from '../../src/contracts/index.js'
 import type { Clock } from '../../src/runtime/index.js'
+import { PLAN_DEMO_STEPS } from '../plan-view/index.js'
 import { GAME_PER_RUN, START_STATE, nextEvents, type FakeSpec, type FakeState } from './fake-events.js'
 
 const BACKFILL_STEPS = 6
@@ -70,6 +71,18 @@ const SPECS: readonly FakeSpec[] = [
     endAtStep: 30,
     endStatus: 'timeout',
   },
+  {
+    // The Plan view's scripted story (apps/plan-view/demo-story.ts); it ends after the story is over.
+    id: 'demo-plan-story-7',
+    scenario: 'plan-view-demo',
+    kind: 'milestone',
+    variant: 'baseline',
+    seed: 7,
+    flavor: 'plan',
+    endAtStep: PLAN_DEMO_STEPS,
+    endStatus: 'timeout',
+    backfillSteps: 8,
+  },
 ]
 
 /** Runs that finish during the demo; the first two are already over when it starts. */
@@ -135,8 +148,8 @@ export function createFakeRuns(options: FakeRunsOptions): FakeRuns {
   let runs: readonly Live[] = SPECS.map((spec) => {
     fs.mkdirSync(path.join(options.runsDir, spec.id), { recursive: true })
     fs.writeFileSync(path.join(options.runsDir, spec.id, RUN_FILES.events), '')
-    const steps =
-      spec.endAtStep !== null && SPECS.indexOf(spec) < FINISHED_AT_START ? spec.endAtStep : BACKFILL_STEPS
+    const finishedAt = SPECS.indexOf(spec) < FINISHED_AT_START ? spec.endAtStep : null
+    const steps = finishedAt ?? spec.backfillSteps ?? BACKFILL_STEPS
     return Array.from({ length: steps }).reduce<Live>((live) => advance(live, options), {
       spec,
       state: START_STATE,

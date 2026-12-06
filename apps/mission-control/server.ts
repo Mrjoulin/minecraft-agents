@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { errorMessage, type Clock } from '../../src/runtime/index.js'
 import { createCollector, DEFAULT_POLL_MS } from './collector.js'
 import { HOST, sendError } from './http-utils.js'
+import { createPlanView } from '../plan-view/index.js'
 import { createRouter } from './routes.js'
 import { createStreamHub } from './stream-hub.js'
 
@@ -44,6 +45,7 @@ export async function createMissionControl(options: MissionControlOptions): Prom
   const { runsDir, clock, onError } = options
   const collector = createCollector({ runsDir, clock, pollMs: options.pollMs ?? DEFAULT_POLL_MS, onError })
   const hub = createStreamHub()
+  const plan = createPlanView({ runsDir, onError })
   const unsubscribe = collector.subscribe((summaries) => {
     hub.broadcast(summaries)
   })
@@ -53,6 +55,7 @@ export async function createMissionControl(options: MissionControlOptions): Prom
     clock,
     collector,
     hub,
+    plan,
     page: fs.readFileSync(PAGE_FILE, 'utf8'),
     port: () => port,
   })
@@ -76,6 +79,7 @@ export async function createMissionControl(options: MissionControlOptions): Prom
     async close() {
       unsubscribe()
       hub.close()
+      plan.close()
       await collector.close()
       server.closeAllConnections()
       await new Promise<void>((resolve) => {
