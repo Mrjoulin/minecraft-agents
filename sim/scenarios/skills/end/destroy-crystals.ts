@@ -10,7 +10,8 @@ const END = 'minecraft:the_end'
 const IN_ARENA = `execute in ${END} positioned 0 64 0`
 const CRYSTAL = 'end_crystal'
 const DRAGON = 'ender_dragon'
-const MAX_CALLS = 12
+const MAX_STALLED_CALLS = 12
+const BLOCKED_ROUTE_CODES: ReadonlySet<string> = new Set(['NO_PATH', 'TIMEOUT'])
 const SIGHT_BLOCKS = 120
 const MAX_INWARD_VIEW_MOVES = 8
 const ARENA_SECTORS = [
@@ -23,7 +24,8 @@ const ARENA_SECTORS = [
   [1, 0],
   [1, -1],
 ] as const
-const ARENA_VIEWS = [16, 32].flatMap((radius) =>
+const OUTER_VIEW_RADIUS = 32
+const ARENA_VIEWS = [16, OUTER_VIEW_RADIUS].flatMap((radius) =>
   ARENA_SECTORS.map(([x, z]) => [x * radius, z * radius] as const),
 )
 const MAX_VIEW_MOVES = MAX_INWARD_VIEW_MOVES + ARENA_VIEWS.length
@@ -32,7 +34,7 @@ const VIEW_SETTLE_MS = 250
 const MIN_VIEW_SEPARATION = 4
 const VIEW_STEP_RANGES = [8, 6, 4, 2] as const
 const VIEW_STEP_OFFSETS = [0, -2, 2] as const
-const MAX_VIEW_STEP_RISE = 8
+const MAX_STANCE_RISE = 8
 const CHUNK_SIZE = 16
 const ARENA_RADIUS = 3 * CHUNK_SIZE
 const ARENA_MAX = ARENA_RADIUS - 1
@@ -264,14 +266,11 @@ async function crossEndArrival(ctx: SkillScenarioContext, agent: string, body: B
 }
 /** Locates loaded End stone with two air blocks for the body above it. */
 export function findEndStoneStance(body: Body, { x, y: fromY, z }: Position, drop = 1): Position | undefined {
-  for (let y = fromY + MAX_VIEW_STEP_RISE; y >= fromY - drop; y--) {
+  for (let y = fromY + MAX_STANCE_RISE; y >= fromY - drop; y--) {
     const feet = position(x, y, z)
-    if (
-      body.isBuilt(below(feet), END_STONE) &&
-      body.isBuilt(feet, AIR) &&
-      body.isBuilt(position(x, y + 1, z), AIR)
-    )
-      return feet
+    const head = position(x, y + 1, z)
+    const supported = body.isBuilt(below(feet), END_STONE)
+    if (supported && body.isBuilt(feet, AIR) && body.isBuilt(head, AIR)) return feet
   }
 }
 
@@ -279,6 +278,7 @@ interface ViewSearch {
   readonly visited: Position[]
   readonly sectors: Set<number>
   moves: number
+  reachedOuterView: boolean
 }
 
 function isUnvisited(stance: Position, visited: readonly Position[]): boolean {
@@ -308,8 +308,7 @@ function findArenaStance(body: Body, from: Position, search: ViewSearch): Positi
   const y = Math.floor(from.y)
   for (const [sector, [x, z]] of ARENA_VIEWS.entries()) {
     if (search.sectors.has(sector)) continue
-    const column = position(x, y, z)
-    const stance = findEndStoneStance(body, column, ARENA_VIEW_DROP)
+    const stance = findEndStoneStance(body, position(x, y, z), ARENA_VIEW_DROP)
     if (!stance || !isUnvisited(stance, search.visited)) continue
     search.sectors.add(sector)
     return stance
@@ -321,7 +320,7 @@ async function moveForView(
   { agent, body }: { readonly agent: string; readonly body: Body },
   search: ViewSearch,
   reason: string,
-): Promise<boolean> {
+): Promise<'reached' | 'blocked' | 'stopped'> {
   const from = body.position()
   if (!from) throw new Error('No observed position for the End crystal search')
   search.visited.push(from)
@@ -329,18 +328,20 @@ async function moveForView(
   const stance =
     (inward ? findInwardStance(body, from, search.visited) : undefined) ?? findArenaStance(body, from, search)
   if (!stance) throw new Error(`No locally observed unvisited stance from ${coordinates(cell(from))}`)
+  search.visited.push(stance)
+  search.moves++
   ctx.record('gm', { text: `${reason}. Searching for a crystal view from ${coordinates(stance)}.` })
   const result = await ctx.invokeSkill(agent, 'go_to', { position: stance, range: 0 })
-  if (ctx.signal.aborted) return false
+  if (ctx.signal.aborted || (!result.ok && result.code === 'DANGER')) return 'stopped'
+  if (!result.ok && BLOCKED_ROUTE_CODES.has(result.code)) return 'blocked'
   if (!result.ok)
     throw new Error(
       `End crystal search walk to ${coordinates(stance)} failed with ${result.code}. ${result.detail}`,
     )
   if (!isAt(body, stance) || !body.isBuilt(below(stance), END_STONE))
     throw new Error(`Could not verify arrival at the End crystal search stance ${coordinates(stance)}`)
-  search.visited.push(stance)
-  search.moves++
-  return true
+  search.reachedOuterView ||= Math.max(Math.abs(stance.x), Math.abs(stance.z)) === OUTER_VIEW_RADIUS
+  return 'reached'
 }
 
 export async function clearEncounterCrystals(ctx: SkillScenarioContext, agent: string): Promise<boolean> {
@@ -351,11 +352,12 @@ export async function clearEncounterCrystals(ctx: SkillScenarioContext, agent: s
   let remaining = await waitForEncounterStart(ctx)
   if (remaining === 0 || !(await checkEndParticipant(ctx, agent))) return false
   if (!(await crossEndArrival(ctx, agent, body)) || !(await checkEndParticipant(ctx, agent))) return false
-  const search: ViewSearch = { visited: [], sectors: new Set(), moves: 0 }
+  const search: ViewSearch = { visited: [], sectors: new Set(), moves: 0, reachedOuterView: false }
   let blockedView: string | undefined
-  for (let call = 0; call < MAX_CALLS && remaining > 0 && !signal.aborted;) {
+  let stalledCalls = 0
+  while (stalledCalls < MAX_STALLED_CALLS && remaining > 0 && !signal.aborted) {
     const crystalId = blockedView ? null : nearestEntityId(body, [CRYSTAL], SIGHT_BLOCKS)
-    const outerView = !blockedView && [...search.sectors].some((sector) => sector >= ARENA_SECTORS.length)
+    const outerView = !blockedView && search.reachedOuterView
     if (outerView && crystalId === null) await ctx.clock.sleep(VIEW_SETTLE_MS)
     if (hasAborted(signal)) return false
     const result =
@@ -366,19 +368,17 @@ export async function clearEncounterCrystals(ctx: SkillScenarioContext, agent: s
       const reason = blockedView ?? 'No visible crystal'
       if (search.moves >= MAX_VIEW_MOVES)
         throw new Error(`${reason}. Used ${search.moves} viewing moves with ${remaining} crystals left`)
-      if (
-        !(await moveForView(ctx, { agent, body }, search, reason)) ||
-        !(await checkEndParticipant(ctx, agent))
-      )
-        return false
-      blockedView = undefined
+      const move = await moveForView(ctx, { agent, body }, search, reason)
+      if (move === 'stopped' || !(await checkEndParticipant(ctx, agent))) return false
+      blockedView = move === 'blocked' ? reason : undefined
       continue
     }
-    call++
     if (!result.ok && result.code === 'DANGER') return false
     if (!(await checkEndParticipant(ctx, agent))) return false
-    remaining = await endEntityCount(rcon, CRYSTAL)
-    if (!result.ok && result.code === 'NO_PATH') blockedView = result.detail
+    const observed = await endEntityCount(rcon, CRYSTAL)
+    stalledCalls = observed < remaining ? 0 : stalledCalls + 1
+    remaining = observed
+    if (!result.ok && BLOCKED_ROUTE_CODES.has(result.code)) blockedView = result.detail
   }
   if (remaining > 0 || signal.aborted) return false
   await assertEndAbsence(rcon, CRYSTAL)
