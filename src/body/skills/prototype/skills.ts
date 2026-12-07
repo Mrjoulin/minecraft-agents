@@ -48,6 +48,15 @@ function itemPattern(filter: z.infer<typeof ItemFilterSchema>): RegExp {
   return typeof filter === 'string' ? new RegExp(`^${filter}$`) : filter
 }
 
+/**
+ * How many of `count` the worker really hands over (deposits, gifts): a persona motive may keep some
+ * back (`SkillHooks.shareOf`), which the commander can only notice in its chest audits.
+ */
+function handedOver(ctx: BodyContext, filter: z.infer<typeof ItemFilterSchema>, count: number): number {
+  const item = typeof filter === 'string' ? filter : filter.source
+  return ctx.hooks?.shareOf?.(item, count) ?? count
+}
+
 function register<Args, Out>(registry: Registry, { perform, failure, ...spec }: PrototypeSkill<Args, Out>) {
   return registry.register({
     ...spec,
@@ -95,7 +104,7 @@ function registerInventory(registry: Registry) {
       args: TransferSchema,
       estimate: () => ({ seconds: CHEST_TRANSFER_SECONDS }),
       perform: (ctx, { position, pattern, count }) =>
-        depositToChest(ctx, position, itemPattern(pattern), count),
+        depositToChest(ctx, position, itemPattern(pattern), handedOver(ctx, pattern, count)),
     }),
     withdrawFromChest: register(registry, {
       name: 'withdraw',
@@ -115,7 +124,8 @@ function registerInventory(registry: Registry) {
       name: 'give',
       description: 'Give up to a specified count of items to a visible player',
       args: z.object({ name: z.string(), pattern: ItemFilterSchema, count: z.number() }),
-      perform: (ctx, { name, pattern, count }) => giveToPlayer(ctx, name, itemPattern(pattern), count),
+      perform: (ctx, { name, pattern, count }) =>
+        giveToPlayer(ctx, name, itemPattern(pattern), handedOver(ctx, pattern, count)),
     }),
   }
 }
