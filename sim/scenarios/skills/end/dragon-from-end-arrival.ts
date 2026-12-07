@@ -27,7 +27,8 @@ export default skillScenario({
 
 export async function act(ctx: SkillScenarioContext): Promise<void> {
   if (!(await clearEncounterCrystals(ctx, SLAYER))) return
-  await ctx.invokeSkill(SLAYER, 'fight_dragon')
+  const encounter = await ctx.invokeSkill(SLAYER, 'fight_dragon')
+  if (!encounter.ok) return
   if (!(await checkEndParticipant(ctx, SLAYER))) return
   if (await endDragonDefeated(ctx.rcon)) await awardEndMarker(ctx, SLAYER)
 }

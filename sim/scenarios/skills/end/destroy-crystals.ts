@@ -12,7 +12,21 @@ const CRYSTAL = 'end_crystal'
 const DRAGON = 'ender_dragon'
 const MAX_CALLS = 12
 const SIGHT_BLOCKS = 120
-const MAX_VIEW_MOVES = 8
+const MAX_INWARD_VIEW_MOVES = 8
+const ARENA_SECTORS = [
+  [0, -1],
+  [-1, -1],
+  [-1, 0],
+  [-1, 1],
+  [0, 1],
+  [1, 1],
+  [1, 0],
+  [1, -1],
+] as const
+const MAX_VIEW_MOVES = MAX_INWARD_VIEW_MOVES + ARENA_SECTORS.length
+const ARENA_VIEW_OFFSET = 16
+const ARENA_VIEW_DROP = 4
+const MIN_VIEW_SEPARATION = 4
 const VIEW_STEP_RANGES = [8, 6, 4, 2] as const
 const VIEW_STEP_OFFSETS = [0, -2, 2] as const
 const MAX_VIEW_STEP_RISE = 8
@@ -81,7 +95,7 @@ export async function checkEndParticipant(
 ): Promise<boolean> {
   if (signal.aborted) return false
   const dimension = (await rcon.query(`execute as ${agent} at @s if dimension ${END}`)).trim()
-  if (dimension === 'Test failed' || hasAborted(signal)) return false
+  if (dimension === '' || dimension === 'Test failed' || hasAborted(signal)) return false
   if (dimension !== 'Test passed') throw new Error(`Unexpected dimension reply: ${dimension}`)
   const deaths = (await rcon.query(`scoreboard players get ${agent} deaths`)).trim()
   if (hasAborted(signal)) return false
@@ -246,8 +260,8 @@ async function crossEndArrival(ctx: SkillScenarioContext, agent: string, body: B
   return true
 }
 
-function findEndStoneStance(body: Body, x: number, z: number, fromY: number): Position | undefined {
-  for (let y = fromY + MAX_VIEW_STEP_RISE; y >= fromY - 1; y--) {
+function findEndStoneStance(body: Body, { x, y: fromY, z }: Position, drop = 1): Position | undefined {
+  for (let y = fromY + MAX_VIEW_STEP_RISE; y >= fromY - drop; y--) {
     const feet = position(x, y, z)
     if (
       body.isBuilt(below(feet), END_STONE) &&
@@ -258,7 +272,17 @@ function findEndStoneStance(body: Body, x: number, z: number, fromY: number): Po
   }
 }
 
-function findInwardStance(body: Body, from: Position): Position | undefined {
+interface ViewSearch {
+  readonly visited: Position[]
+  readonly sectors: Set<number>
+  moves: number
+}
+
+function isUnvisited(stance: Position, visited: readonly Position[]): boolean {
+  return visited.every((at) => Math.hypot(stance.x - at.x, stance.z - at.z) >= MIN_VIEW_SEPARATION)
+}
+
+function findInwardStance(body: Body, from: Position, visited: readonly Position[]): Position | undefined {
   const { x, y, z } = cell(from)
   const centerX = x + 0.5
   const centerZ = z + 0.5
@@ -271,23 +295,40 @@ function findInwardStance(body: Body, from: Position): Position | undefined {
       const nextX = Math.floor(centerX + inwardX * range - inwardZ * offset)
       const nextZ = Math.floor(centerZ + inwardZ * range + inwardX * offset)
       if (Math.hypot(nextX + 0.5, nextZ + 0.5) >= distance) continue
-      const stance = findEndStoneStance(body, nextX, nextZ, y)
-      if (stance) return stance
+      const stance = findEndStoneStance(body, position(nextX, y, nextZ))
+      if (stance && isUnvisited(stance, visited)) return stance
     }
   }
 }
 
-async function moveInwardForView(
+function findArenaStance(body: Body, from: Position, search: ViewSearch): Position | undefined {
+  const y = Math.floor(from.y)
+  for (const [sector, [dx, dz]] of ARENA_SECTORS.entries()) {
+    if (search.sectors.has(sector)) continue
+    const column = position(dx * ARENA_VIEW_OFFSET, y, dz * ARENA_VIEW_OFFSET)
+    const stance = findEndStoneStance(body, column, ARENA_VIEW_DROP)
+    if (!stance || !isUnvisited(stance, search.visited)) continue
+    search.sectors.add(sector)
+    return stance
+  }
+}
+
+async function moveForView(
   ctx: SkillScenarioContext,
-  agent: string,
-  body: Body,
+  { agent, body }: { readonly agent: string; readonly body: Body },
+  search: ViewSearch,
   reason: string,
 ): Promise<boolean> {
   const from = body.position()
   if (!from) throw new Error('No observed position for the End crystal search')
-  const stance = findInwardStance(body, from)
+  search.visited.push(from)
+  const inward = search.moves < MAX_INWARD_VIEW_MOVES && search.sectors.size === 0
+  const stance =
+    (inward ? findInwardStance(body, from, search.visited) : undefined) ?? findArenaStance(body, from, search)
   if (!stance)
-    throw new Error(`${reason}. No locally observed inward End stone stance from ${coordinates(cell(from))}`)
+    throw new Error(
+      `${reason}. No locally observed unvisited End stone stance from ${coordinates(cell(from))}`,
+    )
   ctx.record('gm', { text: `${reason}. Searching for a crystal view from ${coordinates(stance)}.` })
   const result = await ctx.invokeSkill(agent, 'go_to', { position: stance, range: 0 })
   if (ctx.signal.aborted) return false
@@ -297,6 +338,8 @@ async function moveInwardForView(
     )
   if (!isAt(body, stance) || !body.isBuilt(below(stance), END_STONE))
     throw new Error(`Could not verify arrival at the End crystal search stance ${coordinates(stance)}`)
+  search.visited.push(stance)
+  search.moves++
   return true
 }
 
@@ -308,17 +351,19 @@ export async function clearEncounterCrystals(ctx: SkillScenarioContext, agent: s
   let remaining = await waitForEncounterStart(ctx)
   if (remaining === 0 || !(await checkEndParticipant(ctx, agent))) return false
   if (!(await crossEndArrival(ctx, agent, body)) || !(await checkEndParticipant(ctx, agent))) return false
-  let viewMoves = 0
+  const search: ViewSearch = { visited: [], sectors: new Set(), moves: 0 }
   let blockedView: string | undefined
   for (let call = 0; call < MAX_CALLS && remaining > 0 && !signal.aborted;) {
     const crystalId = blockedView ? null : nearestEntityId(body, [CRYSTAL], SIGHT_BLOCKS)
     if (crystalId === null) {
       const reason = blockedView ?? 'No visible crystal'
-      if (viewMoves >= MAX_VIEW_MOVES)
-        throw new Error(`${reason}. Used ${viewMoves} inward moves with ${remaining} crystals left`)
-      if (!(await moveInwardForView(ctx, agent, body, reason)) || !(await checkEndParticipant(ctx, agent)))
+      if (search.moves >= MAX_VIEW_MOVES)
+        throw new Error(`${reason}. Used ${search.moves} viewing moves with ${remaining} crystals left`)
+      if (
+        !(await moveForView(ctx, { agent, body }, search, reason)) ||
+        !(await checkEndParticipant(ctx, agent))
+      )
         return false
-      viewMoves++
       blockedView = undefined
       continue
     }

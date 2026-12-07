@@ -1,13 +1,14 @@
 import pathfinderPkg from 'mineflayer-pathfinder'
 import type { Bot } from 'mineflayer'
 import { withTimeout, type Position } from '../../../runtime/index.js'
-import { lookAtSafely, SKILL_TIMEOUT_MS, type BodyContext } from '../../context.js'
+import { lookAtSafely, noteBodyIssue, SKILL_TIMEOUT_MS, type BodyContext } from '../../context.js'
 import { awaitAbortable } from './abortable.js'
 
 const { goals } = pathfinderPkg
 
 const EYE_HEIGHT = 1.6
 const MAX_END_PATH_DROP = 2
+const END_TRAVEL_PITCH = -Math.PI / 2
 export const APPROACH_TIMEOUT_MS = 40000
 const APPROACH_POLL_MS = 250
 const FOLLOW_ENTITY_DISTANCE = 1.5
@@ -61,6 +62,14 @@ export async function goNear(
   if (endMovements) finder.setMovements(endMovements)
   const goal = new goals.GoalNear(pos.x, pos.y, pos.z, range)
   const guard = guardGoal(ctx, goal)
+  const keepGazeDown = () => {
+    if (!guard.ownsGoal()) return
+    // The pathfinder updates the yaw earlier on this tick. Keep it and lower only the pitch.
+    void bot.look(bot.entity.yaw, END_TRAVEL_PITCH, true).catch((error: unknown) => {
+      noteBodyIssue(ctx, 'go_to.end_gaze', error)
+    })
+  }
+  if (endMovements) bot.on('physicsTick', keepGazeDown)
   try {
     await awaitAbortable(
       () => withTimeout(ctx.bot.pathfinder.goto(goal), ms, `${ctx.bot.username} goNear`),
@@ -73,6 +82,7 @@ export async function goNear(
     return false
   } finally {
     guard.release()
+    if (endMovements) bot.off('physicsTick', keepGazeDown)
     if (endMovements && finder.movements === endMovements) {
       guard.stop()
       if (finder.goal === null) finder.setMovements(previous)

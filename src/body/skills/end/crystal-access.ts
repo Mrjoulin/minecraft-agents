@@ -2,6 +2,7 @@ import { Vec3 } from 'vec3'
 import { failed, succeeded } from '../../../contracts/index.js'
 import type { BodyContext } from '../../context.js'
 import { goNear } from '../prototype/index.js'
+import { previewBowAim } from '../ranged/index.js'
 import { inspectEndFooting } from './end-footing.js'
 
 const MIN_BLAST_DISTANCE = 12
@@ -64,16 +65,29 @@ export function crystalFiringStances(bot: Bot, target: Vec3): Vec3[] {
   return stances.sort((first, second) => current.distanceTo(first) - current.distanceTo(second))
 }
 
+function clearProjectedArc(bot: Bot, target: Entity, stance: Vec3): boolean {
+  return (
+    previewBowAim(
+      bot,
+      { position: target.position.offset(0, target.height / 2, 0), velocity: target.velocity.clone() },
+      stance,
+    ) !== undefined
+  )
+}
+
 async function reposition(ctx: BodyContext, target: Entity, hasAim: HasAim, signal: AbortSignal) {
   const { bot } = ctx
-  for (const stance of crystalFiringStances(bot, target.position).slice(0, MAX_WALKS)) {
+  let walks = 0
+  for (const stance of crystalFiringStances(bot, target.position)) {
     signal.throwIfAborted()
     if (bot.game.dimension !== 'the_end' || bot.entities[target.id] !== target || !target.isValid)
       return failed('TARGET_GONE', 'Selected crystal left observation during the approach', 0)
-    if (!verifiedStance(bot, stance)) continue
+    if (!verifiedStance(bot, stance) || !clearProjectedArc(bot, target, stance)) continue
+    walks++
     ctx.reportProgress?.({ action: 'look for a supported crystal firing stance', destination: stance })
     const arrived = await goNear({ ...ctx, signal }, stance.floored(), 0, WALK_LIMIT_MS)
     if (arrived && verifiedStance(bot, bot.entity.position) && hasAim(bot, target)) return succeeded({}, 0)
+    if (walks >= MAX_WALKS) break
   }
   return failed('NO_PATH', 'No reachable crystal firing stance on observed End terrain', 0)
 }

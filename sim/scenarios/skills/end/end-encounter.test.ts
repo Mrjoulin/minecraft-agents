@@ -18,6 +18,7 @@ interface State {
   inEnd: boolean
   arenaLoaded: boolean
   deaths?: number
+  missingParticipant?: boolean
   invalidReply?: 'dimension' | 'crystals' | 'boss' | 'deaths'
 }
 
@@ -31,10 +32,11 @@ function setup({ name }: Case) {
       const targetPresent = command.includes('minecraft:end_crystal') ? state.crystals > 0 : state.boss >= 0
       return Promise.resolve(state.arenaLoaded && !targetPresent ? 'The time is 1234' : 'Test failed')
     }
-    if (command.includes('if dimension'))
-      return Promise.resolve(
-        state.invalidReply === 'dimension' ? '???' : state.inEnd ? 'Test passed' : 'Test failed',
-      )
+    if (command.includes('if dimension')) {
+      if (state.invalidReply === 'dimension') return Promise.resolve('???')
+      if (state.missingParticipant) return Promise.resolve('')
+      return Promise.resolve(state.inEnd ? 'Test passed' : 'Test failed')
+    }
     if (command.startsWith('scoreboard players get')) {
       if (state.invalidReply === 'deaths') return Promise.resolve('Unknown scoreboard objective')
       return Promise.resolve(
@@ -138,13 +140,17 @@ describe.each(CASES)('$scenario.id encounter checks', (definition) => {
     },
   )
 
-  it('does not act when the participant did not arrive in the End', async () => {
-    const fixture = setup(definition)
-    fixture.state.inEnd = false
-    await definition.act(fixture.ctx)
-    expect(fixture.invokeSkill).not.toHaveBeenCalled()
-    expect(fixture.awarded()).toBe(false)
-  })
+  it.each([false, true])(
+    'does not act when the participant is outside the End or missing (%s)',
+    async (missing) => {
+      const fixture = setup(definition)
+      fixture.state.inEnd = false
+      fixture.state.missingParticipant = missing
+      await definition.act(fixture.ctx)
+      expect(fixture.invokeSkill).not.toHaveBeenCalled()
+      expect(fixture.awarded()).toBe(false)
+    },
+  )
 
   it.each([{ deaths: 1 }, { inEnd: false }])(
     'does not award completion if the participant dies or leaves the End (%j)',
@@ -259,7 +265,7 @@ it('does not begin the dragon fight while crystals remain', async () => {
   fixture.isBuilt.mockImplementation(({ x, y, z }, pattern) =>
     x === 12 && z === 0 ? (pattern?.test(y === 64 ? 'end_stone' : 'air') ?? false) : false,
   )
-  await expect(fightDragon(fixture.ctx)).rejects.toThrow(/no locally observed inward/i)
+  await expect(fightDragon(fixture.ctx)).rejects.toThrow(/no locally observed unvisited/i)
   expect(fixture.invokeSkill).not.toHaveBeenCalled()
   expect(fixture.awarded()).toBe(false)
 })
@@ -306,10 +312,48 @@ it('moves onto verified island terrain when crystal sight or access is blocked',
   expect(fixture.awarded()).toBe(true)
 })
 
-it('does not award completion if the dragon entity remains after the fight call', async () => {
+it('sweeps unvisited arena sectors after the inward crystal search runs out', async () => {
+  const fixture = setup(CASES[1])
+  let feet = position(-2.5, 62, 3.5)
+  fixture.bodyPosition.mockImplementation(() => feet)
+  fixture.isBuilt.mockImplementation(({ x, y, z }, pattern) => {
+    const observed = (x === -3 && z === 3) || (z === -16 && (x === 0 || x === -16))
+    return observed && (pattern?.test(y === 61 ? 'end_stone' : 'air') ?? false)
+  })
+  fixture.nearestEntity.mockReturnValueOnce(null).mockReturnValueOnce(null)
+  fixture.invokeSkill
+    .mockImplementationOnce(() => {
+      feet = position(0.5, 62, -15.5)
+      return Promise.resolve({ ok: true, out: true, took: 0 })
+    })
+    .mockImplementationOnce(() => {
+      feet = position(-15.5, 62, -15.5)
+      return Promise.resolve({ ok: true, out: true, took: 0 })
+    })
+
+  await fightDragon(fixture.ctx)
+
+  expect(fixture.invokeSkill.mock.calls).toEqual([
+    ['Slayer', 'go_to', { position: position(0, 62, -16), range: 0 }],
+    ['Slayer', 'go_to', { position: position(-16, 62, -16), range: 0 }],
+    ['Slayer', 'destroy_crystal', { crystalId: CRYSTAL_ID }],
+    ['Slayer', 'fight_dragon'],
+  ])
+  expect(fixture.awarded()).toBe(true)
+})
+
+it.each([
+  { dragonRemains: true, fightSucceeded: true },
+  { dragonRemains: false, fightSucceeded: false },
+])('requires a verified kill and an empty loaded arena (%j)', async ({ dragonRemains, fightSucceeded }) => {
   const fixture = setup(CASES[1])
   fixture.invokeSkill.mockImplementation((_agent, skill) => {
     if (skill === 'destroy_crystal') fixture.state.crystals = 0
+    if (skill === 'fight_dragon') {
+      if (!dragonRemains) fixture.state.boss = -1
+      if (!fightSucceeded)
+        return Promise.resolve({ ok: false, code: 'TARGET_GONE', detail: 'Dragon left observation', took: 0 })
+    }
     return Promise.resolve({ ok: true, out: null, took: 0 })
   })
   await fightDragon(fixture.ctx)
