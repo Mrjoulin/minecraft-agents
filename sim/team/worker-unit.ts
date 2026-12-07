@@ -1,0 +1,96 @@
+// One worker of a team run: its body (with its persona's skill hooks), its own memory, a worker mind (A3)
+// in the agent runtime (A1), and a `say` that passes the non-disclosure guard before the speech bus.
+import {
+  createAgentRuntime,
+  createWorkerMind,
+  WORKER_RUNTIME_OPTIONS,
+  type AgentRuntime,
+  type MemoryPort,
+} from '../../src/agents/index.js'
+import { skillPortOf, type BotBody } from '../../src/body/index.js'
+import type { Persona, RecordEvent, SpeechBus, SpeechMessage } from '../../src/contracts/index.js'
+import type { MissionBus } from '../../src/coordination/index.js'
+import { createFacts, createMaterials } from '../../src/knowledge/index.js'
+import type { LlmClient } from '../../src/llm/index.js'
+import { createMemoryStore, IN_MEMORY, type MemoryStore } from '../../src/memory/index.js'
+import { createGuard } from '../../src/personas/index.js'
+import type { Clock } from '../../src/runtime/index.js'
+
+const NO_PERSONA = { publicBio: 'a worker on the team', hiddenPrompt: 'You have no hidden personality.' }
+
+export interface WorkerUnit {
+  readonly name: string
+  readonly runtime: AgentRuntime
+  readonly memory: MemoryStore
+  /** For the speech bus: what this worker heard goes into its social memory. */
+  hear(message: SpeechMessage): void
+}
+
+export interface WorkerUnitDeps {
+  readonly name: string
+  readonly persona: Persona | null
+  readonly handle: BotBody
+  readonly llm: LlmClient
+  readonly speech: SpeechBus
+  readonly missions: MissionBus
+  readonly record: RecordEvent
+  readonly clock: Clock
+  readonly mcVersion: string
+}
+
+function memoryPortOf(store: MemoryStore): MemoryPort {
+  return {
+    lines: () =>
+      store
+        .snapshot()
+        .text.split('\n')
+        .filter((line) => line.trim() !== ''),
+    note: (kind, summary, code) => {
+      store.episodes.append({ kind, summary, code: code ?? null })
+    },
+  }
+}
+
+function inventoryOf(handle: BotBody): Readonly<Record<string, number>> {
+  const totals: Record<string, number> = {}
+  for (const item of handle.bot.inventory.items()) totals[item.name] = (totals[item.name] ?? 0) + item.count
+  return totals
+}
+
+export function createWorkerUnit(deps: WorkerUnitDeps): WorkerUnit {
+  const { name, persona, handle, record, clock } = deps
+  const memory = createMemoryStore({ file: IN_MEMORY, clock, agent: name })
+  const guard = persona ? createGuard(persona) : null
+  const say = (text: string, to: string | null) => {
+    const checked = guard?.(text)
+    if (checked?.leaked) record('guard', { agent: name, matched: checked.matched })
+    deps.speech.say(name, checked?.text ?? text, { to })
+  }
+  const skills = skillPortOf(handle)
+  const mind = createWorkerMind({
+    agent: name,
+    persona: persona ?? { name, ...NO_PERSONA },
+    llm: deps.llm,
+    skills,
+    missions: deps.missions,
+    inventory: () => inventoryOf(handle),
+    record,
+    clock,
+    memory: memoryPortOf(memory),
+    tools: [createMaterials(createFacts(deps.mcVersion)).tool],
+  })
+  const runtime = createAgentRuntime({
+    agent: name,
+    mind,
+    skills,
+    clock,
+    record,
+    say,
+    options: WORKER_RUNTIME_OPTIONS,
+  })
+  const hear = (message: SpeechMessage) => {
+    if (message.speaker !== name)
+      memory.social.log({ agent: message.speaker, kind: 'heard', text: message.text })
+  }
+  return Object.freeze({ name, runtime, memory, hear })
+}

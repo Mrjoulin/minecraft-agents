@@ -78,7 +78,7 @@ export interface MindCore {
   runningStep: number
   seenOutcome: LastOutcome | null
   /** A report that was not heard yet; sent again on the next decision. */
-  pendingReport: { readonly report: StatusReport; readonly alarm: boolean } | null
+  pendingReport: { readonly report: StatusReport; readonly alarm: boolean; readonly to: string } | null
   says: string[]
   stepsSinceReport: number
   failure: { readonly detail: string; readonly code: string } | null

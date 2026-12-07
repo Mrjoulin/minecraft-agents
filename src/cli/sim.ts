@@ -10,6 +10,7 @@ import {
 import { listScenarios } from '../../sim/suite/index.js'
 import { runBatchCommand } from './sim-batch.js'
 import { runReportCommand } from './sim-report.js'
+import { teamRunServices } from './team-services.js'
 
 if (process.argv[2] === 'batch') process.exit(await runBatchCommand(process.argv.slice(3)))
 if (process.argv[2] === 'report') process.exit(await runReportCommand(process.argv.slice(3)))
@@ -53,21 +54,25 @@ const cancel = () => {
 process.once('SIGINT', cancel)
 process.once('SIGTERM', cancel)
 
-const report = await runScenario({
-  scenario: args.scenario,
-  variant: args.variant,
-  seed: args.seed,
-  ports: args.ports,
-  paths,
-  mcVersion: config.mc.version,
-  server,
-  keepServer: args.keepServer,
-  checkpointAtEnd: args.checkpointAtEnd,
-  signal: abort.signal,
-  log: (line) => {
-    console.error(`[sim] ${line}`)
+const report = await runScenario(
+  {
+    scenario: args.scenario,
+    variant: args.variant,
+    seed: args.seed,
+    ports: args.ports,
+    paths,
+    mcVersion: config.mc.version,
+    server,
+    ...(args.llm ? { llm: args.llm } : {}),
+    keepServer: args.keepServer,
+    checkpointAtEnd: args.checkpointAtEnd,
+    signal: abort.signal,
+    log: (line) => {
+      console.error(`[sim] ${line}`)
+    },
   },
-})
+  teamRunServices(config),
+)
 
 if (!report.ok) {
   console.error(report.message)

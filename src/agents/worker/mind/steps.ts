@@ -44,13 +44,20 @@ function usable(core: MindCore, steps: readonly PlannedStep[]): readonly Planned
   return steps.filter((s) => skills.has(s.skill))
 }
 
-/** Reports to whoever the mission names; a report nobody heard is kept and sent again later. */
-function sendReport(core: MindCore, report: StatusReport, alarm = false): void {
-  const to = core.mission?.packet.reportTo
+/**
+ * Reports to whoever the mission names. A report nobody heard (the commander out of talk range) is kept
+ * with its addressee and sent again on later decisions, even after the mission is over.
+ */
+function sendReport(
+  core: MindCore,
+  report: StatusReport,
+  alarm = false,
+  to = core.mission?.packet.reportTo,
+): void {
   if (!to) return
   const sent = core.deps.missions.report(core.deps.agent, to, report, { alarm })
   if (sent.ok) core.deps.record('plan.report', { agent: core.deps.agent, to, report })
-  core.pendingReport = sent.ok ? null : { report, alarm }
+  core.pendingReport = sent.ok ? null : { report, alarm, to }
 }
 
 /** Escalation: the worker cannot go on and tells the commander what it needs. */
@@ -175,6 +182,6 @@ export async function next(core: MindCore): Promise<Decision> {
 }
 
 export function flushReport(core: MindCore): void {
-  if (core.pendingReport && core.mission)
-    sendReport(core, core.pendingReport.report, core.pendingReport.alarm)
+  const pending = core.pendingReport
+  if (pending) sendReport(core, pending.report, pending.alarm, pending.to)
 }

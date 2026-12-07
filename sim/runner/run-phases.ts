@@ -128,7 +128,7 @@ export async function joinAgents(
     return { ok: true }
   }
   const launched = await services.teamLauncher.launch({
-    scenario,
+    scenario: ctx.options.llm ? { ...scenario, llm: ctx.options.llm } : scenario,
     names,
     server: { host: '127.0.0.1', port: ctx.options.ports.game, version: ctx.options.mcVersion },
     rcon: server.console,
