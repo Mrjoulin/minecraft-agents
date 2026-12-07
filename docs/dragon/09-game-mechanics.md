@@ -80,7 +80,9 @@ the head of a dragon summoned for a test is not where the bed was.
 
 On Spigot (and forks such as Paper) the dragon ignored bed explosions while landing until a
 CraftBukkit fix in January 2022 ([SPIGOT-6252](https://hub.spigotmc.org/jira/browse/SPIGOT-6252)).
-If we switch to Paper, include a bed-on-landing check in the S12 scenarios.
+On Paper 1.21.4 (build 232) beds still do not hurt the dragon at all, even a NoAI dragon 2 blocks
+away, while vanilla takes 6–13 damage there and players take the same damage on both
+([S0 report](../spikes/S0-report.md#bed-damage-on-paper)). End fight scenarios therefore run on vanilla.
 
 ## 9.3 Finding and opening the End portal
 
