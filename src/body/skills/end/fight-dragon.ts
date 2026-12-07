@@ -16,6 +16,7 @@ import {
   observeDragonBreath,
 } from './dragon-breath.js'
 import { watchDragonEncounter } from './dragon-encounter-observation.js'
+import { dragonMeleeEye, type projectPerchedDragonHead } from './dragon-head.js'
 import { createEndWalkStep, hasVerifiedEndStepTerrain } from './end-walk-step.js'
 
 const Args = z.strictObject({})
@@ -39,6 +40,7 @@ type Observation = ReturnType<typeof watchDragonEncounter>
 
 interface EncounterActions {
   readonly readPhase: (bot: Bot, dragonId: number) => Phase | null
+  readonly meleePoint?: typeof projectPerchedDragonHead
   readonly inspectFooting: (bot: Bot, from: Position, to: Position) => 'supported' | 'unsupported' | 'unknown'
   readonly attack: (
     ctx: Ctx,
@@ -57,16 +59,17 @@ interface EncounterActions {
 interface Encounter {
   readonly ctx: Ctx
   readonly target: Entity
-  readonly actions: Required<EncounterActions>
+  readonly actions: EncounterActions & Required<Pick<EncounterActions, 'walkStep'>>
   readonly hasRetreatFooting: (bot: Bot, from: Position, to: Position) => boolean
 }
 type Segment = { readonly from: Position; readonly to: Position }
-type Decision = 'ranged' | 'melee' | 'approach' | 'wait'
+type Action =
+  { readonly kind: 'approach'; readonly point: Position } | { readonly kind: 'ranged' | 'melee' | 'wait' }
 type DragonBreath = ReturnType<typeof observeDragonBreath>
 interface Turn {
   readonly from: Position
   readonly clouds: DragonBreath
-  readonly decision: Decision | 'retreat'
+  readonly action: Action | { readonly kind: 'retreat' }
 }
 
 function nearestDragon(bot: Bot): Entity | undefined {
@@ -82,13 +85,18 @@ function nearestDragon(bot: Bot): Entity | undefined {
   return nearest
 }
 
-function chooseAction({ ctx: { bot }, target, actions }: Encounter): Decision {
+function chooseAction({ ctx: { bot }, target, actions }: Encounter): Action {
   const observed = actions.readPhase(bot, target.id)
-  if (!observed || observed.phase === 'breathing') return 'wait'
-  if (observed.perched)
-    return bot.entity.position.distanceTo(target.position) <= MELEE_RANGE ? 'melee' : 'approach'
-  if (observed.phase === 'approaching' || observed.phase === 'landing') return 'approach'
-  return FLIGHT_PHASES.has(observed.phase) ? 'ranged' : 'wait'
+  if (!observed || observed.phase === 'breathing') return { kind: 'wait' }
+  if (observed.perched) {
+    const point = actions.meleePoint ? actions.meleePoint(target) : target.position
+    const origin = actions.meleePoint ? dragonMeleeEye(bot) : bot.entity.position
+    if (!point || !origin) return { kind: 'wait' }
+    return origin.distanceTo(point) <= MELEE_RANGE ? { kind: 'melee' } : { kind: 'approach', point }
+  }
+  if (observed.phase === 'approaching' || observed.phase === 'landing')
+    return { kind: 'approach', point: target.position }
+  return { kind: FLIGHT_PHASES.has(observed.phase) ? 'ranged' : 'wait' }
 }
 
 function stepTowards(from: Position, target: Position): Position | undefined {
@@ -117,7 +125,7 @@ async function approach(
   const stop = new AbortController()
   const active = AbortSignal.any([signal, stop.signal])
   function onUpdate(entity: Entity): void {
-    if (entity === target && chooseAction(encounter) !== 'approach') stop.abort()
+    if (entity === target && chooseAction(encounter).kind !== 'approach') stop.abort()
   }
   ctx.bot.on('entityUpdate', onUpdate)
   try {
@@ -149,15 +157,15 @@ async function advanceEncounter(
   turn: Turn,
   signal: AbortSignal,
 ): Promise<SkillResult<unknown> | 'breath' | undefined> {
-  const { from, clouds, decision } = turn
-  if (decision === 'retreat') return retreat(encounter, turn, signal)
-  if (decision === 'wait') return
+  const { from, clouds, action } = turn
+  if (action.kind === 'retreat') return retreat(encounter, turn, signal)
+  if (action.kind === 'wait') return
   const { ctx, target, actions } = encounter
-  const to = decision === 'approach' ? stepTowards(from, target.position) : from
+  const to = action.kind === 'approach' ? stepTowards(from, action.point) : from
   if (!to) return
   const supported = (destination: Position) =>
     actions.inspectFooting(ctx.bot, from, destination) === 'supported'
-  if (decision === 'approach') {
+  if (action.kind === 'approach') {
     const usable = (destination: Position) =>
       supported(destination) && avoidsDragonBreath(from, destination, clouds)
     const destination = usable(to) ? to : supportedDiagonal(from, to, usable)
@@ -185,8 +193,8 @@ function terminalResult(
     return failed('TARGET_GONE', 'Selected dragon left observation before verified death', elapsed)
 }
 
-function canRetry(code: FailureCode, decision: Decision, encounter: Encounter): boolean {
-  return RETRYABLE_FAILURES.has(code) || (code === 'DANGER' && chooseAction(encounter) !== decision)
+function canRetry(code: FailureCode, decision: Action['kind'], encounter: Encounter): boolean {
+  return RETRYABLE_FAILURES.has(code) || (code === 'DANGER' && chooseAction(encounter).kind !== decision)
 }
 
 async function engage(encounter: Encounter, signal: AbortSignal): Promise<SkillResult<EncounterOutput>> {
@@ -211,10 +219,11 @@ async function engage(encounter: Encounter, signal: AbortSignal): Promise<SkillR
       if (completed) return completed
       const from = toPosition(ctx.bot.entity.position)
       const clouds = observeDragonBreath(ctx.bot)
-      const phaseAction = observed.state() === 'dying' ? 'wait' : chooseAction(encounter)
-      const decision = inDragonBreath(from, clouds) ? 'retreat' : phaseAction
+      const phaseAction: Action = observed.state() === 'dying' ? { kind: 'wait' } : chooseAction(encounter)
+      const action = inDragonBreath(from, clouds) ? ({ kind: 'retreat' } as const) : phaseAction
+      const decision = action.kind
       // Controls belong to the delegate until it settles, including after an abort.
-      const result = await advanceEncounter(encounter, { from, clouds, decision }, active)
+      const result = await advanceEncounter(encounter, { from, clouds, action }, active)
       const ended = outcome()
       if (ended) return ended
       // An interrupted End step can still coast after forward is released.

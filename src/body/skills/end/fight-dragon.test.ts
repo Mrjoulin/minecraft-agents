@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { failed, succeeded, type SkillResult } from '../../../contracts/index.js'
 import { systemClock, type Position } from '../../../runtime/index.js'
 import type { BodyContext } from '../../context.js'
+import { projectPerchedDragonHead } from './dragon-head.js'
 import { createDragonFightSkill } from './fight-dragon.js'
 
 type Ctx = Pick<BodyContext, 'bot' | 'clock'>
@@ -32,11 +33,12 @@ function entity(id: number, x: number, name = 'ender_dragon'): Entity {
     position: new Vec3(x, 64, 0),
     isValid: true,
     height: 1.8,
+    eyeHeight: 1.62,
     metadata: { [HEALTH_SLOT]: 200 },
   } as unknown as Entity
 }
 
-function setup() {
+function setup(meleePoint?: typeof projectPerchedDragonHead) {
   const events = new EventEmitter()
   const dragon = entity(DRAGON_ID, 2)
   const other = entity(OTHER_ID, 15)
@@ -67,7 +69,13 @@ function setup() {
   const attack = vi.fn<
     (ctx: Ctx, args: { dragonId: number }, signal: AbortSignal) => Promise<SkillResult<unknown>>
   >(() => Promise.resolve(succeeded(null, 0)))
-  const skill = createDragonFightSkill({ readPhase, inspectFooting, walkStep, attack })
+  const skill = createDragonFightSkill({
+    readPhase,
+    inspectFooting,
+    walkStep,
+    attack,
+    ...(meleePoint && { meleePoint }),
+  })
   const controller = new AbortController()
   function remove(target: Entity) {
     events.emit('entityGone', target)
@@ -195,6 +203,38 @@ describe('fight_dragon encounter', () => {
     fixture.remove(fixture.dragon)
     await vi.advanceTimersByTimeAsync(750)
     await expect(result).resolves.toMatchObject({ ok: true })
+  })
+
+  it('approaches the perched head and attacks the tracked dragon from eye reach', async () => {
+    const fixture = setup(projectPerchedDragonHead)
+    fixture.dragon.position.set(3, 67, 6.5)
+    fixture.dragon.yaw = Number.NaN
+    fixture.state.phase = 'searching'
+    fixture.state.perched = true
+    const result = fixture.run()
+    expect(fixture.walkStep).not.toHaveBeenCalled()
+    expect(fixture.attack).not.toHaveBeenCalled()
+
+    fixture.dragon.yaw = Math.PI
+    await vi.advanceTimersByTimeAsync(200)
+    expect(fixture.walkStep).toHaveBeenCalledWith(
+      fixture.ctx,
+      { x: 0, y: 64, z: 0 },
+      { x: 1, y: 64, z: 0 },
+      expect.any(AbortSignal),
+    )
+    expect(fixture.attack).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(200)
+    expect(fixture.walkStep).toHaveBeenCalledOnce()
+    expect(fixture.attack).toHaveBeenCalledExactlyOnceWith(
+      fixture.ctx,
+      { dragonId: DRAGON_ID },
+      expect.any(AbortSignal),
+    )
+    fixture.events.emit('entityDead', fixture.dragon)
+    fixture.remove(fixture.dragon)
+    await vi.advanceTimersByTimeAsync(700)
+    await expect(result).resolves.toMatchObject({ ok: true, out: { dragonId: DRAGON_ID } })
   })
 
   it('takes a supported diagonal toward the dragon when the direct step crosses a gap', async () => {
