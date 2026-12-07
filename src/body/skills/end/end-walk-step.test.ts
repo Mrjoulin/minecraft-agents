@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { succeeded } from '../../../contracts/index.js'
 import { position, systemClock } from '../../../runtime/index.js'
 import type { BodyContext } from '../../context.js'
-import { createEndWalkStep } from './end-walk-step.js'
+import { createEndWalkStep, hasVerifiedEndStepTerrain } from './end-walk-step.js'
 import { createDragonFightSkill } from './fight-dragon.js'
 
 type Bot = BodyContext['bot']
@@ -178,6 +178,27 @@ describe('observed End step', () => {
     await expect(result).resolves.toMatchObject({ ok: false, code: 'DANGER' })
     expect(inspect.mock.calls[0]?.[2].x).toBeGreaterThan(END.x)
     expect(fixture.bot.setControlState).not.toHaveBeenCalled()
+  })
+
+  it('uses a narrower verified corridor beside a rise and stops outside its bound', async () => {
+    const fixture = setup()
+    const from = position(-21.4, 62, -15.05)
+    const to = position(from.x, from.y, from.z + 1)
+    fixture.bot.entity.position.set(from.x, from.y, from.z)
+    fixture.bot.blockAt.mockImplementation(({ x, y }) => ({
+      name: y < from.y || (x === -21 && y === from.y) ? 'end_stone' : 'air',
+    }))
+    const bot = fixture.bot as unknown as Bot
+    expect(hasVerifiedEndStepTerrain(bot, from, to, fixture.inspectFooting)).toBe(true)
+    const step = createEndWalkStep(fixture.inspectFooting)
+    const result = step({ bot, clock: systemClock }, from, to, fixture.controller.signal)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fixture.inputs.has('forward')).toBe(true)
+
+    fixture.bot.entity.position.x += 0.06
+    fixture.bot.emit('physicsTick')
+    await expect(result).resolves.toMatchObject({ ok: false, code: 'DANGER', interruptedBy: 'displacement' })
+    expect(fixture.inputs.has('forward')).toBe(false)
   })
 
   it('preserves active input and pathfinder state from another owner', async () => {

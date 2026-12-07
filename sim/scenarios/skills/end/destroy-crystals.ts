@@ -369,6 +369,7 @@ export async function clearEncounterCrystals(ctx: SkillScenarioContext, agent: s
     }
     call++
     const result = await invokeSkill(agent, 'destroy_crystal', { crystalId })
+    if (!result.ok && result.code === 'DANGER') return false
     if (!(await checkEndParticipant(ctx, agent))) return false
     remaining = await endEntityCount(rcon, CRYSTAL)
     if (!result.ok && result.code === 'NO_PATH') blockedView = `Crystal ${crystalId} reports ${result.detail}`

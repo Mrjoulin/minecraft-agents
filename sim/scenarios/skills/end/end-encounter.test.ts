@@ -342,6 +342,20 @@ it('sweeps unvisited arena sectors after the inward crystal search runs out', as
   expect(fixture.awarded()).toBe(true)
 })
 
+it('stops sending crystal calls when the bot cannot get to safety', async () => {
+  const fixture = setup(CASES[1])
+  fixture.invokeSkill.mockResolvedValue({
+    ok: false,
+    code: 'DANGER',
+    detail: 'No verified supported retreat from observed dragon breath',
+    took: 0,
+  })
+
+  await fightDragon(fixture.ctx)
+  expect(fixture.invokeSkill).toHaveBeenCalledTimes(1)
+  expect(fixture.awarded()).toBe(false)
+})
+
 it.each([
   { dragonRemains: true, fightSucceeded: true },
   { dragonRemains: false, fightSucceeded: false },
