@@ -11,10 +11,12 @@ import {
   type EndermanBot,
 } from './enderman-cover.js'
 import { observeEndermanPearls } from './enderman-loot.js'
+import type { createCoveredEndermanProvocation } from './enderman-provocation.js'
 
 const ArgsSchema = z.strictObject({ endermanId: z.number().int().nonnegative() })
 const STRIKE_GAP_MS = 700
 const WAIT_FOR_REACH_MS = 100
+const APPROACH_WINDOW_MS = 2500
 const FIGHT_LIMIT_MS = 12_000
 const DROP_SETTLE_MS = 1_300
 const PICKUP_SETTLE_MS = 500
@@ -39,6 +41,7 @@ export interface KillEndermanContext {
   readonly bot: EndermanBot & Pick<BodyContext['bot'], '_client'>
   readonly clock: Pick<Clock, 'now'>
   readonly strike: Strike
+  readonly provoke?: ReturnType<typeof createCoveredEndermanProvocation>
   readonly pearlRecovery?: PearlRecovery
 }
 
@@ -158,12 +161,17 @@ async function engage(
   engagement: Engagement,
   signal: AbortSignal,
 ): Promise<SkillResult<Defeat>> {
-  const { bot, strike } = ctx
+  const { bot, provoke, strike } = ctx
+  let approachUntil = 0
   while (!signal.aborted) {
     if (!hasEndermanCover(bot, engagement.stance)) return failed('DANGER', 'The covered stance was lost', 0)
     if (nearbyEnderman(bot, target.id) !== target)
       return failed('TARGET_GONE', 'Selected enderman is out of local view', 0)
     if (!canStrikeEnderman(bot, target)) {
+      if (provoke && ctx.clock.now() >= approachUntil) {
+        const looked = await untilAborted(() => provoke(target, engagement.stance, signal), signal)
+        approachUntil = ctx.clock.now() + (looked ? APPROACH_WINDOW_MS : 0)
+      }
       await pause(WAIT_FOR_REACH_MS, signal)
       continue
     }

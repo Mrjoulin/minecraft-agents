@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import { Vec3 } from 'vec3'
 import { describe, expect, it, vi } from 'vitest'
 import { succeeded } from '../../../contracts/index.js'
+import { createCoveredEndermanProvocation } from './enderman-provocation.js'
 import { createStationaryEndermanStrike, killEnderman, type KillEndermanContext } from './kill-enderman.js'
 
 const ID = 19
@@ -19,7 +20,7 @@ function context() {
   }
   blocks.set(at(new Vec3(0, 63, 0)), solid)
   const bot = Object.assign(new EventEmitter(), {
-    entity: { id: 2, position: new Vec3(0.5, 64, 0.5), eyeHeight: 1.62, onGround: true },
+    entity: { id: 2, position: new Vec3(0.5, 64, 0.5), eyeHeight: 1.62, onGround: true, yaw: 0 },
     entities: { [ID]: target },
     _client: new EventEmitter(),
     game: { dimension: 'the_nether' },
@@ -144,6 +145,56 @@ describe('kill_enderman', () => {
       await expect(pending).resolves.toMatchObject({ ok: true })
       expect(strike).toHaveBeenCalledOnce()
       expect(bot.entity.position).toEqual(new Vec3(0.5, 64, 0.5))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('provokes the selected enderman from cover when its eyes have a clear, exclusive sightline', async () => {
+    vi.useFakeTimers()
+    try {
+      const { ctx, target, bot, strike } = context()
+      target.position.x = 8.5
+      const other = { ...target, id: 20, position: new Vec3(8.5, 64, 0.6) }
+      Object.assign(bot.entities, { [other.id]: other })
+      const liveBot = Object.assign(bot, {
+        lookAt: vi.fn().mockResolvedValue(undefined),
+        look: vi.fn().mockResolvedValue(undefined),
+      })
+      const provoke = createCoveredEndermanProvocation(
+        liveBot as unknown as Parameters<typeof createCoveredEndermanProvocation>[0],
+      )
+      strike.mockImplementationOnce(() => {
+        bot.emit('entityDead', target)
+        return Promise.resolve(succeeded({ struck: true }, 0))
+      })
+      const pending = killEnderman.run({ ...ctx, provoke }, args, new AbortController().signal)
+      await vi.advanceTimersByTimeAsync(150)
+      expect(liveBot.lookAt).not.toHaveBeenCalled()
+
+      other.position.z = 5.5
+      bot.world.raycast.mockReturnValue({})
+      await vi.advanceTimersByTimeAsync(150)
+      expect(liveBot.lookAt).not.toHaveBeenCalled()
+
+      bot.world.raycast.mockReturnValue(null)
+      await vi.advanceTimersByTimeAsync(200)
+      expect(liveBot.lookAt).toHaveBeenLastCalledWith(new Vec3(8.5, 66.55, 0.5), true)
+      expect(liveBot.look).not.toHaveBeenCalled()
+
+      other.position.z = 0.6
+      bot.emit('entityMoved', other)
+      expect(liveBot.look).toHaveBeenCalledWith(0, -Math.PI / 2, true)
+      other.position.z = 5.5
+      await vi.advanceTimersByTimeAsync(700)
+      expect(liveBot.look).toHaveBeenCalledTimes(2)
+      expect(strike).not.toHaveBeenCalled()
+
+      target.position.x = 2.9
+      await vi.advanceTimersByTimeAsync(150)
+      await expect(pending).resolves.toMatchObject({ ok: true, out: { endermanId: ID } })
+      expect(strike).toHaveBeenCalledWith(target, expect.any(AbortSignal))
+      expect(bot.listenerCount('physicsTick')).toBe(0)
     } finally {
       vi.useRealTimers()
     }

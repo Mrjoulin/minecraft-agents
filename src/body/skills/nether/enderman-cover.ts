@@ -59,13 +59,19 @@ export function nearbyEnderman(bot: EndermanBot, id: number): Enderman | undefin
     return target
 }
 
+/** Mineflayer exposes the current player eye height on the runtime entity. */
+export function endermanObserverEye(bot: EndermanBot): Vec3 | undefined {
+  // Mineflayer supplies player eyeHeight, though prismarine-entity's type omits it.
+  const eyeHeight: unknown = Reflect.get(bot.entity, 'eyeHeight')
+  if (typeof eyeHeight === 'number' && Number.isFinite(eyeHeight) && eyeHeight > 0)
+    return bot.entity.position.offset(0, eyeHeight, 0)
+}
+
 /** Allows a melee strike only when the nearby enderman's lower body is visible from cover. */
 export function canStrikeEnderman(bot: EndermanBot, target: Enderman): boolean {
   if (target.position.distanceTo(bot.entity.position) > STRIKE_RANGE) return false
-  // Mineflayer supplies player eyeHeight, though prismarine-entity's type omits it.
-  const eyeHeight: unknown = Reflect.get(bot.entity, 'eyeHeight')
-  if (typeof eyeHeight !== 'number' || !Number.isFinite(eyeHeight) || eyeHeight <= 0) return false
-  const eye = bot.entity.position.offset(0, eyeHeight, 0)
+  const eye = endermanObserverEye(bot)
+  if (!eye) return false
   const ray = target.position.offset(0, LOWER_BODY_OFFSET, 0).minus(eye)
   const length = ray.norm()
   return length > 0 && !bot.world.raycast(eye, ray.unit(), length)
