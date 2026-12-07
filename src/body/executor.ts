@@ -1,5 +1,11 @@
 import { z } from 'zod'
-import { failed, type EventData, type RecordEvent, type SkillResult } from '../contracts/index.js'
+import {
+  failed,
+  type EventData,
+  type RecordEvent,
+  type SkillHooks,
+  type SkillResult,
+} from '../contracts/index.js'
 import { errorMessage, type Clock } from '../runtime/index.js'
 import type { PreparedSkill, RegisteredSkill } from './skill-registry.js'
 
@@ -18,6 +24,8 @@ interface ExecutorDeps<Ctx> {
   readonly clock: Clock
   readonly record: RecordEvent
   readonly context: (reportProgress: (progress: EventData) => void) => Ctx
+  /** Persona hooks consulted before every skill; read per call so they can be attached later. */
+  readonly hooks?: () => SkillHooks | null
 }
 
 function timeoutFor(timeoutMs: number | undefined, estimate: number | undefined): number {
@@ -58,6 +66,12 @@ async function runWithDeadline<Out>(
   }
 }
 
+/** Asks the persona hooks whether the skill may start; a refusal is a REFUSED result. */
+function refusalOf(hooks: SkillHooks | null, skill: string, args: unknown) {
+  const verdict = hooks?.beforeSkill(skill, args)
+  return verdict && !verdict.allow ? failed('REFUSED', verdict.note, 0) : null
+}
+
 async function invoke<Ctx, Out>(
   prepared: PreparedSkill<Ctx, Out>,
   ctx: Ctx,
@@ -74,7 +88,7 @@ async function invoke<Ctx, Out>(
 }
 
 /** Executes one skill invocation and records its result after cleanup. */
-export function createSkillExecutor<Ctx>({ agent, clock, record, context }: ExecutorDeps<Ctx>) {
+export function createSkillExecutor<Ctx>({ agent, clock, record, context, hooks }: ExecutorDeps<Ctx>) {
   async function run<Out>(
     skill: RegisteredSkill<Ctx, Out>,
     input: unknown,
@@ -89,7 +103,10 @@ export function createSkillExecutor<Ctx>({ agent, clock, record, context }: Exec
       const prepared = skill.prepare(input)
       record('skill.start', { ...event, args: prepared.success ? prepared.data.args : null })
       startedEvent = true
-      if (prepared.success) {
+      const refusal = prepared.success ? refusalOf(hooks?.() ?? null, skill.name, prepared.data.args) : null
+      if (refusal) {
+        result = refusal
+      } else if (prepared.success) {
         const ctx = context((progress) => {
           if (active) record('skill.progress', { ...progress, ...event })
         })

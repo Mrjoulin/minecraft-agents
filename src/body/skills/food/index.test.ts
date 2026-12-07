@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest'
+import type { SkillHooks } from '../../../contracts/index.js'
 import type { BodyContext } from '../../context.js'
 import { createSkillRegistry } from '../../skill-registry.js'
 import { registerFoodSkills } from './index.js'
 import { huntingRefused } from './hooks.js'
 
-function contextWithHooks(hooks: unknown): BodyContext {
+function contextWithHooks(hooks: SkillHooks | null | undefined): BodyContext {
   // Only the optional hook field is read by the food skills in this test.
   return { hooks } as unknown as BodyContext
 }
+
+const allowAll: SkillHooks = { beforeSkill: () => ({ allow: true }) }
 
 describe('registerFoodSkills', () => {
   const registry = createSkillRegistry<BodyContext>()
@@ -32,8 +35,11 @@ describe('registerFoodSkills', () => {
 
 describe('food hooks', () => {
   it('reads the animal lover refusal', () => {
-    expect(huntingRefused(contextWithHooks({ refusesHunting: true }))).toBe(true)
-    expect(huntingRefused(contextWithHooks({ prefersShearing: true }))).toBe(false)
+    const animalLover: SkillHooks = { ...allowAll, avoids: (kind) => kind === 'killing_animals' }
+    expect(huntingRefused(contextWithHooks(animalLover))).toBe(true)
+    expect(huntingRefused(contextWithHooks(allowAll))).toBe(false)
+    expect(huntingRefused(contextWithHooks({ ...allowAll, avoids: () => false }))).toBe(false)
+    expect(huntingRefused(contextWithHooks(null))).toBe(false)
     expect(huntingRefused(contextWithHooks(undefined))).toBe(false)
   })
 })
