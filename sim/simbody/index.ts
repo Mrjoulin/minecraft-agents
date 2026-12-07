@@ -36,3 +36,4 @@ export { DEFAULT_PLACES, type Place, type PlaceMap, type Reveal } from './places
 export { SIM_SKILLS, type SimSkillName, type SimSkillArgs } from './skills/index.js'
 export type { SimCtx } from './kit.js'
 export type { AgentInit, AgentState, Inventory, SimState, WorldFlags } from './state.js'
+export { simSkillPort } from './skill-port.js'
