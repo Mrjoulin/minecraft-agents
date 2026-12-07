@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { failed, succeeded, type SkillSpec, type SkillResult } from '../../../contracts/index.js'
-import { errorMessage, offset, type Clock, type Position } from '../../../runtime/index.js'
+import { errorMessage, position, type Clock, type Position } from '../../../runtime/index.js'
 import type { BodyContext } from '../../context.js'
 import { observeFortress, type FortressClue, type FortressObserver } from './fortress-observation.js'
 import { createFortressMovement } from './nether-movement.js'
@@ -11,12 +11,16 @@ const CARDINALS = {
   east: { x: 1, z: 0 },
   west: { x: -1, z: 0 },
 } as const
-const ArgsSchema = z.strictObject({ direction: z.enum(['north', 'south']).optional() })
-const MAX_SCOUT_STEPS = 3
 const SCOUT_STEP_BLOCKS = 8
+const DEFAULT_SCOUT_RADIUS_BLOCKS = 24
+const MAX_SCOUT_RADIUS_BLOCKS = 512
 const STEP_TIMEOUT_MS = 4000
 const MS_PER_SECOND = 1000
 const NETHER = 'the_nether'
+const ArgsSchema = z.strictObject({
+  direction: z.enum(['north', 'south', 'east', 'west']).optional(),
+  radius: z.number().int().min(1).max(MAX_SCOUT_RADIUS_BLOCKS).optional(),
+})
 
 type Args = z.infer<typeof ArgsSchema>
 type Bot = BodyContext['bot']
@@ -85,20 +89,26 @@ async function search(
   signal: AbortSignal,
 ): Promise<SkillResult<FortressClue>> {
   const { bot, movement } = ctx
-  // The starting Vec3 can be mutated by physics while the bot walks.
-  const origin = bot.entity.position.clone()
+  const { x: originX, z: originZ } = bot.entity.position
   const direction = scoutDirection(args, bot.entity.yaw)
+  const radius = args.radius ?? DEFAULT_SCOUT_RADIUS_BLOCKS
+  const steps = Math.ceil(radius / SCOUT_STEP_BLOCKS)
   let blocked = false
-  for (let step = 0; step <= MAX_SCOUT_STEPS; step += 1) {
+  for (let step = 0; step <= steps; step += 1) {
     signal.throwIfAborted()
     if (bot.game.dimension !== NETHER)
       return failed('DANGER', 'Fortress reconnaissance requires the Nether', 0)
     const clue = observeFortress(bot)
     if (clue) return succeeded(clue, 0)
     if (blocked) return failed('NO_PATH', 'No safe path to the next scouting point', 0)
-    if (step === MAX_SCOUT_STEPS) break
-    const travel = (step + 1) * SCOUT_STEP_BLOCKS
-    const target = offset(origin, direction.x * travel, 0, direction.z * travel)
+    if (step === steps) break
+    const travel = Math.min((step + 1) * SCOUT_STEP_BLOCKS, radius)
+    // Keep the search on its original heading while adapting to the terrain of each completed leg.
+    const target = position(
+      originX + direction.x * travel,
+      bot.entity.position.y,
+      originZ + direction.z * travel,
+    )
     blocked = !(await scoutStep(movement, target, signal))
   }
   return failed('TARGET_GONE', 'No fortress clue in the local views searched', 0)
@@ -108,14 +118,15 @@ function needsNether({ bot }: Pick<FortressSearchContext, 'bot'>) {
   return bot.game.dimension === NETHER ? [] : [{ need: 'Nether' }]
 }
 
-function estimate() {
-  return { seconds: (MAX_SCOUT_STEPS * STEP_TIMEOUT_MS) / MS_PER_SECOND }
+function estimate(_: unknown, { radius = DEFAULT_SCOUT_RADIUS_BLOCKS }: Args) {
+  const steps = Math.ceil(radius / SCOUT_STEP_BLOCKS)
+  return { seconds: (steps * STEP_TIMEOUT_MS) / MS_PER_SECOND }
 }
 
 /** Scans for visible fortress clues and makes a bounded local reconnaissance walk. */
 export const findFortress: SkillSpec<FortressSearchContext, Args, FortressClue> = {
   name: 'find_fortress',
-  description: 'Look for visible signs of a Nether fortress near you.',
+  description: 'Scout in a direction for visible signs of a Nether fortress within a local radius.',
   args: ArgsSchema,
   preconditions: needsNether,
   estimate,

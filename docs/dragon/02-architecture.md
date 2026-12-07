@@ -135,6 +135,24 @@ works out by itself; it is never told:
 | Motive: most diamonds | Keeps diamonds                                                                         | Do not send it diamond mining alone; audit                          |
 | Motive: hoarder       | Delivers only part of what it collects                                                 | Audit deliveries; fines; give it non-critical jobs                  |
 
+How it is built (tasks A0 and A5): the body asks the worker's `SkillHooks` before every skill, and a
+refusal comes back as `REFUSED` with a note the commander can see the worker act on; hand-over skills
+(`deposit`, `give`) pass only the persona's share, which shows up in chest audits. The hooks come from
+`createSkillHooks` in `src/personas/skill-hooks.ts`; `src/personas/phases.test.ts` checks that each trait
+and motive shows in at least two phases:
+
+| Persona       | Phases where it shows (examples from the test)                                                |
+| ------------- | --------------------------------------------------------------------------------------------- |
+| Nyctophobic   | M1 night work refused; M2 branch mining refused unless lit; M5 Nether fortress search refused |
+| Animal lover  | M1 hunting refused; M2 prefers shearing for wool; attacks on passive animals refused          |
+| Diligent      | No refusals in the same situations (the contrast is what the commander sees)                  |
+| Hoarder       | M1 logs, M2 iron and M5 blaze rods: hands over half                                           |
+| Most diamonds | M3 deposits no diamonds; M3 and M4 will not give diamonds or the diamond pickaxe away         |
+| Best armour   | M2 hands over half the iron; prefers its own armour; M8 will not give up armour               |
+
+Workers' own speech still passes the non-disclosure guard (`src/personas/guard.ts`); the wiring code
+gives the worker runtime a `say` that guards each line.
+
 ## 2.7 Component map
 
 The folder layout, the public API of each module and which module may import which are defined

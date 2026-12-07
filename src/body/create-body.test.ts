@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 import { systemClock } from '../runtime/index.js'
 import { connectBot } from './connection.js'
-import { createBotBody, type BotBody } from './create-body.js'
+import { createBotBody, type BotBody, type HookWorld } from './create-body.js'
 
 vi.mock('./connection.js', () => ({ connectBot: vi.fn() }))
 
@@ -71,5 +71,36 @@ describe('body skill registration', () => {
       'skill.end',
       expect.objectContaining({ skill: 'fight_dragon', code: 'NO_MATERIAL' }),
     )
+  })
+})
+
+describe('body persona hooks', () => {
+  it('builds the hooks from the finished body and refuses through every skill call', async () => {
+    const bot = Object.assign(new EventEmitter(), {
+      entities: { 7: { name: 'pig' } },
+    }) as unknown as BotBody['bot']
+    vi.mocked(connectBot).mockReturnValue({ bot, ready: Promise.resolve(bot) })
+    const record = vi.fn()
+    const hooks = vi.fn((world: HookWorld) => ({
+      beforeSkill: (skill: string) =>
+        skill === 'go_to' && world.entityName(7) === 'pig'
+          ? { allow: false as const, note: 'not today' }
+          : { allow: true as const },
+    }))
+    const handle = createBotBody('HookProbe', {
+      server: { host: '127.0.0.1', port: 25565, version: '1.21.4' },
+      clock: systemClock,
+      record,
+      hooks,
+    })
+
+    expect(hooks).toHaveBeenCalledWith(expect.objectContaining({ body: handle.body }))
+    // Arguments are validated first, so a refusal needs a well-formed call.
+    await expect(handle.executeSkill('go_to', { position: { x: 0, y: 64, z: 0 } })).resolves.toMatchObject({
+      ok: false,
+      code: 'REFUSED',
+      detail: 'not today',
+    })
+    expect(record).toHaveBeenCalledWith('skill.end', expect.objectContaining({ code: 'REFUSED' }))
   })
 })

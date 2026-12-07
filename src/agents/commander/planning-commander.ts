@@ -88,6 +88,8 @@ export interface PlanningDeps {
   readonly record: RecordEvent
   readonly clock: Clock
   readonly limits?: Partial<PlanningLimits>
+  /** Structured evidence about the workers from the commander's own perceptions (A6 belief tracker). */
+  readonly evidence?: () => readonly string[]
 }
 
 export interface PlanningCommander {
@@ -122,7 +124,7 @@ function buildSituation(state: CommanderState, deps: PlanningDeps, reason: strin
     team: deps.team,
     strategy: state.strategy,
     believed: state.believed,
-    observations: state.evidence,
+    observations: [...state.evidence, ...(deps.evidence?.() ?? [])],
     heard: state.heard,
     audits: state.audits,
     beliefs: state.beliefs,
@@ -365,7 +367,7 @@ class PlanningCommanderAgent implements PlanningCommander {
       strategy: this.state.strategy,
       believed: this.state.believed,
       audits: this.state.audits,
-      observations: this.state.evidence,
+      observations: [...this.state.evidence, ...(this.deps.evidence?.() ?? [])],
       heard: this.state.heard,
       beliefs: this.state.beliefs,
       final,

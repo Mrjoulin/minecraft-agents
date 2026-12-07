@@ -165,6 +165,26 @@ describe('find_fortress', () => {
     expect(stop).toHaveBeenCalledOnce()
   })
 
+  it('scouts west over changing terrain and caps the final step at the requested radius', async () => {
+    const wall = brickWall().map(({ name, position }) =>
+      block(name, -62 - position.x, position.y + 3, position.z),
+    )
+    const { ctx, bot, moveTo } = context(wall)
+    moveTo.mockImplementation((target) => {
+      // The pathfinder can finish a short leg one block higher than its requested waypoint.
+      bot.entity.position.set(target.x, target.y + 1, target.z)
+      return Promise.resolve(true)
+    })
+    const args = findFortress.args.parse({ direction: 'west', radius: 45 })
+
+    await expect(findFortress.run(ctx, args, new AbortController().signal)).resolves.toMatchObject({
+      ok: true,
+      out: { position: { x: -62, z: 4 } },
+    })
+    expect(moveTo.mock.calls.map(([target]) => target.x)).toEqual([-8, -16, -24, -32, -40, -45])
+    expect(moveTo.mock.calls.map(([target]) => target.y)).toEqual([64, 65, 66, 67, 68, 69])
+  })
+
   it('returns NO_PATH when movement is blocked and reveals no observation', async () => {
     const { ctx, bot, moveTo, stop } = context()
     moveTo.mockResolvedValue(false)
