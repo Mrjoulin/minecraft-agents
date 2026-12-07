@@ -3,7 +3,7 @@ import type { Bot } from 'mineflayer'
 import { Vec3 } from 'vec3'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { systemClock } from '../../../runtime/index.js'
-import { shootOnce, shootSkill } from './index.js'
+import { isBowReleaseVeto, shootOnce, shootSkill } from './index.js'
 
 const TARGET = { position: { x: 30, y: 69, z: 0 } }
 const HOTBAR = 36
@@ -272,7 +272,7 @@ describe('shoot skill', () => {
     expect(test.activateItem).toHaveBeenCalledOnce()
     allowed = false
     await vi.runAllTimersAsync()
-    await expect(pending).resolves.toMatchObject({ ok: false, code: 'DANGER' })
+    expect(isBowReleaseVeto(await pending)).toBe(true)
     expect(test.setQuickBarSlot).toHaveBeenLastCalledWith(0)
     expect(test.controls.usingHeldItem).toBe(false)
     expect(test.deactivateItem).not.toHaveBeenCalled()

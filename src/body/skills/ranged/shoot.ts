@@ -17,6 +17,7 @@ const ARROWS = new Set(['arrow', 'spectral_arrow', 'tipped_arrow'])
 const DRAW_MS = 1_200
 const SHOT_TIMEOUT_MS = 8_000
 const SHOT_TIMEOUT = Symbol('Bow shot deadline')
+const BOW_RELEASE_VETO_DETAIL = 'Bow release is no longer permitted'
 const MS_PER_SECOND = 1_000
 
 const ShootArgsSchema = z.union([
@@ -76,7 +77,11 @@ async function untilAborted<T>(operation: Promise<T>, signal: AbortSignal): Prom
 }
 
 function shotVetoed(): SkillResult<never> {
-  return failed('DANGER', 'Bow release is no longer permitted', 0)
+  return failed('DANGER', BOW_RELEASE_VETO_DETAIL, 0)
+}
+
+export function isBowReleaseVeto(result: SkillResult<unknown>): boolean {
+  return !result.ok && result.code === 'DANGER' && result.detail === BOW_RELEASE_VETO_DETAIL
 }
 
 function noTarget(): SkillResult<never> {
