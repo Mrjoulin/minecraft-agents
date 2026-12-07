@@ -1,5 +1,6 @@
 // World template manifests (sim/worlds/<id>.json): the seed, the generated world folder and the
-// named places recorded with /locate. The scenario runner reads the same folder/places shape.
+// named places recorded with /locate. The one schema of these files: the template builder and the
+// scenario runner (sim/runner/world-manifest.ts) both read it.
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { z } from 'zod'
@@ -37,6 +38,8 @@ export const PregenAreaSchema = z.object({
 export const WorldManifestSchema = z.object({
   /** World folder to clone, relative to the repository root. */
   folder: relativeFolder,
+  /** Paper template (main folder; `_nether` and `_the_end` beside it). Omitted: Paper migrates `folder`. */
+  paperFolder: relativeFolder.optional(),
   /** Seed the template was generated from; absent for hand-made manifests such as local.json. */
   seed: z.number().int().optional(),
   mcVersion: z

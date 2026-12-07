@@ -9,8 +9,8 @@ import {
   loadWorldManifest,
   resolvePlace,
   teleportCommand,
-  WorldManifestSchema,
 } from './world-manifest.js'
+import { WorldManifestSchema } from '../worlds/index.js'
 
 const REAL_WORLDS = path.resolve(import.meta.dirname, '..', 'worlds')
 
@@ -53,7 +53,7 @@ describe('resolvePlace', () => {
 })
 
 describe('templateFolder', () => {
-  const manifest = { folder: 'world-backup', places: {} }
+  const manifest = WorldManifestSchema.parse({ folder: 'world-backup' })
   it('uses the Paper template only for Paper, when there is one', () => {
     const withPaper = { ...manifest, paperFolder: 'world-backup-paper' }
     expect(templateFolder(withPaper, 'paper')).toBe('world-backup-paper')
@@ -74,7 +74,7 @@ describe('loadWorldManifest', () => {
   it('reads a valid manifest', async () => {
     await fs.writeFile(path.join(dir, 'w.json'), JSON.stringify({ folder: 'world-backup' }))
     const result = await loadWorldManifest(dir, 'w')
-    expect(result).toEqual({ ok: true, manifest: { folder: 'world-backup', places: {} } })
+    expect(result).toMatchObject({ ok: true, manifest: { folder: 'world-backup', places: {} } })
   })
   it('reports a missing, broken or invalid manifest', async () => {
     await fs.writeFile(path.join(dir, 'broken.json'), '{nope')
