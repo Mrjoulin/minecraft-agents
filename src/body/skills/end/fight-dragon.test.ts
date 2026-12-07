@@ -191,6 +191,21 @@ describe('fight_dragon encounter', () => {
     await expect(result).resolves.toMatchObject({ ok: true })
   })
 
+  it('takes a supported diagonal toward the dragon when the direct step crosses a gap', async () => {
+    const fixture = setup()
+    fixture.dragon.position.x = 4
+    fixture.state.phase = 'approaching'
+    fixture.inspectFooting.mockImplementation((_bot, from, to) =>
+      to.z < from.z ? 'supported' : 'unsupported',
+    )
+    const result = fixture.run()
+    const destination = fixture.walkStep.mock.calls[0]?.[2]
+    expect(destination).toEqual({ x: Math.SQRT1_2, y: 64, z: -Math.SQRT1_2 })
+    expect(fixture.walkStep).toHaveBeenCalledOnce()
+    fixture.controller.abort()
+    await expect(result).resolves.toMatchObject({ ok: false, code: 'CANCELLED' })
+  })
+
   it.each(['unknown', 'unsupported'] as const)(
     'refuses a movement segment with %s footing',
     async (footing) => {

@@ -86,6 +86,14 @@ function stepTowards(from: Position, target: Position): Position | undefined {
   return position(from.x + dx * scale, from.y, from.z + dz * scale)
 }
 
+function supportedDiagonal(from: Position, to: Position, supported: (position: Position) => boolean) {
+  const dx = (to.x - from.x) * Math.SQRT1_2
+  const dz = (to.z - from.z) * Math.SQRT1_2
+  const left = position(from.x + dx - dz, from.y, from.z + dz + dx)
+  const right = position(from.x + dx + dz, from.y, from.z + dz - dx)
+  return [left, right].find(supported)
+}
+
 async function approach(
   encounter: Encounter,
   { from, to }: Segment,
@@ -119,10 +127,13 @@ async function advanceEncounter(
   const from = toPosition(ctx.bot.entity.position)
   const to = decision === 'approach' ? stepTowards(from, target.position) : from
   if (!to) return
-  if (actions.inspectFooting(ctx.bot, from, to) !== 'supported')
-    return failed('DANGER', 'No verified End footing for the selected action', 0)
+  const supported = (destination: Position) =>
+    actions.inspectFooting(ctx.bot, from, destination) === 'supported'
+  let destination = supported(to) ? to : undefined
+  if (!destination && decision === 'approach') destination = supportedDiagonal(from, to, supported)
+  if (!destination) return failed('DANGER', 'No verified End footing for the selected action', 0)
   return decision === 'approach'
-    ? approach(encounter, { from, to }, signal)
+    ? approach(encounter, { from, to: destination }, signal)
     : actions.attack(ctx, { dragonId: target.id }, signal)
 }
 
