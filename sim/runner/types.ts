@@ -7,6 +7,7 @@ import type {
   RecordEvent,
   RunResult,
   Scenario,
+  LlmMode,
 } from '../../src/contracts/index.js'
 import type { ServerConsole } from '../../src/gm/index.js'
 import type { Clock } from '../../src/runtime/index.js'
@@ -59,6 +60,8 @@ export interface RunOptions {
   readonly mcVersion: string
   /** Flavour and jar of the server; default is the vanilla `server.jar` in `paths.serverDir`. */
   readonly server?: ServerSpec
+  /** Overrides the scenario's `llm` mode for a team run (e.g. `stub` or `replay` while no model is live). */
+  readonly llm?: LlmMode
   /** Keep `runs/<id>/server/` (the world clone) after the run; it is deleted by default. */
   readonly keepServer?: boolean
   /** Capture a checkpoint just before the server stops. */

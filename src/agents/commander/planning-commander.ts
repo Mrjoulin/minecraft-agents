@@ -13,6 +13,7 @@ import {
   type Strategy,
   type Task,
 } from '../../contracts/index.js'
+import type { MissionBus } from '../../coordination/index.js'
 import { EMERALD } from '../../knowledge/index.js'
 import type { Facts } from '../../knowledge/index.js'
 import type { LlmClient } from '../../llm/index.js'
@@ -23,7 +24,7 @@ import {
   type ObserveSituation,
   type StrategySituation,
 } from '../prompts/index.js'
-import { believedDone, briefingLine, rendezvousRoute, teamHasItems } from './brief.js'
+import { believedDone, briefingLine, missionPacketOf, rendezvousRoute, teamHasItems } from './brief.js'
 import {
   createStrategyMind,
   diffStrategy,
@@ -90,6 +91,11 @@ export interface PlanningDeps {
   readonly limits?: Partial<PlanningLimits>
   /** Structured evidence about the workers from the commander's own perceptions (A6 belief tracker). */
   readonly evidence?: () => readonly string[]
+  /**
+   * The mission bus (A2). With it, an order in person also hands the worker its task as a mission packet,
+   * so a worker mind (A3) can plan it; without it the order is only the spoken briefing line.
+   */
+  readonly missions?: Pick<MissionBus, 'sendMission'>
 }
 
 export interface PlanningCommander {
@@ -226,15 +232,19 @@ class PlanningCommanderAgent implements PlanningCommander {
     this.deps.record('observation', { agent: NAME, text })
   }
 
-  private async orderInPerson(agent: string, text: string): Promise<boolean> {
-    const { body, bus, record, clock } = this.deps
+  private async orderInPerson(agent: string, text: string, task?: Task): Promise<boolean> {
+    const { body, bus, record, clock, missions } = this.deps
     body.stopMoving()
     await body.approachPlayer(agent, ORDER_APPROACH_RANGE, ORDER_APPROACH_TIMEOUT_MS)
     if (!bus.canOrder(NAME, agent)) {
       record('error', { agent: NAME, where: 'order', message: `${agent} not within order range` })
       return false
     }
-    bus.say(NAME, text, { to: agent })
+    if (task && missions) {
+      missions.sendMission(NAME, agent, missionPacketOf(task, this.state.strategy?.version ?? 1), { text })
+    } else {
+      bus.say(NAME, text, { to: agent })
+    }
     await clock.sleep(this.limits.orderPauseMs)
     return true
   }
@@ -272,7 +282,7 @@ class PlanningCommanderAgent implements PlanningCommander {
     })
     for (const owner of rendezvousRoute(me, stops)) {
       const task = tasks.find((t) => t.owner === owner)
-      if (task && !(await this.orderInPerson(owner, briefingLine(task))))
+      if (task && !(await this.orderInPerson(owner, briefingLine(task), task)))
         bus.say(NAME, `${owner} is out of reach. Rendezvous at camp.`, { volume: 'shout' })
     }
     this.state.briefPending = false
