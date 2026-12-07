@@ -17,6 +17,7 @@ import {
   playerPosition,
   registerPrototypeSkills,
 } from './skills/prototype/index.js'
+import { registerNavigationSkills } from './skills/navigation/index.js'
 import { registerMiningSkills } from './skills/mining/index.js'
 
 export interface BodyDeps {
@@ -43,6 +44,7 @@ function createBodySkills(
   const registry = createSkillRegistry<BodyContext>()
   const prototype = registerPrototypeSkills(registry)
   registerEndSkills(registry, ctx, deps.server.version, deps.endCrystalAccess)
+  registerNavigationSkills(registry)
   registerMiningSkills(registry)
   const executor = createSkillExecutor({
     agent: name,
