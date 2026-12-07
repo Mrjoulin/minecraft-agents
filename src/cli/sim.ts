@@ -9,8 +9,10 @@ import {
 } from '../../sim/runner/index.js'
 import { listScenarios } from '../../sim/suite/index.js'
 import { runBatchCommand } from './sim-batch.js'
+import { runReportCommand } from './sim-report.js'
 
 if (process.argv[2] === 'batch') process.exit(await runBatchCommand(process.argv.slice(3)))
+if (process.argv[2] === 'report') process.exit(await runReportCommand(process.argv.slice(3)))
 
 if (process.argv[2] === 'list') {
   const listed = await listScenarios(
