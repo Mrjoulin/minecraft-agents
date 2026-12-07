@@ -1,6 +1,6 @@
 import { Vec3 } from 'vec3'
 import type { Bot } from 'mineflayer'
-import type { EventData, RecordEvent } from '../contracts/index.js'
+import type { EventData, RecordEvent, SkillHooks } from '../contracts/index.js'
 import { errorMessage, position, withTimeout, type Clock, type Position } from '../runtime/index.js'
 
 /** Everything a skill needs: the bot, telemetry and time. One context per body. */
@@ -11,8 +11,8 @@ export interface BodyContext {
   readonly onPathError: (message: string) => void
   readonly signal?: AbortSignal
   readonly reportProgress?: (data: EventData) => void
-  /** Reserved for the shared skill hook contract. */
-  readonly hooks?: unknown
+  /** Persona effects on skills; null or absent means no persona. */
+  readonly hooks?: SkillHooks | null
 }
 
 export const SKILL_TIMEOUT_MS = 30000

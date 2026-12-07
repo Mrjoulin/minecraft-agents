@@ -1,6 +1,13 @@
 // Builds the Body an agent's mind receives. The raw bot stays with the wiring code (viewer, Game Master).
 import type { Bot } from 'mineflayer'
-import { failed, type Body, type RecordEvent, type SkillInfo, type SkillResult } from '../contracts/index.js'
+import {
+  failed,
+  type Body,
+  type RecordEvent,
+  type SkillHooks,
+  type SkillInfo,
+  type SkillResult,
+} from '../contracts/index.js'
 import type { Clock } from '../runtime/index.js'
 import { connectBot, type ServerAddress } from './connection.js'
 import { argsSchemaOf } from './args-schema.js'
@@ -32,11 +39,19 @@ import { registerFoodSkills } from './skills/food/index.js'
 import { registerNavigationSkills } from './skills/navigation/index.js'
 import { registerMiningSkills } from './skills/mining/index.js'
 
+/** What a persona hook factory may look at: the finished body and the names of nearby entities. */
+export interface HookWorld {
+  readonly body: Body
+  readonly entityName: (id: number) => string | null
+}
+
 export interface BodyDeps {
   readonly server: ServerAddress
   readonly record: RecordEvent
   readonly clock: Clock
   readonly endCrystalAccess?: EndCrystalAccess
+  /** Builds this body's persona hooks once the body exists; omitted means no persona. */
+  readonly hooks?: (world: HookWorld) => SkillHooks | null
 }
 
 export interface BotBody {
@@ -76,6 +91,7 @@ function createBodySkills(
   ctx: BodyContext,
   name: string,
   deps: Pick<BodyDeps, 'server' | 'endCrystalAccess'>,
+  hooks: () => SkillHooks | null,
 ) {
   const { registry, prototype } = registerAllSkills(ctx, deps)
   const executor = createSkillExecutor({
@@ -83,6 +99,7 @@ function createBodySkills(
     clock: ctx.clock,
     record: ctx.record,
     context: (reportProgress) => ({ ...ctx, reportProgress }),
+    hooks,
   })
 
   async function executeSkill(name: string, args: unknown, options?: SkillRunOptions) {
@@ -176,6 +193,7 @@ export function createBotBody(name: string, deps: BodyDeps): BotBody {
   const { server, record, clock } = deps
   const { bot, ready } = connectBot(name, server)
   let lastError = 'unknown'
+  let hooks: SkillHooks | null = null
   const ctx: BodyContext = Object.freeze({
     bot,
     record,
@@ -183,10 +201,20 @@ export function createBotBody(name: string, deps: BodyDeps): BotBody {
     onPathError: (message: string) => {
       lastError = message
     },
+    // Read on every skill start: the hooks need the body, which is built after the context.
+    get hooks() {
+      return hooks
+    },
   })
-  const skills = createBodySkills(ctx, name, deps)
+  const skills = createBodySkills(ctx, name, deps, () => hooks)
+  const body = bodyFor(ctx, skills, name, () => lastError)
+  hooks =
+    deps.hooks?.({
+      body,
+      entityName: (id) => (bot.entities as Partial<Record<number, { name?: string }>>)[id]?.name ?? null,
+    }) ?? null
   return Object.freeze({
-    body: bodyFor(ctx, skills, name, () => lastError),
+    body,
     bot,
     ready,
     hasSkill: skills.hasSkill,

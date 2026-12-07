@@ -12,6 +12,8 @@ export {
 export {
   TRAIT_IDS,
   MOTIVE_IDS,
+  AVOIDANCES,
+  PREFERENCES,
   type TraitId,
   type MotiveId,
   type Persona,
@@ -19,6 +21,10 @@ export {
   type SpeechGuard,
   type Interrupt,
   type PersonaHooks,
+  type SkillHooks,
+  type HookVerdict,
+  type Avoidance,
+  type Preference,
 } from './persona.js'
 export {
   HUT_SECTIONS,
@@ -44,6 +50,8 @@ export type {
 } from './body.js'
 export {
   VOLUMES,
+  SpeechPayloadSchema,
+  type SpeechPayload,
   type Volume,
   type HearingRadii,
   type SpeechMessage,
