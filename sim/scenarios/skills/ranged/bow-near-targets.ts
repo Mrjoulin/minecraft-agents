@@ -8,6 +8,7 @@ import {
   skillScenario,
   standsAt,
   TARGET_TAG,
+  waitForEntityId,
 } from '../../../suite/index.js'
 
 const ARCHER = 'Archer'
@@ -27,8 +28,10 @@ export default skillScenario({
   suites: ['smoke'],
 })
 
-export async function act({ invokeSkill, agents, rcon, signal }: SkillScenarioContext): Promise<void> {
+export async function act({ invokeSkill, agents, rcon, signal, clock }: SkillScenarioContext): Promise<void> {
   const body = agents[ARCHER]
+  // The stands were summoned a moment ago; wait until the archer has them in view before the first shot.
+  if (body) await waitForEntityId(body, ['armor_stand'], SIGHT_BLOCKS, { clock, signal })
   for (let shot = 0; shot < TARGETS * 2 && !signal.aborted; shot++) {
     // `shoot` takes the entity id of one visible target (or a position); the nearest stand is next.
     const entityId = body && nearestEntityId(body, ['armor_stand'], SIGHT_BLOCKS)
