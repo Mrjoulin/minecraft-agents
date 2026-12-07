@@ -168,6 +168,15 @@ count), `--retries n` (server start-up failures only, default 1), `--flavour van
 Exit code 0 only when every job passed.
 
 ```bash
+npm run sim -- report runs/batch-<time> --by variant
+```
+
+Prints the metrics of doc 01 §1.5 per cell (`--by variant|scenario|variant+scenario`): success rate with its 95 %
+Wilson interval (a cell under 10 runs is marked "too few"; a run with a Game Master assist is never a success),
+milestone times, idle share, parallelism, deaths, LLM calls/tokens/p95 latency, plan revisions, plan quality,
+report accuracy and recovery time. Metrics a run has no data for print as "—"; `--json` gives the raw numbers.
+
+```bash
 ./scripts/reset-world.sh
 ```
 
