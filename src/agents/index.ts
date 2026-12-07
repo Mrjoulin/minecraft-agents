@@ -13,7 +13,6 @@ export {
   type WorkerMindDeps,
   type WorkerMindOptions,
 } from './worker/index.js'
-export { createCommander, type Commander, type CommanderDeps } from './commander/index.js'
 export {
   createAgentRuntime,
   createScriptedMind,
@@ -30,3 +29,20 @@ export {
   type RuntimeDeps,
   type RuntimeOptions,
 } from './runtime/index.js'
+export {
+  createCommander,
+  createPlanningCommander,
+  createBeliefTracker,
+  evidenceOf,
+  HYPOTHESES,
+  type Commander,
+  type CommanderDeps,
+  type PlanningCommander,
+  type PlanningDeps,
+  type BeliefTracker,
+  type Evidence,
+  type Hypothesis,
+  type HypothesisId,
+  type Perceived,
+  type Setting,
+} from './commander/index.js'
