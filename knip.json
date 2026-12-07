@@ -6,8 +6,10 @@
     "sim/spikes/*.ts",
     "src/*/index.ts",
     "apps/*/index.ts",
-    "sim/*/index.ts"
+    "sim/*/index.ts",
+    "sim/scenarios/**/*.ts"
   ],
   "project": ["src/**/*.ts", "sim/**/*.ts", "apps/**/*.ts"],
-  "ignoreDependencies": ["canvas"]
+  "ignoreDependencies": ["canvas"],
+  "ignoreBinaries": ["java"]
 }

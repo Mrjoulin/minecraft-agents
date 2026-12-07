@@ -105,6 +105,32 @@ scenario runner (P5) should set the difficulty explicitly instead of relying on 
   - The bot took 65–80 % of the open-air value; uneven End stone blocks some of the rays. A bot with 20 health dies to a bed within ~4 blocks.
   - A NoAI dragon took at most body-reduced damage, and only when a part was close. Its parts are spread over a ~16-block body, and its position is not where the head is. Damage counts per part distance, so the bed has to go off next to the **head**, as speedrunners do when the dragon swoops in to perch ([mechanics §9.2](../dragon/09-game-mechanics.md#how-speedrunners-kill-the-dragon-one-cycle)). That needs a live dragon; S12 measures it.
 
+### Bed damage on Paper
+
+- **Question.** Spigot-based servers once ignored bed explosions on a landing dragon (SPIGOT-6252). Does
+  Paper 1.21.4 behave like vanilla?
+- **Setup.** The same `bed-damage.ts`, run on 2026-12-07 against Paper 1.21.4 build 232 with the runner's
+  Paper settings (`sim/runner/paper-config.ts`), started from the Paper template, then again on vanilla
+  from the vanilla template. The spike now places each bed at the bot's position as the server reports
+  it and waits until the bot sees the bed: on Paper the bot's own position lagged the server's after a
+  teleport, and the first two Paper attempts stopped with "bed not found".
+- **Result.**
+
+  | Target              | Distance | Vanilla | Paper |
+  | ------------------- | -------: | ------: | ----: |
+  | Bot                 |     3.04 |    32.9 |  34.4 |
+  | Bot                 |       ~5 |    20.1 |  14.0 |
+  | Bot                 |     7.02 |     9.3 |   9.3 |
+  | Dragon, head facing |        2 |    12.6 |     0 |
+  | Dragon, tail facing |        2 |     6.0 |     0 |
+  | Dragon, 4 and 6     |   4 or 6 |   0–0.5 |     0 |
+
+  (The Paper bot at "5" stood 4.72 blocks away, vanilla 5.02; terrain differs per spot.)
+
+- **Decision.** Paper hurts players like vanilla but the dragon not at all, so it cannot test bed
+  tactics. The End fight runs on vanilla; the scenario runner refuses `phase:m8` scenarios on Paper.
+  Paper stays available for the other phases.
+
 ## How to rerun
 
 1. Reset the world, enable RCON and start the server:

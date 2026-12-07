@@ -50,6 +50,11 @@ export const ScenarioSchema = z
     assign: MissionPacketSchema.nullable().default(null),
     /** Game Master milestones to record (never shown to agents). */
     measure: z.array(name).max(20).default([]),
+    /** Free labels for suites and reports, e.g. "suite:smoke", "phase:m5", "skill:kill_blaze". Never shown to agents. */
+    tags: z
+      .array(z.string().regex(/^[a-z0-9][a-z0-9:_-]*$/, 'lower-case tag'))
+      .max(20)
+      .default([]),
     success: predicate,
     fail: predicate.nullable().default(null),
     timeout: z.object({
