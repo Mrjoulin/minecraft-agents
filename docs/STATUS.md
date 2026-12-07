@@ -1,7 +1,6 @@
 # System status
 
-Snapshot of 2026-12-07, after the merge review of every open pull request (`main` at 200330c,
-before this document). Update it after each sprint; the task list itself lives in the
+Snapshot of 2026-12-07, after the merge review of every open pull request (last merge #91). Update it after each sprint; the task list itself lives in the
 [GitHub issues](https://github.com/Mrjoulin/minecraft-agents/issues) and the
 [task graph](dragon/05-task-graph.md).
 
@@ -20,7 +19,7 @@ milestone, and every success rate in the final report is 0 %.
 
 | What                          | Value                                                                                                 |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `npm run check` on `main`     | passes, 1,102 unit tests                                                                              |
+| `npm run check` on `main`     | passes, 1,107 unit tests                                                                              |
 | GitHub Actions on `main`      | green on every merge                                                                                  |
 | Scenarios                     | 38 (9 milestone M0–M8, 29 skill), suites smoke / milestones / skills / nightly                        |
 | Smoke suite on `main`         | **3 of 11 pass** (craft-planks, collect-logs-8, go-to-80-blocks); 8 stop at "skill not available yet" |
@@ -29,12 +28,12 @@ milestone, and every success rate in the final report is 0 %.
 
 ## The merge review (2026-12-07)
 
-All 23 open pull requests except the two pre-P0 ones (#3, #4: old layout, cannot merge; see
+All 24 open pull requests except the two pre-P0 ones (#3, #4: old layout, cannot merge; see
 "Open questions") were reviewed and resolved:
 
 - **Merged in order**: S1 group (#63, #62, #83, #64); skills (#66 S2, #68 S6, #67 S7, #69 and #85
   S12, #71, #84, #86 S10, #87 blaze arguments); lane 5 (#65, #55 K2, #56 K3, #57 S4, #58 A4, #59 E3,
-  #60 E4, #61 E5); P4 (#89). `main` was merged into each branch first, conflicts resolved on the
+  #60 E4, #61 E5); P4 (#89); #91 (End skills registered, opened during the review). `main` was merged into each branch first, conflicts resolved on the
   branch, `npm run check` run, then the PR merged.
 - **Declined**: #82 (lane 1's runner-to-registry wiring) in favour of Zhenya's #83, which does the
   same with less code on top of #62's `hasSkill`/`executeSkill`. #88 was replaced earlier by #90.
@@ -60,7 +59,7 @@ All 23 open pull requests except the two pre-P0 ones (#3, #4: old layout, cannot
 | LLM gateway (`src/llm`)                      | Done: live / record / replay / stub, budgets, rate limit                                                                                                 |
 | Fact tools (`src/knowledge`)                 | K1 lookups and K2 `materials`; plan form checks in `src/planning`                                                                                        |
 | Plan store and measurement                   | K3: versioned store, diffs, `doneWhen` evaluation by the Game Master (`src/gm/measure`), stall watchdog                                                  |
-| Body runtime (`src/body`)                    | S1 registry, cancellable executor, priority chains. **Registry holds only the prototype skills**                                                         |
+| Body runtime (`src/body`)                    | S1 registry, cancellable executor, priority chains. **Registry holds the prototype skills and the End skills (#91) only**                                |
 | Skills written                               | S2 survival, S4 craft/smelt (no Mineflayer adapter yet), S6 melee, S7 bow, S10 barter / fortress / blaze / enderman, S12 crystals / perch / dragon fight |
 | Skills missing                               | S3 mining, S5 navigation and exploration, S8 food and wool, S9 Nether portal, S11 stronghold (lane 2)                                                    |
 | Minds (`src/agents`)                         | A4 commander 2.0 (strategy, revisions, briefings, audits). **No A1 runtime, A2 missions, A3 worker mind**; workers are still the prototype loop          |
@@ -93,7 +92,7 @@ schema (lane 1 with lane 2), #96 nightly runner (lane 1, needs the lab machine).
 The critical path is now **minds and world skills**, not the platform. In order:
 
 1. **This week, small and unblocking**
-   - #92 register the merged skills (Zhenya). It unblocks three smoke scenarios whose skills
+   - #92 register the other merged skills (Zhenya; the End skills went in with #91). It unblocks three smoke scenarios whose skills
      exist (zombies-1v3 `fight`, bow-near-targets `shoot`, eat-when-hungry `eat`), so up to 6/11;
      #93 adds two more (craft-stone-tools, smelt-iron); the last three need lane 2 skills.
    - #93 craft/smelt adapter (Yaroslav).
