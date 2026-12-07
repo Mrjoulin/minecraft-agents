@@ -356,6 +356,29 @@ it('stops sending crystal calls when the bot cannot get to safety', async () => 
   expect(fixture.awarded()).toBe(false)
 })
 
+it('checks for a clear arrow from an outer view when the crystal stays out of direct sight', async () => {
+  const fixture = setup(CASES[1])
+  let feet = position(16.5, 61, -15.5)
+  fixture.bodyPosition.mockImplementation(() => feet)
+  fixture.nearestEntity.mockReturnValue(null)
+  fixture.isBuilt.mockImplementation(({ x, y, z }, pattern) => {
+    const observed = (x === 16 && z === -16) || (x === 0 && z === -32)
+    return observed && (pattern?.test(y === 60 ? 'end_stone' : 'air') ?? false)
+  })
+  fixture.invokeSkill.mockImplementationOnce(() => {
+    feet = position(0.5, 61, -31.5)
+    return Promise.resolve({ ok: true, out: true, took: 0 })
+  })
+
+  await fightDragon(fixture.ctx)
+  expect(fixture.invokeSkill.mock.calls).toEqual([
+    ['Slayer', 'go_to', { position: position(0, 61, -32), range: 0 }],
+    ['Slayer', 'destroy_crystal', {}],
+    ['Slayer', 'fight_dragon'],
+  ])
+  expect(fixture.awarded()).toBe(true)
+})
+
 it.each([
   { dragonRemains: true, fightSucceeded: true },
   { dragonRemains: false, fightSucceeded: false },

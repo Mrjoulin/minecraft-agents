@@ -23,9 +23,12 @@ const ARENA_SECTORS = [
   [1, 0],
   [1, -1],
 ] as const
-const MAX_VIEW_MOVES = MAX_INWARD_VIEW_MOVES + ARENA_SECTORS.length
-const ARENA_VIEW_OFFSET = 16
+const ARENA_VIEWS = [16, 32].flatMap((radius) =>
+  ARENA_SECTORS.map(([x, z]) => [x * radius, z * radius] as const),
+)
+const MAX_VIEW_MOVES = MAX_INWARD_VIEW_MOVES + ARENA_VIEWS.length
 const ARENA_VIEW_DROP = 4
+const VIEW_SETTLE_MS = 250
 const MIN_VIEW_SEPARATION = 4
 const VIEW_STEP_RANGES = [8, 6, 4, 2] as const
 const VIEW_STEP_OFFSETS = [0, -2, 2] as const
@@ -303,9 +306,9 @@ function findInwardStance(body: Body, from: Position, visited: readonly Position
 
 function findArenaStance(body: Body, from: Position, search: ViewSearch): Position | undefined {
   const y = Math.floor(from.y)
-  for (const [sector, [dx, dz]] of ARENA_SECTORS.entries()) {
+  for (const [sector, [x, z]] of ARENA_VIEWS.entries()) {
     if (search.sectors.has(sector)) continue
-    const column = position(dx * ARENA_VIEW_OFFSET, y, dz * ARENA_VIEW_OFFSET)
+    const column = position(x, y, z)
     const stance = findEndStoneStance(body, column, ARENA_VIEW_DROP)
     if (!stance || !isUnvisited(stance, search.visited)) continue
     search.sectors.add(sector)
@@ -325,10 +328,7 @@ async function moveForView(
   const inward = search.moves < MAX_INWARD_VIEW_MOVES && search.sectors.size === 0
   const stance =
     (inward ? findInwardStance(body, from, search.visited) : undefined) ?? findArenaStance(body, from, search)
-  if (!stance)
-    throw new Error(
-      `${reason}. No locally observed unvisited End stone stance from ${coordinates(cell(from))}`,
-    )
+  if (!stance) throw new Error(`No locally observed unvisited stance from ${coordinates(cell(from))}`)
   ctx.record('gm', { text: `${reason}. Searching for a crystal view from ${coordinates(stance)}.` })
   const result = await ctx.invokeSkill(agent, 'go_to', { position: stance, range: 0 })
   if (ctx.signal.aborted) return false
@@ -355,7 +355,14 @@ export async function clearEncounterCrystals(ctx: SkillScenarioContext, agent: s
   let blockedView: string | undefined
   for (let call = 0; call < MAX_CALLS && remaining > 0 && !signal.aborted;) {
     const crystalId = blockedView ? null : nearestEntityId(body, [CRYSTAL], SIGHT_BLOCKS)
-    if (crystalId === null) {
+    const outerView = !blockedView && [...search.sectors].some((sector) => sector >= ARENA_SECTORS.length)
+    if (outerView && crystalId === null) await ctx.clock.sleep(VIEW_SETTLE_MS)
+    if (hasAborted(signal)) return false
+    const result =
+      crystalId !== null || outerView
+        ? await invokeSkill(agent, 'destroy_crystal', crystalId === null ? {} : { crystalId })
+        : undefined
+    if (!result || (crystalId === null && !result.ok && result.code === 'TARGET_GONE')) {
       const reason = blockedView ?? 'No visible crystal'
       if (search.moves >= MAX_VIEW_MOVES)
         throw new Error(`${reason}. Used ${search.moves} viewing moves with ${remaining} crystals left`)
@@ -368,11 +375,10 @@ export async function clearEncounterCrystals(ctx: SkillScenarioContext, agent: s
       continue
     }
     call++
-    const result = await invokeSkill(agent, 'destroy_crystal', { crystalId })
     if (!result.ok && result.code === 'DANGER') return false
     if (!(await checkEndParticipant(ctx, agent))) return false
     remaining = await endEntityCount(rcon, CRYSTAL)
-    if (!result.ok && result.code === 'NO_PATH') blockedView = `Crystal ${crystalId} reports ${result.detail}`
+    if (!result.ok && result.code === 'NO_PATH') blockedView = result.detail
   }
   if (remaining > 0 || signal.aborted) return false
   await assertEndAbsence(rcon, CRYSTAL)

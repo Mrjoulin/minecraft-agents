@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { failed, succeeded, type SkillResult } from '../../../contracts/index.js'
 import { systemClock } from '../../../runtime/index.js'
 import type { BodyContext } from '../../context.js'
+import { allowLocalCrystalSelection } from './destroy-crystal.js'
 import { createDestroyCrystalSkill } from './index.js'
 
 type Bot = BodyContext['bot']
@@ -137,6 +138,40 @@ it('does not call access for an already open crystal', async () => {
   fixture.state.cage = AIR
   await expect(fixture.run()).resolves.toMatchObject({ ok: true })
   expect(fixture.access).not.toHaveBeenCalled()
+})
+
+it('locks an observed locally shootable crystal with no ID and refuses an incomplete survey', async () => {
+  const fixture = setup()
+  const stationary = { velocity: new Vec3(0, 0, 0) }
+  Object.assign(fixture.target, stationary)
+  const closer = { ...fixture.target, ...stationary, id: TARGET_ID + 1, position: new Vec3(15, 70, 0.5) }
+  Object.assign(fixture.bot.entities, { [closer.id]: closer })
+  Object.assign(fixture.bot.entity, { isValid: true, velocity: new Vec3(0, 0, 0) })
+  Object.assign(fixture.bot, {
+    pathfinder: { goal: null },
+    getControlState: () => false,
+    world: { getColumn: () => ({}) },
+  })
+  const hasAim = (_bot: Bot, target: Bot['entity']) => target.id === TARGET_ID
+  const skill = allowLocalCrystalSelection(
+    createDestroyCrystalSkill(fixture.shoot, fixture.access, hasAim),
+    hasAim,
+  )
+  const input = skill.args.parse({})
+
+  await expect(skill.run(fixture.ctx, input, fixture.controller.signal)).resolves.toMatchObject({
+    ok: true,
+    out: { crystalId: TARGET_ID, shotsFired: 1 },
+  })
+  expect(fixture.shoot.mock.calls[0]?.[0]).toBe(fixture.target)
+  expect(fixture.access).not.toHaveBeenCalled()
+
+  fixture.state.cage = null
+  await expect(skill.run(fixture.ctx, input, fixture.controller.signal)).resolves.toMatchObject({
+    ok: false,
+    code: 'TARGET_GONE',
+  })
+  expect(fixture.shoot).toHaveBeenCalledOnce()
 })
 
 it.each(['unknown footing', 'airborne', 'wrong dimension', 'unknown cage'] as const)(

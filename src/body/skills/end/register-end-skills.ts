@@ -7,7 +7,7 @@ import { eatSkill, isMealAvailable } from '../survival/index.js'
 import { createDragonAttackSkill } from './attack-dragon.js'
 import { protectCrystalFromBreath } from './breath-safe-crystal.js'
 import { createEndCrystalAccess } from './crystal-access.js'
-import { createDestroyCrystalSkill } from './destroy-crystal.js'
+import { allowLocalCrystalSelection, createDestroyCrystalSkill } from './destroy-crystal.js'
 import { projectPerchedDragonHead } from './dragon-head.js'
 import { readDragonPhase } from './dragon-phase.js'
 import { inspectEndFooting } from './end-footing.js'
@@ -82,13 +82,12 @@ export function registerEndSkills(
     recovery: { canEat: () => isMealAvailable(ctx), run: (signal) => eatSkill.run(ctx, {}, signal) },
   })
   const defense = { inspectFooting: inspectEndFooting, strike: strikeOnce }
-  registry.register(
-    protectEndFromEnderman(
-      protectCrystalFromBreath(destroyCrystal, inspectEndFooting),
-      (bot, { crystalId }) => bot.entities[crystalId],
-      defense,
-    ),
+  const protectedCrystal = protectEndFromEnderman(
+    protectCrystalFromBreath(destroyCrystal, inspectEndFooting),
+    (bot, { crystalId }) => bot.entities[crystalId],
+    defense,
   )
+  registry.register(allowLocalCrystalSelection(protectedCrystal, hasSafeAim))
   registry.register(attackDragon)
   registry.register(protectEndFromEnderman(fightDragon, nearestDragon, defense))
 }
