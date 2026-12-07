@@ -11,6 +11,7 @@ import { createSkillHooks } from '../../src/personas/index.js'
 import { errorMessage, withTimeout } from '../../src/runtime/index.js'
 import type { TeamLauncher, TeamLaunchContext, TeamSession } from '../runner/index.js'
 import { createCommanderPart, type CommanderPart } from './commander-part.js'
+import { createDeathLedger, type DeathLedger } from './death-ledger.js'
 import { perceivingRecord } from './perception.js'
 import { pickPersonas } from './personas.js'
 import { createWorkerUnit, type WorkerUnit } from './worker-unit.js'
@@ -30,16 +31,23 @@ export interface TeamLauncherOptions {
 
 type Launched = Awaited<ReturnType<TeamLauncher['launch']>>
 
+/** Connects one team member; `member` is who it is and where its death causes go. */
 function connect(
   ctx: TeamLaunchContext,
   record: RecordEvent,
   name: string,
-  persona: Persona | null,
+  member: { readonly persona: Persona | null; readonly deaths: DeathLedger },
 ): BotBody {
+  const { persona, deaths } = member
   return createBotBody(name, {
     server: ctx.server,
     record,
     clock: ctx.clock,
+    // Every member of a team gets the same body reflexes: flee or fight mobs, eat (issue #126).
+    reflexes: true,
+    onDeath: (cause) => {
+      deaths.note(name, cause)
+    },
     hooks: persona
       ? ({ body, entityName }) => createSkillHooks(persona, { isDark: () => body.isDark(), entityName })
       : undefined,
@@ -63,6 +71,7 @@ interface Team {
   readonly handles: readonly BotBody[]
   readonly personas: ReadonlyMap<string, Persona | null>
   readonly record: RecordEvent
+  readonly deaths: DeathLedger
 }
 
 function sessionOf(team: Team): TeamSession {
@@ -70,6 +79,7 @@ function sessionOf(team: Team): TeamSession {
   let runs: Promise<unknown>[] = []
   return {
     names: team.handles.map((h) => h.body.name),
+    deathCause: (agent) => team.deaths.take(agent),
     start() {
       runs = team.units.map((u) => u.runtime.run(abort.signal))
       team.commander.start()
@@ -111,6 +121,7 @@ interface Joined {
   readonly personas: ReadonlyMap<string, Persona | null>
   readonly tracker: BeliefTracker
   readonly record: RecordEvent
+  readonly deaths: DeathLedger
 }
 
 /** Connects the commander first (its sight feeds the tracker through `record`), then the workers. */
@@ -119,8 +130,11 @@ async function joinTeam(o: TeamLauncherOptions, ctx: TeamLaunchContext): Promise
   const workers = ctx.names.filter((n) => n !== commanderName)
   const personas = pickPersonas(ctx.scenario.team.personas, workers, o.random ?? Math.random)
   const tracker = createBeliefTracker()
+  const deaths = createDeathLedger()
   const commanderHandle =
-    commanderName && ctx.names.includes(commanderName) ? connect(ctx, ctx.record, commanderName, null) : null
+    commanderName && ctx.names.includes(commanderName)
+      ? connect(ctx, ctx.record, commanderName, { persona: null, deaths })
+      : null
   const record =
     commanderHandle && commanderName
       ? perceivingRecord(ctx.record, {
@@ -130,16 +144,18 @@ async function joinTeam(o: TeamLauncherOptions, ctx: TeamLaunchContext): Promise
           tracker,
         })
       : ctx.record
-  const workerHandles = workers.map((name) => connect(ctx, record, name, personas.get(name) ?? null))
+  const workerHandles = workers.map((name) =>
+    connect(ctx, record, name, { persona: personas.get(name) ?? null, deaths }),
+  )
   const failed = await joinAll([...(commanderHandle ? [commanderHandle] : []), ...workerHandles])
   if (failed) return `the team could not join: ${failed}`
-  return { commanderName, commanderHandle, workerHandles, personas, tracker, record }
+  return { commanderName, commanderHandle, workerHandles, personas, tracker, record, deaths }
 }
 
 async function launchTeam(o: TeamLauncherOptions, ctx: TeamLaunchContext): Promise<Launched> {
   const joined = await joinTeam(o, ctx)
   if (typeof joined === 'string') return { ok: false, reason: joined }
-  const { commanderHandle, workerHandles, personas, tracker, record } = joined
+  const { commanderHandle, workerHandles, personas, tracker, record, deaths } = joined
   const { scenario, clock } = ctx
   const all = [...(commanderHandle ? [commanderHandle] : []), ...workerHandles]
   const { speech, missions } = buses(o, ctx, new Map(all.map((h) => [h.body.name, h])))
@@ -164,7 +180,7 @@ async function launchTeam(o: TeamLauncherOptions, ctx: TeamLaunchContext): Promi
     mcVersion,
     tracker,
   })
-  return { ok: true, session: sessionOf({ commander, units, handles: all, personas, record }) }
+  return { ok: true, session: sessionOf({ commander, units, handles: all, personas, record, deaths }) }
 }
 
 export function createTeamLauncher(options: TeamLauncherOptions): TeamLauncher {

@@ -13,6 +13,8 @@ import { connectBot, type ServerAddress } from './connection.js'
 import { argsSchemaOf } from './args-schema.js'
 import { countItems, toPosition, type BodyContext } from './context.js'
 import { createSkillExecutor, type SkillRunOptions } from './executor.js'
+import { watchDeaths } from './death-watch.js'
+import { createMissionGate } from './mission-gate.js'
 import { createSkillRegistry, type RegisteredSkill } from './skill-registry.js'
 import { createRetreatSkill, fight } from './skills/combat/index.js'
 import { protectEndTravel, registerEndSkills, type EndCrystalAccess } from './skills/end/index.js'
@@ -30,6 +32,7 @@ import {
 } from './skills/prototype/index.js'
 import { shootSkill } from './skills/ranged/index.js'
 import {
+  attachSurvivalReflexes,
   eatSkill,
   equipBestSkill,
   fleeSkill,
@@ -53,6 +56,13 @@ export interface BodyDeps {
   readonly endCrystalAccess?: EndCrystalAccess
   /** Builds this body's persona hooks once the body exists; omitted means no persona. */
   readonly hooks?: (world: HookWorld) => SkillHooks | null
+  /**
+   * Turns on the survival reflexes (S2): the body flees or fights nearby hostile mobs and eats, pre-empting
+   * the agent's own skill calls. Off by default so single-skill scenarios and the hut demo run unchanged.
+   */
+  readonly reflexes?: boolean
+  /** Called with the likely cause each time this bot dies (`death-cause.ts`). */
+  readonly onDeath?: (cause: string) => void
 }
 
 export interface BotBody {
@@ -91,9 +101,10 @@ function registerAllSkills(ctx: BodyContext, deps: Pick<BodyDeps, 'server' | 'en
 function createBodySkills(
   ctx: BodyContext,
   name: string,
-  deps: Pick<BodyDeps, 'server' | 'endCrystalAccess'>,
+  deps: Pick<BodyDeps, 'server' | 'endCrystalAccess' | 'reflexes'>,
   hooks: () => SkillHooks | null,
 ) {
+  const gate = createMissionGate(deps.reflexes === true)
   const { registry, prototype } = registerAllSkills(ctx, deps)
   const executor = createSkillExecutor({
     agent: name,
@@ -103,9 +114,14 @@ function createBodySkills(
     hooks,
   })
 
-  async function executeSkill(name: string, args: unknown, options?: SkillRunOptions) {
+  /** Runs a skill at once, outside the priority chains (the reflexes run inside them already). */
+  async function executeDirect(name: string, args: unknown, options?: SkillRunOptions) {
     const skill = registry.get(name)
     return skill ? executor.run(skill, args, options) : failed('INTERNAL', `Unknown skill: ${name}`, 0)
+  }
+
+  function executeSkill(name: string, args: unknown, options: SkillRunOptions = {}) {
+    return gate.run(name, options, (o) => executeDirect(name, args, o))
   }
 
   function listSkills(): readonly SkillInfo[] {
@@ -122,7 +138,7 @@ function createBodySkills(
   }
 
   async function runLegacy<Out>(skill: RegisteredSkill<BodyContext, Out>, args: unknown, fallback: Out) {
-    const result = await executor.run(skill, args)
+    const result = await gate.run(skill.name, {}, (o) => executor.run(skill, args, o))
     if (result.ok) return result.out
     if (result.code === 'INTERNAL') throw new Error(result.detail)
     return fallback
@@ -131,6 +147,8 @@ function createBodySkills(
   return {
     prototype,
     executeSkill,
+    executeDirect,
+    gate,
     runLegacy,
     listSkills,
     estimateSkill,
@@ -209,6 +227,23 @@ export function createBotBody(name: string, deps: BodyDeps): BotBody {
   })
   const skills = createBodySkills(ctx, name, deps, () => hooks)
   const body = bodyFor(ctx, skills, name, () => lastError)
+  const watch = deps.onDeath ? watchDeaths(bot, clock, deps.onDeath) : null
+  const { chains } = skills.gate
+  const reflexes =
+    chains &&
+    attachSurvivalReflexes(
+      ctx,
+      {
+        submit: ({ chain, signal, run }) => chains.submit({ chain, signal, run }),
+        execute: ({ skill, args }, signal) => skills.executeDirect(skill, args, { signal }),
+      },
+      { standDown: skills.gate.defendsItself },
+    )
+  bot.once('end', () => {
+    watch?.close()
+    void reflexes?.close()
+    void chains?.close()
+  })
   hooks =
     deps.hooks?.({
       body,
