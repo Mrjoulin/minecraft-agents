@@ -54,10 +54,14 @@ function setup(responses: Response[], overrides: Partial<LlmSettings> = {}, stub
 
 const ReplySchema = z.object({ a: z.number() })
 const ask = { agent: 'Bram', system: 's', user: 'u', parse: (raw: unknown) => ReplySchema.parse(raw) }
-const sentModel = (fetch: ReturnType<typeof setup>['fetch']) => {
-  const body = fetch.mock.calls[0]?.[1]?.body
-  return (JSON.parse(typeof body === 'string' ? body : '{}') as { model?: string }).model
+const sentBody = (fetch: ReturnType<typeof setup>['fetch'], call: number) => {
+  const body = fetch.mock.calls[call]?.[1]?.body
+  return JSON.parse(typeof body === 'string' ? body : '{}') as {
+    model?: string
+    messages: { role: string; content: string }[]
+  }
 }
+const sentModel = (fetch: ReturnType<typeof setup>['fetch']) => sentBody(fetch, 0).model
 
 describe('parsing', () => {
   it('tolerates fences and prose in replies and non-JSON bodies', () => {
@@ -87,6 +91,16 @@ describe('live mode', () => {
     expect(events[1]?.data?.message).toMatch(/LLM HTTP 500: boom/)
   })
 
+  it('retries with the rejection feedback appended to the user message', async () => {
+    const { client, fetch } = setup([reply('{"a": "x"}'), reply('{"a": 9}')])
+    await expect(client.askJson(ask)).resolves.toEqual({ a: 9 })
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(sentBody(fetch, 0).messages[1]?.content).toBe('u')
+    const second = sentBody(fetch, 1)
+    expect(second.messages[1]?.content).toContain('Your last reply was rejected')
+    expect(second.messages[1]?.content).toContain('u')
+  })
+
   it('fails at once without an API key or when the budget is spent', async () => {
     const noKey = setup([], { apiKey: null })
     await expect(noKey.client.askJson(ask)).rejects.toThrow(/OPENCODE_API_KEY/)
@@ -108,12 +122,24 @@ describe('record and replay', () => {
     const cassette = tempCassette()
     const rec = setup([reply('{"a": "bad"}'), reply('{"a": 7}')], { mode: 'record', cassette })
     await expect(rec.client.askJson(ask)).resolves.toEqual({ a: 7 })
-    expect(openCassette(cassette).size).toBe(1)
+    // The accepted retry is on the tape twice: under its own (feedback) key and the original key.
+    expect(openCassette(cassette).size).toBe(2)
 
     const play = setup([], { mode: 'replay', cassette })
     await expect(play.client.askJson(ask)).resolves.toEqual({ a: 7 })
     expect(play.fetch).not.toHaveBeenCalled()
     expect(play.events[0]?.data?.mode).toBe('cassette')
+  })
+
+  it('records a retried reply under the original request key, so a plain replay run works', async () => {
+    const cassette = tempCassette()
+    const rec = setup([reply('{"a": "bad"}'), reply('{"a": 8}')], { mode: 'record', cassette })
+    await expect(rec.client.askJson(ask)).resolves.toEqual({ a: 8 })
+    expect(openCassette(cassette).size).toBe(2)
+
+    const play = setup([], { mode: 'replay', cassette })
+    await expect(play.client.askJson(ask)).resolves.toEqual({ a: 8 })
+    expect(play.fetch).not.toHaveBeenCalled()
   })
 
   it('fails replay on a missing recording, and falls back to live in replay-or-live', async () => {

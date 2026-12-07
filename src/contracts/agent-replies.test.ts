@@ -53,10 +53,15 @@ describe('commanderReviewSchema', () => {
       Lina: { guess: 'unknown', confidence: 0, evidence: '' },
     })
     expect(review.decisions).toEqual([
-      { agent: 'Bram', kind: 'reward', say: 'thanks', amount: 2 },
-      { agent: 'Lina', kind: 'order', say: '', amount: 1 },
+      { agent: 'Bram', kind: 'reward', say: 'thanks', amount: 2, task: null },
+      { agent: 'Lina', kind: 'order', say: '', amount: 1, task: null },
     ])
     expect(review.watch).toBe('Lina')
+  })
+
+  it('keeps a task id on a decision so the order re-issues the mission', () => {
+    const review = schema.parse({ decisions: [{ agent: 'Bram', kind: 'order', say: 'dig', task: 't2' }] })
+    expect(review.decisions).toEqual([{ agent: 'Bram', kind: 'order', say: 'dig', amount: 1, task: 't2' }])
   })
 
   it('tolerates missing fields', () => {

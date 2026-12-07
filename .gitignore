@@ -32,3 +32,5 @@ checkpoints/
 
 # agent worktrees
 .claude/worktrees/
+# local portable JDK for headless runs (not in git)
+tools/

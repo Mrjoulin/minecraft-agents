@@ -275,6 +275,50 @@ describe('planning commander basics', () => {
     expect(h.messages.some((m) => m.text.includes('iron pickaxes'))).toBe(false)
   })
 
+  it("re-issues a decision's task as a mission packet with the spoken order", async () => {
+    const h = harness({ iron_pickaxe: 0 })
+    const { clock, bus, body, llm } = wire(h, (request) =>
+      request.user.includes('Write your strategy')
+        ? strategyReply('active')
+        : {
+            ...reviewReply(false),
+            decisions: [
+              { agent: 'Lina', kind: 'order', say: 'Mine coal at the ridge.', amount: 1, task: 't2' },
+            ],
+          },
+    )
+    const sent: { to: string; packet: MissionPacket; text: string | undefined }[] = []
+    const commander = createPlanningCommander({
+      goal: GOAL,
+      team: TEAM,
+      body,
+      bus,
+      camp: {
+        pad: position(0, 64, 0),
+        chest: position(1, 64, 0),
+        fire: position(-1, 64, 0),
+        hut: position(5, 64, 5),
+        table: position(2, 64, 2),
+      },
+      facts,
+      llm,
+      record: (kind, data) => ({ t: clock.now(), kind, ...data }),
+      clock,
+      limits,
+      missions: {
+        sendMission: (_from, to, packet, options) => {
+          sent.push({ to, packet, text: options?.text })
+          return { ok: false, reason: 'not_heard', error: 'test', message: null }
+        },
+      },
+    })
+    await commander.run(300)
+    const toLina = sent.filter((s) => s.to === 'Lina')
+    expect(toLina.length).toBeGreaterThanOrEqual(2)
+    expect(toLina.every((s) => s.packet.task.id === 't2')).toBe(true)
+    expect(toLina.some((s) => s.text?.includes('Mine coal'))).toBe(true)
+  })
+
   it('puts audits and believed progress in front of the LLM, never measured progress', async () => {
     const h = harness({ iron_pickaxe: 2 })
     const { clock, bus, body, llm } = wire(h, stub)
@@ -387,6 +431,13 @@ describe('revision triggers', () => {
     const revisions = h.events.filter((e) => e.kind === 'plan.revision')
     expect(revisions).toHaveLength(1)
     expect((revisions[0]?.data as { reason: string }).reason).toMatch(/refuse/i)
+  })
+
+  it('revises critically when a worker negotiates (proposes something else)', async () => {
+    const { h } = await runWith({ iron_pickaxe: 0 }, 'I propose something else: I have no smelting skill.')
+    const revisions = h.events.filter((e) => e.kind === 'plan.revision')
+    expect(revisions).toHaveLength(1)
+    expect((revisions[0]?.data as { reason: string }).reason).toMatch(/propose something else/i)
   })
 
   it('shouts a camp rendezvous for a worker it cannot reach', async () => {

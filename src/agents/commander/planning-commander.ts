@@ -344,7 +344,9 @@ class PlanningCommanderAgent implements PlanningCommander {
       }
     }
     const urgent = this.state.heard.find(
-      (line) => /refus|died|dead|lost (our|my) gear/i.test(line) && !this.state.urgentFired.has(line),
+      (line) =>
+        /refus|propose something else|died|dead|lost (our|my) gear/i.test(line) &&
+        !this.state.urgentFired.has(line),
     )
     if (urgent) {
       this.state.urgentFired = new Set(this.state.urgentFired).add(urgent)
@@ -399,7 +401,9 @@ class PlanningCommanderAgent implements PlanningCommander {
 
   private async execute(decision: CommanderDecision): Promise<void> {
     const { body, record } = this.deps
-    if (!(await this.orderInPerson(decision.agent, decision.say))) return
+    // An order naming a task re-issues it as a mission packet, so the worker plans it in person.
+    const task = decision.task ? this.state.tasks.find((t) => t.id === decision.task) : undefined
+    if (!(await this.orderInPerson(decision.agent, decision.say, task))) return
     if (decision.kind === 'reward') {
       const paid = await body.giveToPlayer(decision.agent, EMERALD, Math.min(MAX_REWARD, decision.amount))
       record('incentive', {

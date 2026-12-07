@@ -93,6 +93,8 @@ export interface CommanderDecision {
   readonly kind: DecisionKind
   readonly say: string
   readonly amount: number
+  /** Task id to re-issue as a mission packet with this order; null for a plain spoken order. */
+  readonly task: string | null
 }
 
 export interface CommanderReview {
@@ -122,6 +124,7 @@ function toDecisions(raw: unknown, team: readonly string[]): readonly CommanderD
         kind: oneOf(DECISION_KINDS, x.kind, 'order') ?? 'order',
         say: asText(x.say),
         amount: Number(x.amount) || MAX_REWARD_DEFAULT,
+        task: x.task ? asText(x.task) : null,
       }),
     )
 }
