@@ -41,7 +41,7 @@ export function createFakeGame(): FakeGame {
     onTime: () => undefined,
     console: createFakeConsole((command) => answer(command)),
   }
-  function answer(command: string): string {
+  function answer(command: string): string | Promise<string> {
     const give = /^give \S+ minecraft:(\S+) (\d+)$/.exec(command)
     if (give?.[1]) items.set(give[1], (items.get(give[1]) ?? 0) + Number(give[2]))
     const clear = /^clear \S+ minecraft:(\S+) 0$/.exec(command)
@@ -52,8 +52,9 @@ export function createFakeGame(): FakeGame {
     if (command === 'time query gametime') {
       timeCalls += 1
       state.ticks += TICKS_PER_POLL
-      void game.onTime(timeCalls)
-      return `The time is ${state.ticks}`
+      // Waits for the test's reaction (e.g. dropping a request file) so the next poll sees it.
+      const reply = `The time is ${state.ticks}`
+      return Promise.resolve(game.onTime(timeCalls)).then(() => reply)
     }
     if (command.startsWith('scoreboard players get')) return `X has ${state.deaths} [deaths]`
     if (command.startsWith('data get entity')) {
