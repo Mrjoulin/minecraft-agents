@@ -7,6 +7,9 @@ export default tseslint.config(
   {
     ignores: [
       'node_modules',
+      '.claude',
+      'runs',
+      'checkpoints',
       'server',
       'world-backup',
       'logs',
@@ -41,7 +44,14 @@ export default tseslint.config(
     rules: { 'no-restricted-properties': 'off' },
   },
   {
-    files: ['src/cli/**/*.ts', 'sim/runner/**/*.ts', 'sim/checks/**/*.ts', 'sim/spikes/**/*.ts'],
+    files: [
+      'src/cli/**/*.ts',
+      'sim/runner/**/*.ts',
+      'sim/checks/**/*.ts',
+      'sim/spikes/**/*.ts',
+      'sim/experiments/**/*.ts',
+      'sim/chains/**/*.ts',
+    ],
     rules: { 'no-console': 'off' },
   },
   {

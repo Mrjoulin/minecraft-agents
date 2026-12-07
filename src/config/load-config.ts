@@ -4,6 +4,12 @@ import { fileURLToPath } from 'node:url'
 import { config as loadDotenv } from 'dotenv'
 import { z } from 'zod'
 import { LLM_MODES } from '../contracts/index.js'
+import {
+  DEFAULT_SERVER_FLAVOUR,
+  SERVER_FLAVOURS,
+  defaultServerJar,
+  type ServerFlavour,
+} from './server-profile.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const HEARING_RADII = Object.freeze({ whisper: 4, talk: 14, shout: 40 })
@@ -35,6 +41,9 @@ const EnvSchema = z.object({
   MC_PORT: port(25565),
   MC_VERSION: z.string().min(1).default('1.21.4'),
   MC_CONSOLE_FIFO: z.string().min(1).optional(),
+  // lane 1: server profile
+  MC_SERVER_FLAVOUR: z.enum(SERVER_FLAVOURS).default(DEFAULT_SERVER_FLAVOUR),
+  MC_SERVER_JAR: z.string().min(1).optional(),
   RCON_HOST: z.string().min(1).optional(),
   RCON_PORT: port(25575),
   RCON_PASSWORD: z.string().min(1).optional(),
@@ -52,6 +61,8 @@ const EnvSchema = z.object({
   LLM_STUB_LATENCY_MS: z.coerce.number().int().min(0).default(1500),
   VIEWER_PORT: port(3007),
   DASHBOARD_PORT: port(3100),
+  // lane 1: Mission Control
+  MISSION_CONTROL_PORT: port(3200),
   SESSION_MS: durationMs(450000),
   SUNSET_AT_MS: durationMs(240000),
   WAIT_FOR_START: z.string().optional(),
@@ -64,10 +75,15 @@ export type Env = Readonly<Record<string, string | undefined>>
 export interface AppConfig {
   readonly root: string
   readonly logDir: string
+  /** Scenario run folders (`runs/<id>/`), see RUN_FILES in contracts. */
+  readonly runsDir: string
   readonly consoleFifo: string
   /** Null when no RCON password is set; the console pipe is used instead. */
   readonly rcon: Readonly<{ host: string; port: number; password: string }> | null
   readonly mc: Readonly<{ host: string; port: number; version: string }>
+  // lane 1: server profile
+  /** Server the simulation runner starts. `jar` is absolute; `jarIsExplicit` is true when `MC_SERVER_JAR` set it. */
+  readonly server: Readonly<{ flavour: ServerFlavour; jar: string; jarIsExplicit: boolean }>
   readonly llm: Readonly<{
     mode: (typeof LLM_MODES)[number]
     baseUrl: string
@@ -87,6 +103,8 @@ export interface AppConfig {
   readonly orderRadius: number
   readonly viewerPort: number
   readonly dashboardPort: number
+  // lane 1: Mission Control
+  readonly missionControlPort: number
   readonly chromePath: string
   readonly demo: Readonly<{
     sessionMs: number
@@ -110,11 +128,19 @@ export function loadConfig(env: Env): AppConfig {
   return Object.freeze({
     root: ROOT,
     logDir: path.join(ROOT, 'logs'),
+    runsDir: path.join(ROOT, 'runs'),
     consoleFifo: e.MC_CONSOLE_FIFO ?? path.join(ROOT, 'server', 'console.fifo'),
     rcon: e.RCON_PASSWORD
       ? Object.freeze({ host: e.RCON_HOST ?? e.MC_HOST, port: e.RCON_PORT, password: e.RCON_PASSWORD })
       : null,
     mc: Object.freeze({ host: e.MC_HOST, port: e.MC_PORT, version: e.MC_VERSION }),
+    server: Object.freeze({
+      flavour: e.MC_SERVER_FLAVOUR,
+      jar: e.MC_SERVER_JAR
+        ? path.resolve(ROOT, e.MC_SERVER_JAR)
+        : defaultServerJar(ROOT, e.MC_SERVER_FLAVOUR),
+      jarIsExplicit: e.MC_SERVER_JAR !== undefined,
+    }),
     llm: Object.freeze({
       mode: e.LLM_MODE,
       baseUrl: e.LLM_BASE_URL,
@@ -134,6 +160,8 @@ export function loadConfig(env: Env): AppConfig {
     orderRadius: ORDER_RADIUS_BLOCKS,
     viewerPort: e.VIEWER_PORT,
     dashboardPort: e.DASHBOARD_PORT,
+    // lane 1: Mission Control
+    missionControlPort: e.MISSION_CONTROL_PORT,
     chromePath: e.CHROME_PATH,
     demo: Object.freeze({
       sessionMs: e.SESSION_MS,

@@ -29,10 +29,18 @@ async function waitForServer(target: string): Promise<void> {
 }
 
 await waitForServer(url)
+// --use-angle=metal is macOS-only: on Windows Chrome silently falls back to the Basic Render
+// Driver (software), which turns the 3D view into a slideshow. Pick the backend by platform.
+const ANGLE_BACKEND =
+  process.platform === 'darwin'
+    ? ['--use-angle=metal']
+    : process.platform === 'win32'
+      ? ['--use-angle=d3d11']
+      : []
 const browser = await puppeteer.launch({
   executablePath: chromePath(),
   headless: true,
-  args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', `--window-size=${WIDTH},${HEIGHT}`],
+  args: [...ANGLE_BACKEND, '--enable-gpu', '--ignore-gpu-blocklist', `--window-size=${WIDTH},${HEIGHT}`],
 })
 try {
   const page = await browser.newPage()

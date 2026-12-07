@@ -16,6 +16,7 @@ describe('loadConfig', () => {
       mirrorChat: true,
     })
     expect(config.consoleFifo.endsWith(path.join('server', 'console.fifo'))).toBe(true)
+    expect(config.missionControlPort).toBe(3200)
     expect(Object.isFrozen(config)).toBe(true)
   })
 
@@ -34,6 +35,11 @@ describe('loadConfig', () => {
     expect(config.demo.mirrorChat).toBe(false)
     expect(config.demo.sessionMs).toBe(1000)
     expect(config.consoleFifo).toBe('/tmp/fifo')
+  })
+
+  it('reads the Mission Control port', () => {
+    expect(loadConfig({ MISSION_CONTROL_PORT: '3300' }).missionControlPort).toBe(3300)
+    expect(() => loadConfig({ MISSION_CONTROL_PORT: '0' })).toThrow(/MISSION_CONTROL_PORT/)
   })
 
   it('rejects invalid values with a readable error', () => {
@@ -62,5 +68,32 @@ describe('loadConfig', () => {
     expect(loadConfig({}).llm.cassette.endsWith(path.join('logs', 'cassettes', 'default.jsonl'))).toBe(true)
     expect(() => loadConfig({ LLM_MODE: 'psychic' })).toThrow(/LLM_MODE/)
     expect(() => loadConfig({ LLM_AGENT_MODELS: 'Commander' })).toThrow(/Agent=model/)
+  })
+})
+
+describe('server profile', () => {
+  it('defaults to the vanilla jar in server/', () => {
+    const { server } = loadConfig({})
+    expect(server.flavour).toBe('vanilla')
+    expect(server.jar.endsWith('/server/server.jar')).toBe(true)
+    expect(server.jarIsExplicit).toBe(false)
+  })
+
+  it('uses server/paper.jar for Paper', () => {
+    const { server } = loadConfig({ MC_SERVER_FLAVOUR: 'paper' })
+    expect(server.flavour).toBe('paper')
+    expect(server.jar.endsWith('/server/paper.jar')).toBe(true)
+  })
+
+  it('takes an explicit jar path, resolved against the repository root', () => {
+    expect(loadConfig({ MC_SERVER_JAR: '/opt/mc/my.jar' }).server).toMatchObject({
+      jar: '/opt/mc/my.jar',
+      jarIsExplicit: true,
+    })
+    expect(loadConfig({ MC_SERVER_JAR: 'jars/p.jar' }).server.jar.endsWith('/jars/p.jar')).toBe(true)
+  })
+
+  it('rejects an unknown flavour', () => {
+    expect(() => loadConfig({ MC_SERVER_FLAVOUR: 'spigot' })).toThrow(/MC_SERVER_FLAVOUR/)
   })
 })

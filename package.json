@@ -6,7 +6,11 @@
   "description": "Commander + hidden-persona LLM agents in Minecraft",
   "scripts": {
     "demo": "tsx src/cli/demo.ts",
+    "mission-control": "tsx src/cli/mission-control.ts",
     "summarize": "tsx src/cli/summarize.ts",
+    "experiments": "tsx sim/experiments/run-experiments.ts",
+    "chain": "tsx sim/chains/run-chain.ts",
+    "sim": "tsx src/cli/sim.ts",
     "record": "tsx src/cli/record.ts",
     "title-card": "tsx src/cli/title-card.ts",
     "render-overlay": "tsx src/cli/render-overlay.ts",

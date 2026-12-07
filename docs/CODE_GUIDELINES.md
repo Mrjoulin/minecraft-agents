@@ -49,10 +49,12 @@ src/
 sim/
   runner/          single run, parallel orchestrator, checkpoints
   simbody/         abstract simulator implementing the skill API
-  scenarios/       scenario modules, one file per scenario
+  scenarios/       scenario modules, one file per scenario (see scenarios/README.md)
+  suite/           helpers the scenarios share: builders, setup commands, markers, milestone ids; `sim -- list`
   kits.ts          named inventories for scenarios
   worlds/          world template manifests (world folders are not in git)
   checks/          manual checks against a running server, until scenarios replace them (P5)
+  chains/          nightly L2/L3 chained runs with per-milestone success rates (E3)
 apps/
   dashboard/       per-run spectator view (server + static page)
   mission-control/ all runs at a glance
