@@ -21,6 +21,7 @@ type ShootArgs = z.infer<typeof ShootArgsSchema>
 type ShootContext = { readonly bot: Bot; readonly clock: Clock }
 type ShootResult = { readonly released: true }
 type AimTarget = Parameters<typeof aimBow>[1]
+type Aim = NonNullable<ReturnType<typeof aimBow>>
 type Target = () => AimTarget | undefined
 interface Shot {
   readonly target: Target
@@ -75,13 +76,13 @@ function noTarget(): SkillResult<never> {
   return failed('TARGET_GONE', 'The selected target is no longer visible', 0)
 }
 
-async function confirmAim(bot: Bot, shot: Shot, initial: AimTarget): Promise<SkillResult<never> | undefined> {
+async function confirmAim(bot: Bot, shot: Shot, initial: Aim): Promise<SkillResult<never> | undefined> {
   const updated = shot.target()
   if (!updated) return noTarget()
   if (!shot.canRelease()) return shotVetoed()
-  if (initial.position.equals(updated.position) && initial.velocity.equals(updated.velocity)) return
   const reaim = aimBow(bot, updated)
   if (!reaim) return failed('NO_PATH', 'No clear bow trajectory to the target', 0)
+  if (reaim.yaw === initial.yaw && reaim.pitch === initial.pitch) return
   // Wait for this adjustment to reach the server before releasing the already drawn bow.
   await untilAborted(bot.look(reaim.yaw, reaim.pitch, false), shot.signal)
 }
@@ -93,7 +94,7 @@ function hasSelectedBow(bot: Bot, slot: number): boolean {
 async function drawAndRelease(
   { bot, clock }: ShootContext,
   shot: Shot,
-  initial: AimTarget,
+  initial: Aim,
   cancelSlot: number,
 ): Promise<SkillResult<ShootResult>> {
   let released = false
@@ -131,7 +132,7 @@ async function aimAndRelease(ctx: ShootContext, shot: Shot): Promise<SkillResult
   if (cancelSlot === undefined)
     return failed('DANGER', 'No other observed hotbar slot can cancel a bow draw', 0)
   shot.signal.throwIfAborted()
-  return drawAndRelease(ctx, shot, target, cancelSlot)
+  return drawAndRelease(ctx, shot, aim, cancelSlot)
 }
 
 /** Executes one bow shot. The caller can veto before drawing or releasing. */

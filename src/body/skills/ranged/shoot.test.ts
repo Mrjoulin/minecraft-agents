@@ -131,6 +131,25 @@ describe('shoot skill', () => {
     expect(test.deactivateItem).toHaveBeenCalledOnce()
   })
 
+  it('updates the chosen arc when an obstacle appears during a stationary draw', async () => {
+    vi.useFakeTimers()
+    const test = fixture()
+    const pending = shootSkill.run(test.ctx, TARGET, test.controller.signal)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(test.activateItem).toHaveBeenCalledOnce()
+    const wall = new Vec3(15, 69, 0)
+    test.raycast.mockImplementation((from, direction, range) => {
+      if (direction.x <= 0 || from.x > wall.x || from.x + direction.x * range < wall.x) return null
+      const crossingY = from.y + (direction.y * (wall.x - from.x)) / direction.x
+      return crossingY < wall.y + 1 ? { position: wall } : null
+    })
+    await vi.runAllTimersAsync()
+    await expect(pending).resolves.toMatchObject({ ok: true })
+    expect(test.look).toHaveBeenCalledTimes(2)
+    expect(test.look.mock.calls.at(-1)?.[1]).toBeGreaterThan(Math.PI / 4)
+    expect(test.deactivateItem).toHaveBeenCalledOnce()
+  })
+
   it('uses Hawkeye to find a higher arc over an obstacle', async () => {
     vi.useFakeTimers()
     const test = fixture()
