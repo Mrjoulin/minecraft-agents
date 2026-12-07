@@ -80,7 +80,7 @@ function sessionOf(team: Team): TeamSession {
       await withTimeout(Promise.allSettled(runs), CLOSE_TIMEOUT_MS, 'workers stopping').catch(() => undefined)
       const roster = [...team.personas.values()].filter((p): p is Persona => p !== null)
       if (roster.length > 0) revealTruth(team.record, roster, team.commander.beliefs())
-      for (const unit of team.units) unit.memory.close()
+      for (const unit of team.units) unit.close()
       for (const h of team.handles) h.bot.quit()
     },
   }

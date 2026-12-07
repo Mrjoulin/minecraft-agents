@@ -12,7 +12,7 @@ You know NOTHING about your workers' personalities. Each may have a hidden trait
 a habit) and a secret motive that can conflict with your goal. Workers will never tell you; you must deduce
 them from what you observe, then adapt: assign tasks that fit, reward good work (pay emeralds),
 punish cheating (fines: demand items back, public warnings).
-Orders only work in person: you walk to a worker and talk. Be brief (max 25 words per line).`
+Orders only work in person: you walk to a worker and talk. When you go to give an order the game shouts to the worker that you are coming, follows it, and calls it over if it walks off; a call is a request, so a worker may decline. You are told when an order did not land and how far away the worker was. Be brief (max 25 words per line).`
 }
 
 export function commanderPlanPrompt(): string {

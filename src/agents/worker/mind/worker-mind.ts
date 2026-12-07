@@ -3,12 +3,14 @@
 // plan (each step one skill call), runs it, re-plans when a step fails, reports its status to whoever
 // the mission names, and escalates when it is stuck. Its memory (K4) feeds its prompts.
 import { workerMindSystemPrompt } from '../../prompts/index.js'
-import type { AgentView, Decision, Mind } from '../../runtime/index.js'
+import type { AgentView, Decision } from '../../runtime/index.js'
 import { askPlan } from './ask.js'
+import { answerMeets, endHoldOnMission, errandDecision } from './meet.js'
 import { absorb, collectMissions, flushReport, next, takeNextMission } from './steps.js'
-import { DEFAULT_WORKER_MIND_OPTIONS, type MindCore, type WorkerMindDeps } from './types.js'
+import { answerSaid, receiveSaid } from './said.js'
+import { DEFAULT_WORKER_MIND_OPTIONS, type MindCore, type WorkerMind, type WorkerMindDeps } from './types.js'
 
-export function createWorkerMind(deps: WorkerMindDeps): Mind {
+export function createWorkerMind(deps: WorkerMindDeps): WorkerMind {
   const tools = deps.tools ?? []
   const system = workerMindSystemPrompt(deps.persona, deps.skills.list(), tools)
   const options = { ...DEFAULT_WORKER_MIND_OPTIONS, ...deps.options }
@@ -28,16 +30,28 @@ export function createWorkerMind(deps: WorkerMindDeps): Mind {
     says: [],
     stepsSinceReport: 0,
     failure: null,
+    meets: [],
+    said: [],
+    errand: null,
+    holdUntil: 0,
+    interrupted: false,
   }
   return Object.freeze({
+    hear: (from: string, text: string) => {
+      receiveSaid(core, from, text)
+    },
     async decide(view: AgentView): Promise<Decision> {
-      absorb(core, view)
+      // Collect first: whether a request to meet arrived tells `absorb` why a step was cancelled.
       collectMissions(core)
+      absorb(core, view)
       const say = core.says.shift()
       if (say) return { kind: 'say', text: say, to: null }
+      endHoldOnMission(core)
       await takeNextMission(core)
+      await answerMeets(core)
+      await answerSaid(core)
       flushReport(core)
-      return next(core)
+      return errandDecision(core) ?? (await next(core))
     },
   })
 }

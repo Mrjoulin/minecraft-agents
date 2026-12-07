@@ -158,8 +158,8 @@ function bodyFor(
     lastPathError,
     goNear: (position, range, timeoutMs) =>
       runLegacy(prototype.goNear, { position, range, timeoutMs }, false),
-    approachPlayer: (name, range, timeoutMs) =>
-      runLegacy(prototype.approachPlayer, { name, range, timeoutMs }, false),
+    approachPlayer: (name, range, timeoutMs, near) =>
+      runLegacy(prototype.approachPlayer, { name, range, timeoutMs, near }, false),
     followEntity: (entity, ms) => runLegacy(prototype.followEntity, { id: entity.id, ms }, undefined),
     holdNear: (pos, range) => {
       holdNear(ctx, pos, range)

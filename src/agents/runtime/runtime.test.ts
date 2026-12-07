@@ -128,6 +128,21 @@ describe('agent runtime', () => {
     ])
   })
 
+  it('wakes the mind on an alert and cancels the running skill, so an urgent event is not stuck behind it', async () => {
+    const plan = { mine: { ms: 60_000 }, wait_here: { ms: 1_000 } }
+    const { clock, events, views, runtime } = harness(plan, [act('mine'), act('wait_here')], 1_000)
+    void clock.sleep(10_000).then(() => {
+      runtime.alert('Commander calls you over')
+    })
+    await clock.run(runtime.run())
+    const ends = events.filter((e) => e.kind === 'skill.end')
+    expect(ends.map((e) => [e['skill'], e['code']])).toEqual([
+      ['mine', 'CANCELLED'],
+      ['wait_here', null],
+    ])
+    expect(views.some((v) => v.alert === 'Commander calls you over')).toBe(true)
+  })
+
   it('reports a stuck skill, cancels it and tells the mind', async () => {
     const plan = { dig: { ms: 600_000, estimateMs: 2_000 } }
     const { clock, events, views, runtime } = harness(plan, [act('dig'), { kind: 'wait', ms: 1, why: 'x' }])

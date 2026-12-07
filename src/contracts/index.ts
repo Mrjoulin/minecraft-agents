@@ -120,11 +120,17 @@ export {
   type Revision,
 } from './plans.js'
 export {
+  MeetRequestSchema,
+  MEET_KINDS,
+  DEFAULT_HOLD_MS,
+  HOLD_RANGE_MS,
   MissionPacketSchema,
   MissionResponseSchema,
   RendezvousSchema,
   RewardSchema,
   MISSION_ANSWERS,
+  type MeetKind,
+  type MeetRequest,
   type MissionPacket,
   type MissionResponse,
   type MissionAnswer,

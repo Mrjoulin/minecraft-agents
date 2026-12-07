@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { StatusReport } from '../../../contracts/index.js'
-import { flushReport } from './steps.js'
+import { flushReport, retryDelay } from './steps.js'
 import { DEFAULT_WORKER_MIND_OPTIONS, type MindCore, type MissionPort } from './types.js'
 
 const report: StatusReport = {
@@ -13,7 +13,7 @@ const report: StatusReport = {
   planChanged: null,
 }
 
-function coreWith(heard: boolean[]) {
+function coreWith(heard: boolean[], clock = { ms: 0 }) {
   const sendReport = vi.fn<MissionPort['report']>(() =>
     heard.shift()
       ? {
@@ -35,23 +35,47 @@ function coreWith(heard: boolean[]) {
       agent: 'Ana',
       missions: port,
       record: vi.fn(),
-      clock: { now: () => 0, sleep: () => Promise.resolve() },
+      clock: { now: () => clock.ms, sleep: () => Promise.resolve() },
     },
     options: DEFAULT_WORKER_MIND_OPTIONS,
     mission: null,
-    pendingReport: { report, alarm: false, to: 'Commander' },
+    pendingReport: { report, alarm: false, to: 'Commander', tries: 0, retryAt: 0 },
   } as unknown as MindCore
   return { core, sendReport }
 }
 
 describe('reports nobody heard', () => {
   it('are sent again after the mission is over, until the commander hears one', () => {
-    const { core, sendReport } = coreWith([false, true])
+    const clock = { ms: 0 }
+    const { core, sendReport } = coreWith([false, true], clock)
     flushReport(core)
     expect(core.pendingReport).not.toBeNull()
+    clock.ms = core.pendingReport?.retryAt ?? 0
     flushReport(core)
     expect(core.pendingReport).toBeNull()
     expect(sendReport).toHaveBeenCalledTimes(2)
     expect(sendReport).toHaveBeenLastCalledWith('Ana', 'Commander', report, { alarm: false })
+  })
+})
+
+describe('backing off', () => {
+  it('waits longer after each report nobody heard, up to a limit', () => {
+    expect([1, 2, 3, 4, 5, 6, 7].map((tries) => retryDelay(tries, 10_000, 120_000))).toEqual([
+      10_000, 20_000, 40_000, 80_000, 120_000, 120_000, 120_000,
+    ])
+  })
+
+  it('does not send again before its time', () => {
+    const clock = { ms: 0 }
+    const { core, sendReport } = coreWith([false, false, true], clock)
+    flushReport(core)
+    const first = core.pendingReport
+    expect(first).toMatchObject({ tries: 1, retryAt: 10_000 })
+    clock.ms = 9_999
+    flushReport(core)
+    expect(sendReport).toHaveBeenCalledTimes(1)
+    clock.ms = 10_000
+    flushReport(core)
+    expect(core.pendingReport).toMatchObject({ tries: 2, retryAt: 30_000 })
   })
 })

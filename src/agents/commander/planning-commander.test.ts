@@ -444,12 +444,14 @@ describe('revision triggers', () => {
     const { h } = await runWith({ iron_pickaxe: 0 }, null, 100, ['Lina'])
     const shouts = h.messages.filter((m) => m.volume === 'shout').map((m) => m.text)
     expect(shouts.join(' ')).toMatch(/rendezvous/i)
-    expect(
-      h.events.some(
-        (e) =>
-          e.kind === 'error' && String((e.data as Record<string, unknown>)['message']).includes('not within'),
-      ),
-    ).toBe(true)
+    const failed = h.events.find((e) => e.kind === 'order.failed')
+    expect(failed?.data).toMatchObject({ to: 'Lina', blocks: 100, heardCall: false })
+    const note = h.events.find(
+      (e) => e.kind === 'observation' && String((e.data as Record<string, unknown>)['text']).includes('Lina'),
+    )
+    expect(String((note?.data as Record<string, unknown>)['text'])).toMatch(
+      /Order to Lina not delivered: Lina is 100 blocks away \(orders count within 6 blocks\)/,
+    )
   })
 })
 
