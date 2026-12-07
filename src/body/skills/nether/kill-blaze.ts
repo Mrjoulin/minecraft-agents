@@ -1,8 +1,8 @@
 import { z } from 'zod'
 import { failed, succeeded, type SkillResult, type SkillSpec } from '../../../contracts/index.js'
 import { errorMessage, type Clock, type Position } from '../../../runtime/index.js'
-import { toPosition, type BodyContext } from '../../context.js'
-import { observeBlazeLoot, type BlazeLootReceipt } from './blaze-loot.js'
+import type { BodyContext } from '../../context.js'
+import { blazePickupGoals, observeBlazeLoot, type BlazeLootReceipt } from './blaze-loot.js'
 import {
   observeBlazeFight,
   selectedBlaze,
@@ -42,7 +42,7 @@ export interface KillBlazeContext {
   readonly bot: BlazeBot & Pick<BodyContext['bot'], '_client'>
   readonly clock: Pick<Clock, 'now'>
   readonly combat: BlazeCombat
-  /** Optional hazard-aware walk to the actual observed drop. */
+  /** Optional hazard-aware walk to a pickup position for the observed drop. */
   readonly rodRecovery?: {
     moveTo(position: Position, signal: AbortSignal): Promise<boolean>
     stop(): void
@@ -210,6 +210,19 @@ async function attemptFight(
   }
 }
 
+async function moveForPickup(
+  movement: NonNullable<KillBlazeContext['rodRecovery']>,
+  goal: Position,
+  signal: AbortSignal,
+): Promise<void> {
+  try {
+    const reached = await useDelegate(() => movement.moveTo(goal, signal), signal)
+    if (reached) await pause(PICKUP_SETTLE_MS, signal)
+  } finally {
+    movement.stop()
+  }
+}
+
 async function recoverRods(
   movement: NonNullable<KillBlazeContext['rodRecovery']>,
   loot: LootObservation,
@@ -223,13 +236,11 @@ async function recoverRods(
   try {
     await pause(DROP_SETTLE_MS, active)
     const drop = loot.nextDrop()
-    if (drop) {
-      try {
-        await useDelegate(() => movement.moveTo(toPosition(drop.position), active), active)
-        await pause(PICKUP_SETTLE_MS, active)
-      } finally {
-        movement.stop()
-      }
+    const recovered = loot.receipt().recoveredRods
+    for (const goal of drop ? blazePickupGoals(drop.position) : []) {
+      if (loot.nextDrop() !== drop || loot.receipt().recoveredRods > recovered) break
+      active.throwIfAborted()
+      await moveForPickup(movement, goal, active)
     }
   } catch (error) {
     if (!deadline.signal.aborted || signal.aborted) throw error

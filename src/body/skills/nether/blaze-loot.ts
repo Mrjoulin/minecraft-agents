@@ -1,5 +1,5 @@
-import type { Clock } from '../../../runtime/index.js'
-import type { BodyContext } from '../../context.js'
+import type { Clock, Position } from '../../../runtime/index.js'
+import { toPosition, type BodyContext } from '../../context.js'
 import type { BlazeTarget } from './blaze-observation.js'
 import { PickupSchema } from './pickup-packet.js'
 
@@ -7,6 +7,13 @@ const ROD = 'blaze_rod'
 const DROP_RADIUS_BLOCKS = 3
 const DROP_BEFORE_DEATH_MS = 250
 const DROP_AFTER_DEATH_MS = 1200
+const BLOCK_CENTER = 0.5
+const PICKUP_NEIGHBORS = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+] as const
 
 type LootBot = Pick<BodyContext['bot'], '_client' | 'entity' | 'entities' | 'off' | 'on'>
 type Point = BlazeTarget['position']
@@ -23,6 +30,16 @@ interface Drop {
 export interface BlazeLootReceipt {
   readonly observedRods: number
   readonly recoveredRods: number
+}
+
+/** Tries the drop position first and the closest same-level neighboring cells next. */
+export function blazePickupGoals(point: Point): readonly Position[] {
+  const feet = point.floored()
+  const distanceToCenter = (cell: Point) => point.distanceSquared(cell.offset(BLOCK_CENTER, 0, BLOCK_CENTER))
+  const neighbors = PICKUP_NEIGHBORS.map(([x, z]) => feet.offset(x, 0, z)).sort(
+    (a, b) => distanceToCenter(a) - distanceToCenter(b),
+  )
+  return [toPosition(point), ...neighbors.map(toPosition)]
 }
 
 function matchesDeath(drop: Drop, death: Death | undefined): boolean {

@@ -273,11 +273,11 @@ function collectPacket(collector: number, drop: number, count: number) {
 }
 
 describe('kill_blaze rod recovery', () => {
-  it('associates a fresh rod emitted before death and counts only this bot’s accepted pickup', async () => {
+  it('retries an unreachable drop from a neighboring cell and counts only this bot’s accepted pickup', async () => {
     vi.useFakeTimers()
     try {
       const { ctx, target, bot, client, fight } = context(2)
-      const rod = rodDrop(DROP_ID, target.position.clone(), 2)
+      const rod = rodDrop(DROP_ID, target.position.offset(0.9, 0, 0.5), 2)
       fight.mockImplementationOnce(() => {
         Object.assign(bot.entities, { [rod.id]: rod })
         bot.emit('itemDrop', rod)
@@ -285,11 +285,13 @@ describe('kill_blaze rod recovery', () => {
         return Promise.resolve(succeeded({ swings: 1 }, 0))
       })
       const movement = {
-        moveTo: vi.fn(() => {
-          client.emit('collect', collectPacket(BOT_ID + 1, rod.id, 2))
-          client.emit('collect', collectPacket(BOT_ID, rod.id, 1))
-          return Promise.resolve(true)
-        }),
+        moveTo: vi
+          .fn<NonNullable<KillBlazeContext['rodRecovery']>['moveTo']>(() => {
+            client.emit('collect', collectPacket(BOT_ID + 1, rod.id, 2))
+            client.emit('collect', collectPacket(BOT_ID, rod.id, 1))
+            return Promise.resolve(true)
+          })
+          .mockResolvedValueOnce(false),
         stop: vi.fn(),
       }
       const pending = killBlaze.run({ ...ctx, rodRecovery: movement }, args, new AbortController().signal)
@@ -299,8 +301,10 @@ describe('kill_blaze rod recovery', () => {
         ok: true,
         out: { blazeId: TARGET_ID, loot: { observedRods: 2, recoveredRods: 1 } },
       })
-      expect(movement.moveTo).toHaveBeenCalledOnce()
-      expect(movement.stop).toHaveBeenCalledOnce()
+      expect(movement.moveTo).toHaveBeenNthCalledWith(1, { x: 0.9, y: 64, z: 2.5 }, expect.any(AbortSignal))
+      expect(movement.moveTo).toHaveBeenNthCalledWith(2, { x: 1, y: 64, z: 2 }, expect.any(AbortSignal))
+      expect(movement.moveTo).toHaveBeenCalledTimes(2)
+      expect(movement.stop).toHaveBeenCalledTimes(2)
       expect(bot.listenerCount('itemDrop')).toBe(0)
       expect(client.listenerCount('collect')).toBe(0)
       expect(vi.getTimerCount()).toBe(0)
