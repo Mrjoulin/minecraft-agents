@@ -15,7 +15,12 @@ export { strikeDragonHead } from './skills/end/strike-dragon-head.js'
 export { protectCrystalFromBreath } from './skills/end/breath-safe-crystal.js'
 export { protectEndFromEnderman } from './skills/end/enderman-defense.js'
 export { risksEndermanGaze } from './skills/end/enderman-gaze.js'
-export { createDestroyCrystalSkill, createDragonAttackSkill, readDragonPhase } from './skills/end/index.js'
+export {
+  createDestroyCrystalSkill,
+  createDragonAttackSkill,
+  readDragonPhase,
+  type EndCrystalAccess,
+} from './skills/end/index.js'
 export { createRetreatSkill, fight, type RetreatMovement } from './skills/combat/index.js'
 export {
   attachSurvivalReflexes,

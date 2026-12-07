@@ -6,6 +6,7 @@ import { connectBot, type ServerAddress } from './connection.js'
 import { countItems, toPosition, type BodyContext } from './context.js'
 import { createSkillExecutor, type SkillRunOptions } from './executor.js'
 import { createSkillRegistry, type RegisteredSkill } from './skill-registry.js'
+import { registerEndSkills, type EndCrystalAccess } from './skills/end/index.js'
 import {
   followPlayer,
   holdNear,
@@ -21,6 +22,7 @@ export interface BodyDeps {
   readonly server: ServerAddress
   readonly record: RecordEvent
   readonly clock: Clock
+  readonly endCrystalAccess?: EndCrystalAccess
 }
 
 export interface BotBody {
@@ -32,9 +34,14 @@ export interface BotBody {
   executeSkill(name: string, args: unknown, options?: SkillRunOptions): Promise<SkillResult<unknown>>
 }
 
-function createBodySkills(ctx: BodyContext, name: string) {
+function createBodySkills(
+  ctx: BodyContext,
+  name: string,
+  deps: Pick<BodyDeps, 'server' | 'endCrystalAccess'>,
+) {
   const registry = createSkillRegistry<BodyContext>()
   const prototype = registerPrototypeSkills(registry)
+  registerEndSkills(registry, ctx, deps.server.version, deps.endCrystalAccess)
   const executor = createSkillExecutor({
     agent: name,
     clock: ctx.clock,
@@ -109,7 +116,8 @@ function bodyFor(
 }
 
 /** Connects a bot for `name` and wraps it in a Body. */
-export function createBotBody(name: string, { server, record, clock }: BodyDeps): BotBody {
+export function createBotBody(name: string, deps: BodyDeps): BotBody {
+  const { server, record, clock } = deps
   const { bot, ready } = connectBot(name, server)
   let lastError = 'unknown'
   const ctx: BodyContext = Object.freeze({
@@ -120,7 +128,7 @@ export function createBotBody(name: string, { server, record, clock }: BodyDeps)
       lastError = message
     },
   })
-  const skills = createBodySkills(ctx, name)
+  const skills = createBodySkills(ctx, name, deps)
   return Object.freeze({
     body: bodyFor(ctx, skills, name, () => lastError),
     bot,
