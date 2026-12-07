@@ -1,8 +1,16 @@
 // Builds the Body an agent's mind receives. The raw bot stays with the wiring code (viewer, Game Master).
 import type { Bot } from 'mineflayer'
-import { failed, type Body, type RecordEvent, type SkillHooks, type SkillResult } from '../contracts/index.js'
+import {
+  failed,
+  type Body,
+  type RecordEvent,
+  type SkillHooks,
+  type SkillInfo,
+  type SkillResult,
+} from '../contracts/index.js'
 import type { Clock } from '../runtime/index.js'
 import { connectBot, type ServerAddress } from './connection.js'
+import { argsSchemaOf } from './args-schema.js'
 import { countItems, toPosition, type BodyContext } from './context.js'
 import { createSkillExecutor, type SkillRunOptions } from './executor.js'
 import { createSkillRegistry, type RegisteredSkill } from './skill-registry.js'
@@ -52,15 +60,15 @@ export interface BotBody {
   readonly ready: Promise<Bot>
   /** Tells a scenario adapter whether a named skill can be invoked. */
   readonly hasSkill: (name: string) => boolean
+  /** Every registered skill with its description and argument schema (`skillPortOf` turns it into a SkillPort). */
+  readonly listSkills: () => readonly SkillInfo[]
+  /** Expected duration of a call in seconds, or null when the skill or arguments are unknown or it has none. */
+  readonly estimateSkill: (name: string, args: unknown) => { readonly seconds: number } | null
   executeSkill(name: string, args: unknown, options?: SkillRunOptions): Promise<SkillResult<unknown>>
 }
 
-function createBodySkills(
-  ctx: BodyContext,
-  name: string,
-  deps: Pick<BodyDeps, 'server' | 'endCrystalAccess'>,
-  hooks: () => SkillHooks | null,
-) {
+/** Registers every skill area on a fresh registry; returns it with the prototype skills the Body uses. */
+function registerAllSkills(ctx: BodyContext, deps: Pick<BodyDeps, 'server' | 'endCrystalAccess'>) {
   const registry = createSkillRegistry<BodyContext>()
   const prototype = registerPrototypeSkills(registry)
   registry.register(eatSkill)
@@ -76,6 +84,16 @@ function createBodySkills(
   registerFoodSkills(registry)
   registerNavigationSkills(registry)
   registerMiningSkills(registry)
+  return { registry, prototype }
+}
+
+function createBodySkills(
+  ctx: BodyContext,
+  name: string,
+  deps: Pick<BodyDeps, 'server' | 'endCrystalAccess'>,
+  hooks: () => SkillHooks | null,
+) {
+  const { registry, prototype } = registerAllSkills(ctx, deps)
   const executor = createSkillExecutor({
     agent: name,
     clock: ctx.clock,
@@ -89,6 +107,19 @@ function createBodySkills(
     return skill ? executor.run(skill, args, options) : failed('INTERNAL', `Unknown skill: ${name}`, 0)
   }
 
+  function listSkills(): readonly SkillInfo[] {
+    return registry.list().map((skill) => ({
+      name: skill.name,
+      description: skill.description,
+      args: argsSchemaOf(skill.args),
+    }))
+  }
+
+  function estimateSkill(name: string, args: unknown): { readonly seconds: number } | null {
+    const prepared = registry.get(name)?.prepare(args)
+    return prepared?.success ? (prepared.data.estimate?.(ctx) ?? null) : null
+  }
+
   async function runLegacy<Out>(skill: RegisteredSkill<BodyContext, Out>, args: unknown, fallback: Out) {
     const result = await executor.run(skill, args)
     if (result.ok) return result.out
@@ -96,7 +127,14 @@ function createBodySkills(
     return fallback
   }
 
-  return { prototype, executeSkill, runLegacy, hasSkill: (name: string) => registry.get(name) !== undefined }
+  return {
+    prototype,
+    executeSkill,
+    runLegacy,
+    listSkills,
+    estimateSkill,
+    hasSkill: (name: string) => registry.get(name) !== undefined,
+  }
 }
 
 function bodyFor(
@@ -180,6 +218,8 @@ export function createBotBody(name: string, deps: BodyDeps): BotBody {
     bot,
     ready,
     hasSkill: skills.hasSkill,
+    listSkills: skills.listSkills,
+    estimateSkill: skills.estimateSkill,
     executeSkill: skills.executeSkill,
   })
 }
