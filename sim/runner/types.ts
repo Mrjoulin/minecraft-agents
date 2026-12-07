@@ -11,7 +11,7 @@ import type {
 import type { ServerConsole } from '../../src/gm/index.js'
 import type { Clock } from '../../src/runtime/index.js'
 import type { ServerFlavour } from '../../src/config/index.js'
-import type { SkillInvocation, SkillInvokerFactory } from './skill-invoker.js'
+import type { SkillAccess, SkillInvocation, SkillInvokerFactory } from './skill-invoker.js'
 
 /** Where the runner reads templates from and writes runs to. All absolute. */
 export interface RunPaths {
@@ -118,6 +118,8 @@ export type ServerStart = { ok: true; server: ServerHandle } | { ok: false; mess
 export interface RunAgent {
   readonly name: string
   readonly body: Body
+  /** Available when this connected body exposes the S1 registry. */
+  readonly skillAccess?: SkillAccess
   /** True when the agent stands on the ground (after a teleport). */
   readonly isSettled: () => boolean
   readonly close: () => void
@@ -221,7 +223,7 @@ export interface RunServices {
   readonly teamLauncher: TeamLauncher
   readonly measurer: Measurer
   readonly agentState: AgentStateStore
-  /** Resolves skills by name for skill scenarios; the body's skill registry (S1) replaces the default. */
+  /** Resolves skill-scenario calls by name using a connected body's registry when available. */
   readonly createSkillInvoker: SkillInvokerFactory
 }
 
