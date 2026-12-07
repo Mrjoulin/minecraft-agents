@@ -2,6 +2,8 @@
 export { createBotBody, type BodyDeps, type BotBody } from './create-body.js'
 export { type ServerAddress } from './connection.js'
 export { startViewer } from './viewer.js'
+export { createCoveredEndermanProvocation } from './skills/nether/enderman-provocation.js'
+export { createStationaryEndermanStrike, killEnderman } from './skills/nether/kill-enderman.js'
 export { killBlaze } from './skills/nether/kill-blaze.js'
 export { barter } from './skills/nether/barter.js'
 export { findFortress, findFortressSkill } from './skills/nether/find-fortress.js'
