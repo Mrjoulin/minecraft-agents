@@ -1,0 +1,76 @@
+// Chain definitions for L2/L3 runs (E3). The stages follow the measured milestones M0–M8
+// (docs/dragon/01 §1.3); this is Game Master measurement tooling and never reaches an agent.
+import { z } from 'zod'
+
+export const STAGE_IDS = ['m0', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8'] as const
+export type StageId = (typeof STAGE_IDS)[number]
+
+export const AutonomySchema = z.enum(['L2', 'L3'])
+export type Autonomy = z.infer<typeof AutonomySchema>
+
+export const StageSchema = z.object({
+  id: z.enum(STAGE_IDS),
+  title: z.string().min(1),
+  /** Measurement budget in in-game minutes; the real stage player enforces it (P5). */
+  timeoutGameMin: z.number().positive(),
+})
+export type Stage = z.infer<typeof StageSchema>
+
+export const ChainConfigSchema = z.object({
+  id: z.string().min(1),
+  autonomy: AutonomySchema,
+  stages: z.array(StageSchema).min(1),
+})
+export type ChainConfig = z.infer<typeof ChainConfigSchema>
+
+/** What a stage player reports after playing one stage from the previous stage's end state. */
+export interface StagePlayResult {
+  readonly reached: boolean
+  /** True when a Game Master assist put the game into the end state; never counted as success. */
+  readonly assisted: boolean
+  readonly deaths: number
+  /** In-game milliseconds the stage took. */
+  readonly gameMs: number
+  readonly note: string
+}
+
+const StageResultSchema = z.object({
+  id: z.enum(STAGE_IDS),
+  title: z.string(),
+  ok: z.boolean(),
+  assisted: z.boolean(),
+  deaths: z.number().int().min(0),
+  gameMs: z.number().min(0),
+  /** Wall-clock milliseconds the stage player ran. */
+  tookMs: z.number().min(0),
+  note: z.string(),
+})
+export type StageResult = z.infer<typeof StageResultSchema>
+
+export const ChainResultSchema = z.object({
+  chain: z.string().min(1),
+  autonomy: AutonomySchema,
+  ok: z.boolean(),
+  /** Every stage succeeded without a Game Master assist (an L3 run by definition). */
+  full: z.boolean(),
+  stages: z.array(StageResultSchema).min(1),
+  totalGameMs: z.number().min(0),
+})
+export type ChainResult = z.infer<typeof ChainResultSchema>
+
+/** The dragon chain: camp to dead dragon, one stage per measured milestone (the L2 nightly run). */
+export const DRAGON_CHAIN: ChainConfig = {
+  id: 'dragon-l2',
+  autonomy: 'L2',
+  stages: [
+    { id: 'm0', title: 'Camp', timeoutGameMin: 15 },
+    { id: 'm1', title: 'Stone age', timeoutGameMin: 25 },
+    { id: 'm2', title: 'Iron age', timeoutGameMin: 45 },
+    { id: 'm3', title: 'Diamonds', timeoutGameMin: 30 },
+    { id: 'm4', title: 'Nether entry', timeoutGameMin: 20 },
+    { id: 'm5', title: 'Blaze rods', timeoutGameMin: 45 },
+    { id: 'm6', title: 'Ender pearls', timeoutGameMin: 45 },
+    { id: 'm7', title: 'Stronghold', timeoutGameMin: 45 },
+    { id: 'm8', title: 'The End', timeoutGameMin: 45 },
+  ],
+}

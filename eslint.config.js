@@ -7,6 +7,9 @@ export default tseslint.config(
   {
     ignores: [
       'node_modules',
+      '.claude',
+      'runs',
+      'checkpoints',
       'server',
       'world-backup',
       'logs',
@@ -47,6 +50,7 @@ export default tseslint.config(
       'sim/checks/**/*.ts',
       'sim/spikes/**/*.ts',
       'sim/experiments/**/*.ts',
+      'sim/chains/**/*.ts',
     ],
     rules: { 'no-console': 'off' },
   },

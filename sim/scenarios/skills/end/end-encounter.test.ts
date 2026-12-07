@@ -1,0 +1,201 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { Body } from '../../../../src/contracts/index.js'
+import { position, systemClock } from '../../../../src/runtime/index.js'
+import type { SkillScenarioContext } from '../../../runner/index.js'
+import crystalScenario, { act as destroyCrystals } from './destroy-crystals.js'
+import dragonScenario, { act as fightDragon } from './dragon-from-end-arrival.js'
+
+const CRYSTAL_ID = 17
+const CASES = [
+  { name: 'Breaker', scenario: crystalScenario, act: destroyCrystals },
+  { name: 'Slayer', scenario: dragonScenario, act: fightDragon },
+] as const
+
+type Case = (typeof CASES)[number]
+interface State {
+  crystals: number
+  boss: number
+  inEnd: boolean
+  arenaLoaded: boolean
+  deaths?: number
+  invalidReply?: 'dimension' | 'crystals' | 'boss' | 'deaths'
+}
+
+function setup({ name }: Case) {
+  const state: State = { crystals: 1, boss: 200, inEnd: true, arenaLoaded: true }
+  const count = (value: number) => (value === 0 ? 'Test failed' : `Test passed, count: ${value}`)
+  const query = vi.fn<SkillScenarioContext['rcon']['query']>((command) => {
+    if (command.includes('run time query gametime')) {
+      const targetPresent = command.includes('minecraft:end_crystal') ? state.crystals > 0 : state.boss >= 0
+      return Promise.resolve(state.arenaLoaded && !targetPresent ? 'The time is 1234' : 'Test failed')
+    }
+    if (command.includes('if dimension'))
+      return Promise.resolve(
+        state.invalidReply === 'dimension' ? '???' : state.inEnd ? 'Test passed' : 'Test failed',
+      )
+    if (command.startsWith('scoreboard players get')) {
+      if (state.invalidReply === 'deaths') return Promise.resolve('Unknown scoreboard objective')
+      return Promise.resolve(
+        state.deaths === undefined
+          ? `Can't get value of deaths for ${name}; none is set`
+          : `${name} has ${state.deaths} [deaths]`,
+      )
+    }
+    if (command.includes('data get entity')) {
+      if (state.invalidReply === 'boss') return Promise.resolve('???')
+      return Promise.resolve(
+        state.boss < 0
+          ? 'No entity was found'
+          : `Ender Dragon has the following entity data: ${state.boss}.0f`,
+      )
+    }
+    if (command.includes('if entity') && command.includes('minecraft:end_crystal')) {
+      return Promise.resolve(
+        state.invalidReply === 'crystals' ? 'Unknown or incomplete command' : count(state.crystals),
+      )
+    }
+    if (command.includes('if entity') && command.includes('minecraft:ender_dragon'))
+      return Promise.resolve(state.invalidReply === 'boss' ? '???' : count(state.boss >= 0 ? 1 : 0))
+    if (command.startsWith(`give ${name} minecraft:barrier`)) return Promise.resolve('Gave 1 [Barrier]')
+    return Promise.reject(new Error(`Unexpected command: ${command}`))
+  })
+  const invokeSkill = vi.fn<SkillScenarioContext['invokeSkill']>((_agent, skill) => {
+    if (skill === 'destroy_crystal') state.crystals = 0
+    if (skill === 'fight_dragon') state.boss = -1
+    return Promise.resolve({ ok: true, out: null, took: 0 })
+  })
+  const nearestEntity = vi.fn<Body['nearestEntity']>(() => ({
+    id: CRYSTAL_ID,
+    name: 'end_crystal',
+    position: position(12, 72, 0),
+  }))
+  // Only nearestEntity is read from the body by the End scenario actors.
+  const body = { nearestEntity } as unknown as Body
+  const controller = new AbortController()
+  const ctx: SkillScenarioContext = {
+    agents: { [name]: body },
+    names: [name],
+    rcon: { query, run: vi.fn(), ready: () => Promise.resolve(), close: () => Promise.resolve() },
+    clock: systemClock,
+    record: vi.fn(),
+    signal: controller.signal,
+    invokeSkill,
+  }
+  const awarded = () => query.mock.calls.some(([command]) => command === `give ${name} minecraft:barrier 1`)
+  return { awarded, controller, ctx, invokeSkill, nearestEntity, query, state }
+}
+
+describe.each(CASES)('$scenario.id encounter checks', (definition) => {
+  it('awards only after actual checks and chooses a locally visible crystal', async () => {
+    const fixture = setup(definition)
+    fixture.state.deaths = 0
+    await definition.act(fixture.ctx)
+    expect(fixture.nearestEntity).toHaveBeenCalledWith(['end_crystal'], expect.any(Number))
+    expect(fixture.invokeSkill).toHaveBeenNthCalledWith(1, definition.name, 'destroy_crystal', {
+      crystalId: CRYSTAL_ID,
+    })
+    if (definition.name === 'Slayer')
+      expect(fixture.invokeSkill).toHaveBeenNthCalledWith(2, definition.name, 'fight_dragon')
+    else expect(fixture.invokeSkill).toHaveBeenCalledTimes(1)
+    expect(fixture.awarded()).toBe(true)
+    const queries = fixture.query.mock.calls.map(([command]) => command)
+    expect(
+      queries.some(
+        (command) => command.includes('execute in minecraft:the_end') && command.includes('if loaded'),
+      ),
+    ).toBe(true)
+  })
+
+  it.each([{ crystals: 0 }, { boss: -1 }, { boss: 0 }])(
+    'rejects a missing or dead initial target (%j)',
+    async (missing) => {
+      const fixture = setup(definition)
+      Object.assign(fixture.state, missing)
+      await expect(definition.act(fixture.ctx)).rejects.toThrow(/initial|start|living/i)
+      expect(fixture.invokeSkill).not.toHaveBeenCalled()
+      expect(fixture.awarded()).toBe(false)
+    },
+  )
+
+  it.each(['dimension', 'crystals', 'boss', 'deaths'] as const)(
+    'rejects unreadable %s evidence',
+    async (invalidReply) => {
+      const fixture = setup(definition)
+      fixture.state.invalidReply = invalidReply
+      await expect(definition.act(fixture.ctx)).rejects.toThrow(/reply/i)
+      expect(fixture.invokeSkill).not.toHaveBeenCalled()
+      expect(fixture.awarded()).toBe(false)
+    },
+  )
+
+  it('does not act when the participant did not arrive in the End', async () => {
+    const fixture = setup(definition)
+    fixture.state.inEnd = false
+    await definition.act(fixture.ctx)
+    expect(fixture.invokeSkill).not.toHaveBeenCalled()
+    expect(fixture.awarded()).toBe(false)
+  })
+
+  it.each([{ deaths: 1 }, { inEnd: false }])(
+    'does not award completion if the participant dies or leaves the End (%j)',
+    async (failure) => {
+      const fixture = setup(definition)
+      fixture.invokeSkill.mockImplementation((_agent, skill) => {
+        if (skill === 'destroy_crystal') fixture.state.crystals = 0
+        if (skill === 'fight_dragon') fixture.state.boss = -1
+        if (definition.name === 'Breaker' || skill === 'fight_dragon') Object.assign(fixture.state, failure)
+        return Promise.resolve({ ok: true, out: null, took: 0 })
+      })
+      await definition.act(fixture.ctx)
+      expect(fixture.awarded()).toBe(false)
+    },
+  )
+
+  it('stops without awarding when the run is aborted during a crystal call', async () => {
+    const fixture = setup(definition)
+    fixture.invokeSkill.mockImplementation(() => {
+      fixture.state.crystals = 0
+      fixture.controller.abort()
+      return Promise.resolve({ ok: true, out: null, took: 0 })
+    })
+    await definition.act(fixture.ctx)
+    expect(fixture.invokeSkill).toHaveBeenCalledTimes(1)
+    expect(fixture.awarded()).toBe(false)
+  })
+
+  it('cannot award absence when the arena is no longer loaded', async () => {
+    const fixture = setup(definition)
+    fixture.state.arenaLoaded = false
+    await expect(definition.act(fixture.ctx)).rejects.toThrow(/reply|arena/i)
+    expect(fixture.awarded()).toBe(false)
+  })
+
+  it('does not pass the predicate on a marker and death in the same poll', () => {
+    expect(
+      definition.scenario.success({
+        gameMinutes: 0,
+        reached: () => false,
+        team: { count: () => 1, deaths: 1 },
+      }),
+    ).toBe(false)
+  })
+})
+
+it('does not begin the dragon fight while crystals remain', async () => {
+  const fixture = setup(CASES[1])
+  fixture.nearestEntity.mockReturnValue(null)
+  await fightDragon(fixture.ctx)
+  expect(fixture.invokeSkill).not.toHaveBeenCalled()
+  expect(fixture.awarded()).toBe(false)
+})
+
+it('does not award completion if the dragon entity remains after the fight call', async () => {
+  const fixture = setup(CASES[1])
+  fixture.invokeSkill.mockImplementation((_agent, skill) => {
+    if (skill === 'destroy_crystal') fixture.state.crystals = 0
+    return Promise.resolve({ ok: true, out: null, took: 0 })
+  })
+  await fightDragon(fixture.ctx)
+  expect(fixture.invokeSkill).toHaveBeenNthCalledWith(2, 'Slayer', 'fight_dragon')
+  expect(fixture.awarded()).toBe(false)
+})
