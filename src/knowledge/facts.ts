@@ -39,6 +39,10 @@ export interface Facts {
   sources(item: string): readonly Source[] | null
   /** True when the name is an item in this game version. */
   isItem(name: string): boolean
+  /** True when the name is a block in this game version. */
+  isBlock(name: string): boolean
+  /** True when the name is an entity in this game version. */
+  isEntity(name: string): boolean
 }
 
 type GameData = ReturnType<typeof minecraftData>
@@ -144,5 +148,11 @@ export function createFacts(version: string): Facts {
     ])
   }
 
-  return Object.freeze({ recipe, sources, isItem: (name: string) => name in data.itemsByName })
+  return Object.freeze({
+    recipe,
+    sources,
+    isItem: (name: string) => name in data.itemsByName,
+    isBlock: (name: string) => name in data.blocksByName,
+    isEntity: (name: string) => name in data.entitiesByName,
+  })
 }
