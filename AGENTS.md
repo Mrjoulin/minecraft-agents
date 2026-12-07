@@ -19,6 +19,7 @@ goal is to make the team defeat the Ender Dragon.** The plan for that is in
 | Document                                                                           | Read it when                                                                                         |
 | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | [docs/dragon/README.md](docs/dragon/README.md)                                     | Always: one-page summary of the key decisions                                                        |
+| [docs/STATUS.md](docs/STATUS.md)                                                   | Always: what exists, what is missing, the current plan                                               |
 | [docs/CODE_GUIDELINES.md](docs/CODE_GUIDELINES.md)                                 | Always, before writing code: layout, module dependency rules, TypeScript, style, errors, enforcement |
 | [01 Goal and game plan](docs/dragon/01-goal-and-game-plan.md)                      | You need the goal, autonomy levels (L1–L3), measured milestones M0–M8, metrics                       |
 | [02 Architecture](docs/dragon/02-architecture.md)                                  | You touch agent runtime, coordination, memory, personas                                              |
@@ -80,6 +81,7 @@ src/cli/           entry points: demo, summarize, record, title-card, render-ove
 apps/dashboard/    spectator UI (3D viewer + speech + beliefs), SSE
 sim/runner/        scenario runner: one run, checkpoints (P5); sim/scenarios/, sim/worlds/, sim/kits.ts
 sim/checks/        manual checks against a running server (build, door, deposit, stop latch, probes)
+sim/chains/        chained runs L2/L3 over the measured milestones M0-M8 (E3)
 sim/spikes/        S0 experiments (dragon damage, crystals, eyes, portals, bartering, beds)
 scripts/           shell only: start/reset/configure server, wiki lookup, video composition
 docs/              plans and rules (see above)

@@ -54,6 +54,7 @@ sim/
   kits.ts          named inventories for scenarios
   worlds/          world template manifests (world folders are not in git)
   checks/          manual checks against a running server, until scenarios replace them (P5)
+  chains/          nightly L2/L3 chained runs with per-milestone success rates (E3)
 apps/
   dashboard/       per-run spectator view (server + static page)
   mission-control/ all runs at a glance

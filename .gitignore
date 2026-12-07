@@ -8,6 +8,9 @@ node_modules/
 server/
 world-backup*/
 
+# generated world templates (large; rebuild with src/cli/worlds.ts)
+/worlds/
+
 # run logs, scenario runs and recordings (large; regenerate locally)
 logs/
 runs/

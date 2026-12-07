@@ -1,0 +1,54 @@
+{
+  "folder": "worlds/seed-777",
+  "seed": 777,
+  "mcVersion": "1.21.4",
+  "generatedAt": "2026-12-06T19:23:03.087Z",
+  "places": {
+    "stronghold": {
+      "x": -432,
+      "z": -1568,
+      "dimension": "overworld"
+    },
+    "fortress": {
+      "x": 304,
+      "z": 64,
+      "dimension": "the_nether"
+    },
+    "bastion": {
+      "x": -176,
+      "z": -240,
+      "dimension": "the_nether"
+    },
+    "village": {
+      "x": 608,
+      "z": 352,
+      "dimension": "overworld"
+    }
+  },
+  "pregen": [
+    {
+      "x": -432,
+      "z": -1568,
+      "radiusChunks": 4,
+      "dimension": "overworld"
+    },
+    {
+      "x": 304,
+      "z": 64,
+      "radiusChunks": 4,
+      "dimension": "the_nether"
+    },
+    {
+      "x": -176,
+      "z": -240,
+      "radiusChunks": 4,
+      "dimension": "the_nether"
+    },
+    {
+      "x": 608,
+      "z": 352,
+      "radiusChunks": 4,
+      "dimension": "overworld"
+    }
+  ]
+}
