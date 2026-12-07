@@ -38,7 +38,7 @@ export function startAct(ctx: RunContext, handles: Handles): ActRunner {
     clock: ctx.services.clock,
     record: ctx.log.record,
     signal: abort.signal,
-    invokeSkill: bindInvoker(ctx.services.createSkillInvoker(bodies), abort.signal),
+    invokeSkill: bindInvoker(ctx.services.createSkillInvoker(bodies, handles.agents), abort.signal),
   }).then(
     () => {
       state = { state: 'done', atMs: ctx.services.clock.now() }

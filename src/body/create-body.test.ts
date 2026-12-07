@@ -1,0 +1,26 @@
+import { EventEmitter } from 'node:events'
+import { describe, expect, it, vi } from 'vitest'
+import { systemClock } from '../runtime/index.js'
+import { connectBot } from './connection.js'
+import { createBotBody, type BotBody } from './create-body.js'
+
+vi.mock('./connection.js', () => ({ connectBot: vi.fn() }))
+
+describe('body skill registration', () => {
+  it('lets runner wiring distinguish known skills from unregistered names before a call', async () => {
+    // The test only instantiates the public handle, so the bot needs no game connection.
+    const bot = new EventEmitter() as BotBody['bot']
+    vi.mocked(connectBot).mockReturnValue({ bot, ready: Promise.resolve(bot) })
+    const handle = createBotBody('RegistryProbe', {
+      server: { host: '127.0.0.1', port: 25565, version: '1.21.4' },
+      clock: systemClock,
+      record: vi.fn(),
+    })
+    expect(handle.hasSkill('go_to')).toBe(true)
+    expect(handle.hasSkill('skill_containing_a_typo')).toBe(false)
+    await expect(handle.executeSkill('skill_containing_a_typo', {})).resolves.toMatchObject({
+      ok: false,
+      detail: 'Unknown skill: skill_containing_a_typo',
+    })
+  })
+})
