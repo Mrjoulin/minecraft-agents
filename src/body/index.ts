@@ -4,3 +4,19 @@ export { type ServerAddress } from './connection.js'
 export { startViewer } from './viewer.js'
 export { barter } from './skills/nether/barter.js'
 export { findFortress, findFortressSkill } from './skills/nether/find-fortress.js'
+export { projectPerchedDragonHead } from './skills/end/dragon-head.js'
+export { createDragonFightSkill, nearestDragon } from './skills/end/fight-dragon.js'
+export { createEndWalkStep } from './skills/end/end-walk-step.js'
+export { strikeDragonHead } from './skills/end/strike-dragon-head.js'
+export { protectCrystalFromBreath } from './skills/end/breath-safe-crystal.js'
+export { protectEndFromEnderman } from './skills/end/enderman-defense.js'
+export { risksEndermanGaze } from './skills/end/enderman-gaze.js'
+export { createDestroyCrystalSkill, createDragonAttackSkill, readDragonPhase } from './skills/end/index.js'
+export { createRetreatSkill, fight, type RetreatMovement } from './skills/combat/index.js'
+export {
+  attachSurvivalReflexes,
+  fleeSkill,
+  sleepSkill,
+  surviveNightSkill,
+  type SurvivalScheduler,
+} from './skills/survival/index.js'
