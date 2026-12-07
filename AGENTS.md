@@ -53,6 +53,9 @@ These are what make the research result valid. Code review rejects changes that 
    only from its own sight (28-block radius in `src/config/load-config.ts`), what it hears, and chest audits.
    Workers do not share memory; information moves only through speech. Never give the commander
    or another worker access to `personas.js` data, other agents' memories or private plans.
+   Deduction is purely inductive: the commander is never told which traits and motives exist and
+   describes workers in its own words. Personas are a secondary layer (mostly for entertainment);
+   deduction accuracy is reported, never optimised, and must not decide whether the team can win.
 5. **Proximity is enforced in code, not in prompts.** Speech goes through the bus in
    `src/coordination/speech-bus.ts` (whisper 4, talk 14, shout 40 blocks); orders count only within 6 blocks.
    New communication features (mission packets, reports, couriers) must go through the bus.

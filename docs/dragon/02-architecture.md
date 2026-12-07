@@ -122,6 +122,12 @@ Agents do not share a database. Information moves between agents only through sp
 
 ## 2.6 Hidden personas in the long game
 
+**Decision (2026-12-07): personas are a secondary layer and deduction is purely inductive.** The
+commander is never told which traits and motives exist; it builds behaviour-based beliefs in its own
+words from its own perceptions (the A6 tracker adds evidence lines, never trait names). The reveal
+reports how well those beliefs match, but deduction accuracy is not a target, and persona effects
+must stay small enough that a team can still win with any mix.
+
 Trait and motive hooks are extended to the new skills, so the commander has something to observe
 in every phase and the right assignment pays off. The right column is what we hope the commander
 works out by itself; it is never told:
