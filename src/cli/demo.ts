@@ -21,7 +21,7 @@ import {
 } from '../gm/index.js'
 import { createHutBlueprint, describeProgress, hutProgress } from '../knowledge/index.js'
 import { createLlmClient, type LlmClient } from '../llm/index.js'
-import { createGuard, createPersonaHooks } from '../personas/index.js'
+import { createGuard, createPersonaHooks, createSkillHooks } from '../personas/index.js'
 import { errorDetail, errorMessage, position, systemClock } from '../runtime/index.js'
 import { createRunLog, type RunLog } from '../telemetry/index.js'
 
@@ -84,7 +84,10 @@ async function assembleCrew(s: Session): Promise<Crew> {
   const common = { bus: s.bus, camp: CAMP, blueprint: s.blueprint, llm: s.llm, record, clock }
   const workers = []
   for (const persona of DEMO_ROSTER) {
-    const handle = createBotBody(persona.name, bodyDeps)
+    const handle = createBotBody(persona.name, {
+      ...bodyDeps,
+      hooks: ({ body, entityName }) => createSkillHooks(persona, { isDark: () => body.isDark(), entityName }),
+    })
     const hooks = createPersonaHooks(persona, handle.body, clock)
     workers.push({
       handle,

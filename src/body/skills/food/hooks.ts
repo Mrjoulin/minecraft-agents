@@ -1,20 +1,9 @@
-// Persona hook surface for food skills. Lane 4 owns the general hook contract; until it lands,
-// skills only read the optional fields they understand and refuse with the shared REFUSED code.
+// Persona hook surface for food skills: they ask the shared SkillHooks contract and refuse with the
+// shared REFUSED code, so the refusal is visible to the commander. The executor already asks
+// `beforeSkill`; this check keeps the skill safe when it is called directly.
 import type { BodyContext } from '../../context.js'
 
-interface FoodHooks {
-  /** The animal lover will not hunt animals for food. */
-  readonly refusesHunting?: boolean
-  /** The animal lover prefers shearing to killing sheep. */
-  readonly prefersShearing?: boolean
-}
-
-function foodHooks(ctx: BodyContext): FoodHooks | null {
-  const hooks = ctx.hooks
-  if (typeof hooks !== 'object' || hooks === null) return null
-  return hooks
-}
-
+/** True when the worker will not kill animals for food (the animal lover). */
 export function huntingRefused(ctx: BodyContext): boolean {
-  return foodHooks(ctx)?.refusesHunting === true
+  return ctx.hooks?.avoids?.('killing_animals') === true
 }
