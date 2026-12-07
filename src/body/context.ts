@@ -1,7 +1,7 @@
 import { Vec3 } from 'vec3'
 import type { Bot } from 'mineflayer'
-import type { RecordEvent } from '../contracts/index.js'
-import { errorMessage, position, type Clock, type Position } from '../runtime/index.js'
+import type { EventData, RecordEvent } from '../contracts/index.js'
+import { errorMessage, position, withTimeout, type Clock, type Position } from '../runtime/index.js'
 
 /** Everything a skill needs: the bot, telemetry and time. One context per body. */
 export interface BodyContext {
@@ -9,9 +9,14 @@ export interface BodyContext {
   readonly record: RecordEvent
   readonly clock: Clock
   readonly onPathError: (message: string) => void
+  readonly signal?: AbortSignal
+  readonly reportProgress?: (data: EventData) => void
+  /** Reserved for the shared skill hook contract. */
+  readonly hooks?: unknown
 }
 
 export const SKILL_TIMEOUT_MS = 30000
+export const LOOK_TIMEOUT_MS = 3000
 
 export type Block = NonNullable<ReturnType<Bot['blockAt']>>
 
@@ -31,7 +36,7 @@ export function noteBodyIssue(ctx: BodyContext, where: string, err: unknown): vo
 /** Turns the head towards a point; failing to look is harmless and only noted. */
 export async function lookAtSafely(ctx: BodyContext, target: Vec3): Promise<void> {
   try {
-    await ctx.bot.lookAt(target)
+    await withTimeout(ctx.bot.lookAt(target), LOOK_TIMEOUT_MS, 'lookAt')
   } catch (err) {
     noteBodyIssue(ctx, 'lookAt', err)
   }
