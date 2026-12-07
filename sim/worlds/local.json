@@ -4,7 +4,7 @@
   "places": {
     "camp": { "x": -443, "y": 71, "z": -441 },
     "test-area": { "x": -620, "z": -620 },
-    "forest": { "x": -411, "z": -377 },
+    "forest": { "x": -536, "z": -520 },
     "hills": { "x": -667, "z": -665 },
     "cave": { "x": -891, "z": -441 },
     "lush-cave": { "x": -123, "z": -313 },
@@ -21,7 +21,7 @@
     "source": "World seed -4172144997902289642 (world-backup, Minecraft 1.21.4). Queried over RCON with the runner's server adapter on 2026-12-06. Lane 2 (task P4) owns this manifest format and will add seeds and generated templates.",
     "camp": "From the prototype hut (kept as it was).",
     "test-area": "Surface spot used by the first skill scenarios (kept as it was).",
-    "forest": "execute positioned -443 70 -441 run locate biome minecraft:forest (71 blocks from camp); surface above it.",
+    "forest": "Flower forest 90 blocks from camp (locate biome minecraft:flower_forest from camp: [-507, ~, -505]). The first pick, the point locate biome minecraft:forest returns (-411, -377), is the middle of a lake: the surface heightmap there is water and the bot drowned. Checked over RCON on 2026-12-07: a 2-block grid scan of x -576..-448, z -576..-448 for the top non-leaf block (motion_blocking_no_leaves) counted trunks and water per 16x16 cell; the densest dry cells (no water, 5 to 6 trunk tops in 64 samples) are around (-536, -520). The spawn column there has grass at y 73 and feet at y 74, with no water in the area.",
     "hills": "locate biome minecraft:windswept_hills from camp (316 blocks away); surface, stone and exposed ore likely.",
     "cave": "locate biome minecraft:dripstone_caves from camp (452 blocks away, y 6); the surface above the biome, not an entrance.",
     "lush-cave": "locate biome minecraft:lush_caves from camp (350 blocks away, y 6); the surface above the biome.",

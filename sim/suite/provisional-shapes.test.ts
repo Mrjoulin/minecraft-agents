@@ -86,7 +86,11 @@ describe('provisional skill calls in the scenarios', () => {
   it('catch drift in the checker itself', () => {
     expect(checkProvisionalKeys('shear', ['animal', 'wool'])).toHaveLength(3)
     expect(checkProvisionalKeys('use_portal', ['to'])).toEqual(['use_portal: unknown argument "to"'])
-    expect(checkProvisionalKeys('kill_blaze', [])).toEqual(['kill_blaze: missing "count"'])
+    expect(checkProvisionalKeys('kill_blaze', ['blazeId'])).toEqual([])
+    expect(checkProvisionalKeys('kill_blaze', ['count'])).toEqual([
+      'kill_blaze: unknown argument "count"',
+      'kill_blaze: missing "blazeId"',
+    ])
     expect(checkProvisionalKeys('craft', ['item', 'count'])).toEqual([])
   })
 

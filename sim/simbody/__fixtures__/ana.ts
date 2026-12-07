@@ -78,7 +78,9 @@ async function lightPortal(a: SimBodyHandle, gates: Gates): Promise<void> {
 async function netherTrip(a: SimBodyHandle): Promise<void> {
   await must(a, 'use_portal')
   await must(a, 'find_fortress')
-  await until(a, { item: 'blaze_rod', count: BLAZE_ROD_TARGET }, 'kill_blaze', { count: 4 })
+  await until(a, { item: 'blaze_rod', count: BLAZE_ROD_TARGET }, 'kill_blaze', () => ({
+    blazeId: entityHere(a, 'blaze'),
+  }))
   await must(a, 'explore', { target: 'piglin' })
   for (let ingot = 0; ingot < BARTER_GOLD; ingot++) {
     await must(a, 'barter', { piglinId: entityHere(a, 'piglin') })

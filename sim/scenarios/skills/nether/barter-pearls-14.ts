@@ -13,7 +13,7 @@ const BASTION_RULES = { mobs: true, daylightCycle: false, time: 'day' } as const
 export default skillScenario({
   id: 'barter-pearls-14',
   phase: 'm6',
-  skills: ['barter'],
+  skills: ['equip_best', 'barter'],
   agents: [{ name: TRADER, at: 'bastion', kit: 'barter-gold' }],
   rules: BASTION_RULES,
   success: ({ team }) => team.count('ender_pearl') >= PEARLS,
@@ -22,8 +22,13 @@ export default skillScenario({
 })
 
 export async function act({ invokeSkill, agents, clock, signal }: SkillScenarioContext): Promise<void> {
+  const cancelled = () => signal.aborted
+  if (cancelled()) return
+  const equip = await invokeSkill(TRADER, 'equip_best')
+  if (!equip.ok) return
+
   const body = agents[TRADER]
-  while (!signal.aborted) {
+  while (!cancelled()) {
     // One call offers one gold ingot to one visible piglin, named by its entity id.
     const piglinId = body && nearestEntityId(body, ['piglin'], SIGHT_BLOCKS)
     if (piglinId !== null && piglinId !== undefined) {

@@ -25,7 +25,7 @@ export const PROVISIONAL_SKILL_KEYS: Readonly<Record<string, ArgumentKeys>> = Ob
   shear: keys(['count']),
   farm_crops: NO_ARGUMENTS,
   fill_bucket: keys(['liquid']),
-  kill_blaze: keys(['count']),
+  kill_blaze: keys(['blazeId']),
   kill_enderman: keys(['count']),
   build_portal_obsidian: NO_ARGUMENTS,
   cast_portal_bucket: NO_ARGUMENTS,
