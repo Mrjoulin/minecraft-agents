@@ -23,6 +23,8 @@ const REAL_SHAPES: readonly (readonly [skill: keyof typeof SIM_SKILLS, args: unk
   ['shoot', { position: HERE }],
   ['destroy_crystal', { crystalId: 2009 }],
   ['barter', { piglinId: 1006 }],
+  ['kill_blaze', { blazeId: 1004 }],
+  ['kill_blaze', { blazeId: 0 }],
   ['find_fortress', {}],
   ['find_fortress', { direction: 'north' }],
 ]
@@ -38,6 +40,13 @@ const OLD_SHAPES: readonly (readonly [skill: keyof typeof SIM_SKILLS, args: unkn
   ['shoot', { target: 'zombie' }],
   ['destroy_crystal', { n: 3 }],
   ['barter', { gold: 4 }],
+  ['kill_blaze', { count: 7 }],
+  ['kill_blaze', { n: 7 }],
+  ['kill_blaze', {}],
+  ['kill_blaze', { blazeId: 1004, count: 1 }],
+  ['kill_blaze', { blazeId: -1 }],
+  ['kill_blaze', { blazeId: 42.5 }],
+  ['kill_blaze', { blazeId: '1004' }],
   ['eat', { extra: true }],
   ['find_fortress', { direction: 'up' }],
 ]
