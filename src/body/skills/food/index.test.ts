@@ -13,12 +13,12 @@ describe('registerFoodSkills', () => {
   const registry = createSkillRegistry<BodyContext>()
   const skills = registerFoodSkills(registry)
 
-  it('registers hunt, shear, breed, eat and farm_crops', () => {
-    expect(Object.keys(skills)).toEqual(['hunt', 'shear', 'breed', 'eat', 'farmCrops'])
+  it('registers hunt, shear, breed and farm_crops, but not eat (S2 owns it)', () => {
+    expect(Object.keys(skills)).toEqual(['hunt', 'shear', 'breed', 'farmCrops'])
     expect(registry.get('hunt')?.name).toBe('hunt')
     expect(registry.get('shear')?.name).toBe('shear')
     expect(registry.get('breed')?.name).toBe('breed')
-    expect(registry.get('eat')?.name).toBe('eat')
+    expect(registry.get('eat')).toBeUndefined()
     expect(registry.get('farm_crops')?.name).toBe('farm_crops')
   })
 

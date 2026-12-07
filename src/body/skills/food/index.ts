@@ -1,11 +1,10 @@
-// Food and wool skills: hunt, shear_sheep and breed. Farming and cooking are separate later
-// additions; these three cover meat and wool.
+// Food and wool skills: hunt, shear, breed and farm_crops. Eating is S2's `eat` (skills/survival),
+// so this module does not register its own.
 import { z } from 'zod'
 import type { BodyContext } from '../../context.js'
 import type { SkillRegistry } from '../../skill-registry.js'
 import { FOOD_ANIMALS } from './animals.js'
 import { breed } from './breed.js'
-import { eat } from './eat.js'
 import { farmCrops } from './farm-crops.js'
 import { hunt } from './hunt.js'
 import { shearSheep } from './shear.js'
@@ -52,14 +51,6 @@ export function registerFoodSkills(registry: SkillRegistry<BodyContext>) {
       preconditions: () => [],
       estimate: () => ({ seconds: SECONDS_PER_ANIMAL }),
       run: (ctx, args, signal) => breed({ ...ctx, signal }, args),
-    }),
-    eat: registry.register({
-      name: 'eat',
-      description: 'Eat one food item from the inventory',
-      args: z.object({}),
-      preconditions: () => [],
-      estimate: () => ({ seconds: 10 }),
-      run: (ctx, _args, signal) => eat({ ...ctx, signal }),
     }),
     farmCrops: registry.register({
       name: 'farm_crops',
