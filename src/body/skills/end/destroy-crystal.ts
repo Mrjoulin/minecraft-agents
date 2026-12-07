@@ -64,7 +64,7 @@ function endFooting(bot: Bot) {
   return inspectEndFooting(bot, feet, feet)
 }
 
-function canAccessCage(bot: Bot): boolean {
+function canAccessCrystal(bot: Bot): boolean {
   return bot.game.dimension === 'the_end' && bot.entity.onGround && endFooting(bot) === 'supported'
 }
 
@@ -72,11 +72,11 @@ function preconditions({ bot }: Ctx, { crystalId }: Args, hasAccess: boolean): r
   const target = findCrystal(bot, crystalId)
   if (!target) return [{ need: 'visible end crystal' }]
   const clearance = opening(bot, target)
-  if (clearance === 'caged' && hasAccess) {
-    return canAccessCage(bot) ? [] : [{ need: 'verified End footing for crystal access' }]
+  const inRange = canObserveDetonation(bot, target)
+  if (hasAccess && clearance !== 'unknown' && (clearance === 'caged' || !inRange)) {
+    return canAccessCrystal(bot) ? [] : [{ need: 'verified End footing for crystal access' }]
   }
-  if (!canObserveDetonation(bot, target))
-    return [{ need: 'position within the detonation observation range' }]
+  if (!inRange) return [{ need: 'position within the detonation observation range' }]
   return clearance === 'open' ? [] : [{ need: 'observed open access to the selected crystal' }]
 }
 
@@ -146,13 +146,13 @@ async function invokeAccess(
   }
 }
 
-async function prepareCagedOpening(
+async function prepareCrystalAccess(
   { bot, clock }: Ctx,
   target: Entity,
   access: CrystalAction,
   signal: AbortSignal,
 ): Promise<SkillResult<unknown>> {
-  if (!canAccessCage(bot)) return failed('DANGER', 'Caged crystal access requires verified End footing', 0)
+  if (!canAccessCrystal(bot)) return failed('DANGER', 'Crystal access requires verified End footing', 0)
 
   const result = await invokeAccess(bot, target, access, signal)
   if (!result.ok) return result
@@ -213,7 +213,7 @@ async function attemptShots(
   }
 }
 
-/** Delegates optional cage access and shooting without releasing ownership before cleanup. */
+/** Delegates optional firing-position access and shooting without releasing ownership before cleanup. */
 export function createDestroyCrystalSkill(
   shoot: CrystalAction,
   access?: CrystalAction,
@@ -239,13 +239,13 @@ export function createDestroyCrystalSkill(
         const initial = opening(ctx.bot, target)
         if (initial === 'unknown' || (initial === 'caged' && !access))
           return { ...blockedOpening(initial), took: elapsed() }
-        if (initial === 'caged' && access) {
-          const ready = await prepareCagedOpening(ctx, target, access, active)
+        if (access && (initial === 'caged' || !canObserveDetonation(ctx.bot, target))) {
+          const ready = await prepareCrystalAccess(ctx, target, access, active)
           active.throwIfAborted()
           if (!ready.ok) return { ...ready, took: elapsed() }
           if (!stillInEnd(ctx.bot, target)) return { ...lostCrystal(), took: elapsed() }
-          if (!canAccessCage(ctx.bot))
-            return failed('DANGER', 'Cage access ended without verified End footing', elapsed())
+          if (!canAccessCrystal(ctx.bot))
+            return failed('DANGER', 'Crystal access ended without verified End footing', elapsed())
         }
         const result = await attemptShots(ctx, target, shoot, active)
         return { ...result, took: elapsed() }

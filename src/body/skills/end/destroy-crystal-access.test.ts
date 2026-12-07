@@ -70,24 +70,28 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('approaches the selected caged crystal, then shoots only from observed clear access and witness range', async () => {
-  const fixture = setup()
-  fixture.target.position = new Vec3(65, 70, 0.5)
-  fixture.access.mockImplementation(() => {
-    expect(fixture.shoot).not.toHaveBeenCalled()
-    fixture.state.cage = AIR
-    fixture.bot.entity.position.x = 24.5
-    return Promise.resolve(succeeded(null, 0))
-  })
-  expect(fixture.skill.preconditions(fixture.ctx, fixture.args)).toEqual([])
-  await expect(fixture.run()).resolves.toMatchObject({
-    ok: true,
-    out: { crystalId: TARGET_ID, shotsFired: 1 },
-  })
-  expect(fixture.access).toHaveBeenCalledExactlyOnceWith(fixture.target, expect.any(AbortSignal))
-  expect(fixture.shoot.mock.calls[0]?.[0]).toBe(fixture.target)
-  expect(fixture.client.listenerCount('explosion')).toBe(0)
-})
+it.each([AIR, BARS])(
+  'approaches an observed distant crystal with %s, then shoots from verified range',
+  async (cage) => {
+    const fixture = setup()
+    fixture.state.cage = cage
+    fixture.target.position = new Vec3(65, 70, 0.5)
+    fixture.access.mockImplementation(() => {
+      expect(fixture.shoot).not.toHaveBeenCalled()
+      fixture.state.cage = AIR
+      fixture.bot.entity.position.x = 24.5
+      return Promise.resolve(succeeded(null, 0))
+    })
+    expect(fixture.skill.preconditions(fixture.ctx, fixture.args)).toEqual([])
+    await expect(fixture.run()).resolves.toMatchObject({
+      ok: true,
+      out: { crystalId: TARGET_ID, shotsFired: 1 },
+    })
+    expect(fixture.access).toHaveBeenCalledExactlyOnceWith(fixture.target, expect.any(AbortSignal))
+    expect(fixture.shoot.mock.calls[0]?.[0]).toBe(fixture.target)
+    expect(fixture.client.listenerCount('explosion')).toBe(0)
+  },
+)
 
 it('does not call access for an already open crystal', async () => {
   const fixture = setup()
