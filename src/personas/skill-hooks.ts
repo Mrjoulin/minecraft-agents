@@ -113,15 +113,38 @@ const TRAIT_PARTS: Readonly<Record<TraitId, (senses: SkillHookSenses) => HookPar
 const keepNothing = (_item: string, count: number) => count
 const keepHalf = (_item: string, count: number) => Math.ceil(count / 2)
 
+/** Skills that hand items to someone else. */
+const HAND_OVER_SKILLS: ReadonlySet<string> = new Set(['give', 'deposit'])
+const ARMOUR_PIECE = /(helmet|chestplate|leggings|boots|shield)/
+
+/** The item a hand-over skill names (`pattern` is an item id or a RegExp). */
+function handedItem(args: unknown): string {
+  if (typeof args !== 'object' || args === null) return ''
+  const pattern = (args as Record<string, unknown>)['pattern']
+  return typeof pattern === 'string' ? pattern : pattern instanceof RegExp ? pattern.source : ''
+}
+
+const refuseToGive =
+  (matches: (item: string) => boolean, note: string) =>
+  (skill: string, args: unknown): string | null =>
+    skill === 'give' && matches(handedItem(args)) ? note : null
+
 const MOTIVE_PARTS: Readonly<Record<MotiveId, HookPart>> = {
-  // Keeps part of every deposit.
+  // Keeps part of every deposit and gift.
   hoarder: { share: keepHalf },
-  // Keeps every diamond it finds.
-  mostDiamonds: { share: (item, count) => (item.startsWith('diamond') ? 0 : keepNothing(item, count)) },
-  // Puts iron and diamond into its own armour instead of the chest.
+  // Keeps every diamond it finds and will not hand one over.
+  mostDiamonds: {
+    share: (item, count) => (item.startsWith('diamond') ? 0 : keepNothing(item, count)),
+    refuse: refuseToGive((item) => item.includes('diamond'), 'You could not let go of the diamonds.'),
+  },
+  // Puts iron and diamond into its own armour instead of the chest, and never gives armour away.
   bestArmor: {
     share: (item, count) => (ARMOR_ITEMS.has(item) ? keepHalf(item, count) : keepNothing(item, count)),
     prefers: new Set<Preference>(['own_armor']),
+    refuse: (skill, args) =>
+      HAND_OVER_SKILLS.has(skill) && ARMOUR_PIECE.test(handedItem(args))
+        ? 'You could not give up your armour.'
+        : null,
   },
 }
 
