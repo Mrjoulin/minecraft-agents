@@ -117,6 +117,21 @@ it('uses a verified partial cage opening and rechecks it at release', async () =
   expect(shoot).toHaveBeenCalledOnce()
 })
 
+it('repositions from a verified stance when a pillar blocks the shot at an uncaged crystal', async () => {
+  const fixture = setup()
+  fixture.state.cage = AIR
+  let clear = false
+  fixture.access.mockImplementation(() => {
+    expect(fixture.shoot).not.toHaveBeenCalled()
+    clear = true
+    return Promise.resolve(succeeded(null, 0))
+  })
+  const skill = createDestroyCrystalSkill(fixture.shoot, fixture.access, () => clear)
+  const outcome = await skill.run(fixture.ctx, fixture.args, fixture.controller.signal)
+  expect(outcome).toMatchObject({ ok: true, out: { crystalId: TARGET_ID, shotsFired: 1 } })
+  expect(fixture.access).toHaveBeenCalledExactlyOnceWith(fixture.target, expect.any(AbortSignal))
+})
+
 it('does not call access for an already open crystal', async () => {
   const fixture = setup()
   fixture.state.cage = AIR

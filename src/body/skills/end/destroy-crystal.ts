@@ -40,7 +40,7 @@ type CrystalShot = (
   signal: AbortSignal,
   canRelease: () => boolean,
 ) => Promise<SkillResult<unknown>>
-type Opening = 'open' | 'caged' | 'unknown'
+type Opening = 'open' | 'caged' | 'blocked' | 'unknown'
 type InspectOpening = (bot: Bot, target: Entity) => Opening
 type CrystalTrajectoryCheck = (bot: Bot, target: Entity) => boolean
 interface Destruction {
@@ -65,9 +65,11 @@ function observeOpening(bot: Bot, target: Entity, hasClearTrajectory?: CrystalTr
     }
     if (!block) missingBlock = true
   }
-  if (!caged) return missingBlock ? 'unknown' : 'open'
+  if (missingBlock) return caged ? 'caged' : 'unknown'
+  if (!hasClearTrajectory) return 'open'
   const beyondBlast = bot.entity.position.distanceTo(target.position) > CRYSTAL_BLAST_RANGE_BLOCKS
-  return !missingBlock && beyondBlast && hasClearTrajectory?.(bot, target) ? 'open' : 'caged'
+  if (beyondBlast && hasClearTrajectory(bot, target)) return 'open'
+  return caged ? 'caged' : 'blocked'
 }
 
 function canObserveDetonation(bot: Bot, target: Entity): boolean {
@@ -93,7 +95,7 @@ function preconditions(
   if (!target) return [{ need: 'visible end crystal' }]
   const clearance = opening(bot, target)
   const inRange = canObserveDetonation(bot, target)
-  if (hasAccess && clearance !== 'unknown' && (clearance === 'caged' || !inRange)) {
+  if (hasAccess && clearance !== 'unknown' && (clearance !== 'open' || !inRange)) {
     return canAccessCrystal(bot) ? [] : [{ need: 'verified End footing for crystal access' }]
   }
   if (!inRange) return [{ need: 'position within the detonation observation range' }]
@@ -118,11 +120,12 @@ async function interruptible<T>(signal: AbortSignal, start: () => Promise<T>): P
 }
 
 function blockedOpening(clearance: Exclude<Opening, 'open'>): SkillResult<never> {
-  const detail =
-    clearance === 'caged'
-      ? 'Iron bars obstruct access to the selected crystal'
-      : 'Crystal surroundings are not observed'
-  return failed('NO_PATH', detail, 0)
+  const details = {
+    caged: 'Iron bars obstruct access to the selected crystal',
+    blocked: 'No verified firing lane outside the crystal blast radius',
+    unknown: 'Crystal surroundings are not observed',
+  }
+  return failed('NO_PATH', details[clearance], 0)
 }
 
 function stillInEnd(bot: Bot, target: Entity): boolean {
@@ -271,9 +274,9 @@ export function createDestroyCrystalSkill(
         if (!target) return failed('TARGET_GONE', 'No visible end crystal with that ID', elapsed())
         const active = AbortSignal.any([signal, deadline.signal])
         const initial = opening(ctx.bot, target)
-        if (initial === 'unknown' || (initial === 'caged' && !access))
+        if (initial === 'unknown' || (initial !== 'open' && !access))
           return { ...blockedOpening(initial), took: elapsed() }
-        if (access && (initial === 'caged' || !canObserveDetonation(ctx.bot, target))) {
+        if (access && (initial !== 'open' || !canObserveDetonation(ctx.bot, target))) {
           const ready = await prepareCrystalAccess(ctx, target, { access, opening }, active)
           active.throwIfAborted()
           if (!ready.ok) return { ...ready, took: elapsed() }
