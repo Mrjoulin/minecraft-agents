@@ -6,7 +6,9 @@ import { connectBot, type ServerAddress } from './connection.js'
 import { countItems, toPosition, type BodyContext } from './context.js'
 import { createSkillExecutor, type SkillRunOptions } from './executor.js'
 import { createSkillRegistry, type RegisteredSkill } from './skill-registry.js'
+import { createRetreatSkill, fight } from './skills/combat/index.js'
 import { registerEndSkills, type EndCrystalAccess } from './skills/end/index.js'
+import { registerNetherSkills } from './skills/nether/index.js'
 import {
   followPlayer,
   holdNear,
@@ -17,6 +19,14 @@ import {
   playerPosition,
   registerPrototypeSkills,
 } from './skills/prototype/index.js'
+import { shootSkill } from './skills/ranged/index.js'
+import {
+  eatSkill,
+  equipBestSkill,
+  fleeSkill,
+  sleepSkill,
+  surviveNightSkill,
+} from './skills/survival/index.js'
 import { registerFoodSkills } from './skills/food/index.js'
 import { registerNavigationSkills } from './skills/navigation/index.js'
 import { registerMiningSkills } from './skills/mining/index.js'
@@ -44,6 +54,15 @@ function createBodySkills(
 ) {
   const registry = createSkillRegistry<BodyContext>()
   const prototype = registerPrototypeSkills(registry)
+  registry.register(eatSkill)
+  registry.register(equipBestSkill)
+  registry.register(fleeSkill)
+  registry.register(sleepSkill)
+  registry.register(surviveNightSkill)
+  registry.register(fight)
+  registry.register(createRetreatSkill(fleeSkill))
+  registry.register(shootSkill)
+  registerNetherSkills(registry, ctx)
   registerEndSkills(registry, ctx, deps.server.version, deps.endCrystalAccess)
   registerFoodSkills(registry)
   registerNavigationSkills(registry)

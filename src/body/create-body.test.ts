@@ -24,6 +24,28 @@ describe('body skill registration', () => {
     })
   })
 
+  it('executes named survival, melee and ranged skills through the body', async () => {
+    const bot = Object.assign(new EventEmitter(), { entities: {}, food: 20 }) as BotBody['bot']
+    vi.mocked(connectBot).mockReturnValue({ bot, ready: Promise.resolve(bot) })
+    const handle = createBotBody('CombatRegistryProbe', {
+      server: { host: '127.0.0.1', port: 25565, version: '1.21.4' },
+      clock: systemClock,
+      record: vi.fn(),
+    })
+
+    for (const name of ['eat', 'equip_best', 'flee', 'sleep', 'survive_night', 'fight', 'retreat', 'shoot']) {
+      expect(handle.hasSkill(name), name).toBe(true)
+    }
+    await expect(handle.executeSkill('eat', {})).resolves.toMatchObject({ ok: true, out: { ate: null } })
+    await expect(handle.executeSkill('retreat', { id: 17 })).resolves.toMatchObject({
+      ok: false,
+      code: 'TARGET_GONE',
+    })
+    await expect(
+      handle.executeSkill('shoot', { entityId: 17 }, { signal: AbortSignal.abort() }),
+    ).resolves.toMatchObject({ ok: false, code: 'CANCELLED' })
+  })
+
   it('executes named End skills through the body skill registry', async () => {
     const bot = Object.assign(new EventEmitter(), {
       entities: {},
