@@ -28,6 +28,12 @@ export function computeHearers(
     .map((l) => l.name)
 }
 
+/** The message as a listener other than the addressee hears it: the words, never the structured payload. */
+function withoutPayload(message: SpeechMessage): SpeechMessage {
+  const { speaker, text, volume, to, heardBy, at } = message
+  return Object.freeze({ speaker, text, volume, to, heardBy, at })
+}
+
 export interface SpeechBusOptions {
   readonly radii: HearingRadii
   readonly orderRadius: number
@@ -57,15 +63,17 @@ export function createSpeechBus({
     })
   }
 
-  function say(speaker: string, text: string, { volume = 'talk', to = null }: SayOptions = {}) {
+  function say(speaker: string, text: string, { volume = 'talk', to = null, payload }: SayOptions = {}) {
     const pos = agents.get(speaker)?.getPos()
     if (!pos) throw new Error(`Speaker ${speaker} is not registered or has no position`)
     const heardBy = Object.freeze(computeHearers({ name: speaker, pos }, volume, listeners(), radii))
-    const message: SpeechMessage = Object.freeze({ speaker, text, volume, to, heardBy, at: clock.now() })
+    const base = { speaker, text, volume, to, heardBy, at: clock.now() }
+    const message: SpeechMessage = Object.freeze(payload ? { ...base, payload } : base)
+    const overheard = payload && to !== null ? withoutPayload(message) : message
     onMessage(message)
     for (const name of heardBy) {
       try {
-        agents.get(name)?.onHear(message)
+        agents.get(name)?.onHear(name === to ? message : overheard)
       } catch (err) {
         onListenerError(name, err)
       }
