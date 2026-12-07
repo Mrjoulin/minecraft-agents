@@ -14,4 +14,12 @@ export {
 export { createHutBlueprint, hutProgress, describeProgress, isHutComplete } from './hut-blueprint.js'
 export { directionAnchor } from './directions.js'
 export { createFacts, type Facts, type Recipe, type Ingredient, type Source } from './facts.js'
+export {
+  createMaterials,
+  MaterialsArgsSchema,
+  type MaterialsResult,
+  type MaterialsArgs,
+  type Inventory,
+} from './materials.js'
+export type { LookupTool } from './tool.js'
 export { SMELTING, FUELS, SPECIAL_SOURCES, type SpecialSource } from './extra-sources.js'

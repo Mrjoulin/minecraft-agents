@@ -15,6 +15,8 @@ const REACH = 16
 const SPOT_RADIUS = 60
 const SPOT_STEP_DEG = 25
 const EXPLOSION_WAIT_MS = 1000
+const BLOCK_SYNC_MS = 3000
+const BLOCK_POLL_MS = 100
 const SETTLE_MS = 2500
 const DRAGON = '@e[type=ender_dragon,limit=1,sort=nearest]'
 
@@ -43,14 +45,36 @@ async function moveToFreshSpot() {
   await kit.world.clock.sleep(SETTLE_MS)
 }
 
+/** The bot's block position as the server sees it; on Paper the bot's own view can lag behind a teleport. */
+async function serverFeet() {
+  const axis = async (i: number) => Math.floor((await readNumber(kit, name, `Pos[${i}]`)) ?? Number.NaN)
+  const [x, y, z] = [await axis(0), await axis(1), await axis(2)]
+  if ([x, y, z].some(Number.isNaN)) throw new Error('could not read the bot position over RCON')
+  return { x, y, z }
+}
+
+/** Waits until the bot's world view shows the block at the given position, or gives up. */
+async function waitForBlock(at: { x: number; y: number; z: number }, block: string) {
+  const own = bot.entity.position.floored()
+  const target = own.offset(at.x - own.x, at.y - own.y, at.z - own.z)
+  for (let waited = 0; waited <= BLOCK_SYNC_MS; waited += BLOCK_POLL_MS) {
+    const seen = bot.blockAt(target)
+    if (seen?.name === block) return seen
+    await kit.world.clock.sleep(BLOCK_POLL_MS)
+  }
+  throw new Error(
+    `${block} not seen at ${at.x} ${at.y} ${at.z}: bot sees ${bot.blockAt(target)?.name ?? 'nothing'}`,
+  )
+}
+
 /** Places a bed `offset` blocks east of the bot (foot first) and lets the bot use it, which explodes it. */
 async function popBed(offset: number) {
-  await run(`execute at ${name} run setblock ~${offset} ~ ~ white_bed[facing=east,part=foot]`)
-  await run(`execute at ${name} run setblock ~${offset + 1} ~ ~ white_bed[facing=east,part=head]`)
-  await kit.world.clock.sleep(500)
-  const feet = bot.entity.position.floored()
-  const bed = bot.blockAt(feet.offset(offset, 0, 0))
-  if (bed?.name !== 'white_bed') throw new Error(`bed not found ${offset} blocks east`)
+  const feet = await serverFeet()
+  const foot = { ...feet, x: feet.x + offset }
+  const at = `execute in minecraft:the_end run setblock`
+  await run(`${at} ${foot.x} ${foot.y} ${foot.z} white_bed[facing=east,part=foot]`)
+  await run(`${at} ${foot.x + 1} ${foot.y} ${foot.z} white_bed[facing=east,part=head]`)
+  const bed = await waitForBlock(foot, 'white_bed')
   // The explosion is centred on the clicked half of the bed.
   const centre = bed.position.offset(0.5, 0.5, 0.5)
   await bot.activateBlock(bed)
