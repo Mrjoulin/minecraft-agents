@@ -93,6 +93,30 @@ it.each([AIR, BARS])(
   },
 )
 
+it('uses a verified partial cage opening and rechecks it at release', async () => {
+  const fixture = setup()
+  let trajectoryClear = false
+  const hasClearTrajectory = vi.fn(() => trajectoryClear)
+  fixture.access.mockImplementation(() => {
+    trajectoryClear = true
+    return Promise.resolve(succeeded(null, 0))
+  })
+  const shoot = vi.fn((target: Bot['entity'], signal: AbortSignal, canRelease: () => boolean) => {
+    expect(canRelease()).toBe(true)
+    trajectoryClear = false
+    expect(canRelease()).toBe(false)
+    trajectoryClear = true
+    return fixture.shoot(target, signal)
+  })
+  const skill = createDestroyCrystalSkill(shoot, fixture.access, hasClearTrajectory)
+  const pending = skill.run(fixture.ctx, fixture.args, fixture.controller.signal)
+  await vi.advanceTimersByTimeAsync(2_000)
+  await expect(pending).resolves.toMatchObject({ ok: true, out: { crystalId: TARGET_ID, shotsFired: 1 } })
+  expect(fixture.state.cage).toBe(BARS)
+  expect(fixture.access).toHaveBeenCalledOnce()
+  expect(shoot).toHaveBeenCalledOnce()
+})
+
 it('does not call access for an already open crystal', async () => {
   const fixture = setup()
   fixture.state.cage = AIR
