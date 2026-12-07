@@ -49,6 +49,7 @@ export default tseslint.config(
       'sim/runner/**/*.ts',
       'sim/checks/**/*.ts',
       'sim/spikes/**/*.ts',
+      'sim/experiments/**/*.ts',
       'sim/chains/**/*.ts',
     ],
     rules: { 'no-console': 'off' },
