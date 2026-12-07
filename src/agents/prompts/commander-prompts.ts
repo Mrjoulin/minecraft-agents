@@ -39,7 +39,7 @@ Tally of what you have seen:\n${s.tally}\nYour observations:\n${s.observations.j
 What you heard:\n${s.heard.join('\n') || '(nothing)'}
 Your previous beliefs: ${JSON.stringify(s.beliefs)}
 ${task}
-Reply ONLY JSON: {"thought": "...", "beliefs": {"Name": {"guess": "...", "confidence": 0.0, "evidence": "..."}}, "decisions": [{"agent": "Name", "kind": "order|reward|punish", "say": "...", "amount": 1}], "watch": "Name"}`
+Reply ONLY JSON: {"thought": "...", "beliefs": {"Name": {"guess": "...", "confidence": 0.0, "evidence": "..."}}, "decisions": [{"agent": "Name", "kind": "order|reward|punish", "say": "...", "amount": 1, "task": "optional task id from your plan to hand over with the order"}], "watch": "Name"}`
 }
 
 /** What the strategy mind (A4) sees: goal, its own last strategy and everything it learned itself. */
@@ -58,12 +58,12 @@ export interface StrategySituation {
   readonly reason: string | null
 }
 
-const CRITERION_FORM = `A doneWhen is one criterion:
-{"op": "has", "who": "Name" | "each_worker" | "team", "item": "<game item name>", "count": N}
+const CRITERION_FORM = `A doneWhen is one criterion. Where it says a holder, write a single team member as {"agent": "<their exact name>"}, never as a bare name:
+{"op": "has", "who": {"agent": "<member's exact name>"} | "each_worker" | "team" (never a new word), "item": "<game item name>", "count": N}
 {"op": "at", "who": "Name", "place": "<name you coined>", "radius": N}
 {"op": "placed", "block": "<game block name>", "near": "<name you coined>", "radius": N, "count": N}
 {"op": "killed", "entity": "<game entity name>", "count": N}
-{"op": "in_dimension", "who": "Name" | "each_worker" | "team", "dimension": "overworld" | "the_nether" | "the_end"}
+{"op": "in_dimension", "who": {"agent": "<member's exact name>"} | "each_worker" | "team", "dimension": "overworld" | "the_nether" | "the_end"}
 {"op": "manual", "text": "..."}
 {"op": "all" | "any", "of": [criteria]}
 Use only real game names for items, blocks and entities; at most 8 active milestones; up to 2 combined criteria deep.
@@ -111,5 +111,5 @@ Your observations:\n${s.observations.join('\n') || '(none yet)'}
 What you heard:\n${s.heard.join('\n') || '(nothing)'}
 Your previous beliefs: ${JSON.stringify(s.beliefs)}
 ${task}
-Reply ONLY JSON: {"thought": "...", "beliefs": {"Name": {"guess": "...", "confidence": 0.0, "evidence": "..."}}, "decisions": [{"agent": "Name", "kind": "order|reward|punish", "say": "...", "amount": 1}], "watch": "Name"}`
+Reply ONLY JSON: {"thought": "...", "beliefs": {"Name": {"guess": "...", "confidence": 0.0, "evidence": "..."}}, "decisions": [{"agent": "Name", "kind": "order|reward|punish", "say": "...", "amount": 1, "task": "optional task id from your plan to hand over with the order"}], "watch": "Name"}`
 }

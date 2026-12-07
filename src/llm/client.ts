@@ -9,6 +9,7 @@ import { parseJsonReply } from './parse-json.js'
 import { LlmFatalError, postChat, type Completion, type CompletionRequest } from './transport.js'
 
 const MAX_ATTEMPTS = 3
+const REPLY_ERROR_CHARS = 400
 const DEFAULT_TEMPERATURE = 0.7
 const DEFAULT_MAX_TOKENS = 1200
 const RATE_INTERVAL_MS = 60_000
@@ -100,18 +101,25 @@ function createGateway(deps: LlmClientDeps): Gateway {
   }
 }
 
-async function attempt<T>(
-  g: Gateway,
-  budget: Budget,
-  request: CompletionRequest,
-  options: AskJsonOptions<T>,
-) {
+/** The request to send plus the key a retried request must also be recorded under (see attempt). */
+interface AttemptCall {
+  readonly request: CompletionRequest
+  readonly originalKey: string | null
+}
+
+async function attempt<T>(g: Gateway, budget: Budget, call: AttemptCall, options: AskJsonOptions<T>) {
+  const { request, originalKey } = call
   budget.check()
   const started = g.clock.now()
   const { content, tokens, source } = await complete(g, request)
   if (source === 'live') budget.spend(tokens)
   const parsed = options.parse(parseJsonReply(content))
-  if (source === 'live' && g.cassette) g.cassette.put(cassetteKey(request), content)
+  if (source === 'live' && g.cassette) {
+    g.cassette.put(cassetteKey(request), content)
+    // A retried request carries appended feedback, so its key is not what a replay run asks with;
+    // record the accepted reply under the agent's original key as well, keeping the tape replayable.
+    if (originalKey !== null) g.cassette.put(originalKey, content)
+  }
   return { parsed, ms: g.clock.now() - started, tokens, source }
 }
 
@@ -121,7 +129,7 @@ export function createLlmClient(deps: LlmClientDeps): LlmClient {
   const { record } = deps
 
   async function askJson<T>(options: AskJsonOptions<T>): Promise<T> {
-    const request: CompletionRequest = {
+    const base: CompletionRequest = {
       agent: options.agent,
       model: deps.settings.agentModels[options.agent] ?? deps.settings.model,
       system: options.system,
@@ -131,8 +139,18 @@ export function createLlmClient(deps: LlmClientDeps): LlmClient {
     }
     let lastError = ''
     for (let n = 1; n <= MAX_ATTEMPTS; n++) {
+      // A reply that failed validation is retried with the schema complaint appended, so the model
+      // can correct itself; the accepted reply is recorded under the original key too (see attempt).
+      const request: CompletionRequest =
+        lastError === ''
+          ? base
+          : {
+              ...base,
+              user: `${base.user}\nYour last reply was rejected: ${lastError.slice(0, REPLY_ERROR_CHARS)}. Correct it and reply with valid JSON only.`,
+            }
       try {
-        const r = await attempt(gateway, budget, request, options)
+        const call: AttemptCall = { request, originalKey: request === base ? null : cassetteKey(base) }
+        const r = await attempt(gateway, budget, call, options)
         record('llm', {
           agent: options.agent,
           model: request.model,
