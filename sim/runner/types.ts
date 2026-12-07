@@ -181,6 +181,8 @@ export interface TeamLaunchContext {
 /** Connected team, minds not yet running. */
 export interface TeamSession {
   readonly names: readonly string[]
+  /** The cause the agent's body saw for its oldest unreported death, or null (used for `death` events). */
+  readonly deathCause?: (agent: string) => string | null
   readonly start: () => void
   readonly close: () => Promise<void>
 }
