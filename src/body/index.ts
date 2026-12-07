@@ -29,3 +29,5 @@ export {
   surviveNightSkill,
   type SurvivalScheduler,
 } from './skills/survival/index.js'
+export { skillPortOf } from './skill-port.js'
+export { argsSchemaOf } from './args-schema.js'
