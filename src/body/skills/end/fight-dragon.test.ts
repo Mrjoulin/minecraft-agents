@@ -44,7 +44,7 @@ function setup(meleePoint?: typeof projectPerchedDragonHead) {
   const other = entity(OTHER_ID, 15)
   const entities: Record<number, Entity | undefined> = { [DRAGON_ID]: dragon, [OTHER_ID]: other }
   const bot = Object.assign(events, {
-    entity: entity(BODY_ID, 0, 'player'),
+    entity: Object.assign(entity(BODY_ID, 0, 'player'), { onGround: true, velocity: new Vec3(0, 0, 0) }),
     entities,
     game: { dimension: 'the_end' },
     registry: {

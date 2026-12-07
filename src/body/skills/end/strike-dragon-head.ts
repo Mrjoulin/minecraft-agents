@@ -2,6 +2,7 @@ import { failed, succeeded } from '../../../contracts/index.js'
 import { errorMessage, withTimeout } from '../../../runtime/index.js'
 import type { BodyContext } from '../../context.js'
 import { dragonMeleeEye, projectPerchedDragonHead } from './dragon-head.js'
+import { risksEndermanGaze } from './enderman-gaze.js'
 
 const JAVA_VERSION = '1.21.4'
 const HEAD_PART_ID_OFFSET = 1
@@ -61,6 +62,8 @@ export async function strikeDragonHead(
       return failed('DANGER', 'Head strike requires a verified Java 1.21.4 perch and stance', elapsed())
     const aim = currentHeadAim(bot, dragon)
     if (!aim) return failed('NO_PATH', 'The projected dragon head is outside clear melee reach', elapsed())
+    if (risksEndermanGaze(bot, aim))
+      return failed('NO_PATH', 'A visible Enderman blocks the safe head aim', elapsed())
     if (!selectSword(bot)) return failed('NO_TOOL', 'A sword is required in the hotbar', elapsed())
     await withTimeout(bot.lookAt(aim, true), AIM_TIMEOUT_MS, 'aim at the dragon head')
     signal.throwIfAborted()
@@ -68,6 +71,8 @@ export async function strikeDragonHead(
     const refreshed = currentHeadAim(bot, dragon)
     if (!refreshed || refreshed.distanceTo(aim) > MAX_AIM_DRIFT)
       return failed('NO_PATH', 'The projected dragon head moved out of the aimed reach', elapsed())
+    if (risksEndermanGaze(bot, { yaw: bot.entity.yaw, pitch: bot.entity.pitch }))
+      return failed('NO_PATH', 'An Enderman moved into the head aim', elapsed())
     if (!bot.heldItem?.name.endsWith('_sword'))
       return failed('NO_TOOL', 'A sword must be equipped', elapsed())
     const part = Object.assign(Object.create(dragon) as Entity, { id: partId })
@@ -76,10 +81,7 @@ export async function strikeDragonHead(
   } catch (error) {
     if (signal.aborted) return failed('CANCELLED', 'Dragon head strike cancelled', elapsed())
     const detail = errorMessage(error)
-    return failed(
-      detail.startsWith('aim at the dragon head timed out') ? 'TIMEOUT' : 'INTERNAL',
-      detail,
-      elapsed(),
-    )
+    const code = detail.startsWith('aim at the dragon head timed out') ? 'TIMEOUT' : 'INTERNAL'
+    return failed(code, detail, elapsed())
   }
 }

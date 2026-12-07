@@ -63,13 +63,15 @@ export function avoidsDragonBreath(
   const length = Math.hypot(to.x - from.x, to.z - from.z)
   const dx = (to.x - from.x) / length
   const dz = (to.z - from.z) / length
+  const startingExposure = retreating ? Math.min(0, ...clouds.map((cloud) => clearance(from, cloud))) : 0
   return clouds.every(({ center, radius }) => {
     const x = center.x - from.x
     const z = center.z - from.z
     const along = x * dx + z * dz
-    if (retreating && Math.hypot(x, z) <= radius) return along <= 0
     const closest = Math.max(0, Math.min(along, length + END_STEP_BRAKING_SPACE))
-    return Math.hypot(x - dx * closest, z - dz * closest) > radius + END_STEP_CORRIDOR_TOLERANCE
+    const closestClearance = Math.hypot(x - dx * closest, z - dz * closest) - radius
+    if (retreating && Math.hypot(x, z) <= radius) return closestClearance >= startingExposure
+    return closestClearance > END_STEP_CORRIDOR_TOLERANCE
   })
 }
 

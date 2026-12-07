@@ -26,6 +26,7 @@ const MAX_LEVEL_STEP = 1
 const MIN_LEVEL_STEP = 0.25
 const POLL_MS = 200
 const MELEE_COOLDOWN_MS = 700
+const RETREAT_REST_SPEED = 0.02
 const MS_PER_SECOND = 1_000
 const ENCOUNTER_SECONDS = 8 * 60
 const FLIGHT_PHASES = new Set(['circling', 'strafing', 'charging', 'hovering'])
@@ -72,7 +73,7 @@ interface Turn {
   readonly action: Action | { readonly kind: 'retreat' }
 }
 
-function nearestDragon(bot: Bot): Entity | undefined {
+export function nearestDragon(bot: Bot): Entity | undefined {
   let nearest: Entity | undefined
   let range = SIGHT_RANGE
   for (const entity of Object.values(bot.entities)) {
@@ -144,6 +145,8 @@ async function retreat(
   { from, clouds }: Turn,
   signal: AbortSignal,
 ): Promise<SkillResult<unknown> | undefined> {
+  const { onGround, velocity } = ctx.bot.entity
+  if (!onGround || Math.hypot(velocity.x, velocity.z) > RETREAT_REST_SPEED) return
   const to = chooseBreathRetreat(from, clouds, (to) => hasRetreatFooting(ctx.bot, from, to))
   if (!to) return failed('DANGER', 'No verified supported retreat from observed dragon breath', 0)
   const result = await actions.walkStep(ctx, from, to, signal)
@@ -226,6 +229,7 @@ async function engage(encounter: Encounter, signal: AbortSignal): Promise<SkillR
       const result = await advanceEncounter(encounter, { from, clouds, action }, active)
       const ended = outcome()
       if (ended) return ended
+      if (decision === 'retreat' && result !== 'breath' && result?.ok) continue
       // An interrupted End step can still coast after forward is released.
       if (result === 'breath' && decision !== 'approach') continue
       if (
