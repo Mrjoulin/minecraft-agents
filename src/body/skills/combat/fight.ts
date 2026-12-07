@@ -16,6 +16,7 @@ const FIGHT_TIMEOUT_MS = 12_000
 const GUARDED_WAIT_MS = 2_500
 const CONTACT_POLL_MS = 100
 const MS_PER_SECOND = 1_000
+const SWORD_SUFFIX = '_sword'
 const MOVEMENT_INPUTS = ['forward', 'back', 'left', 'right', 'jump'] as const
 
 const FightArgsSchema = z.object({ id: z.number().int().nonnegative() })
@@ -31,7 +32,16 @@ interface FightResult {
 }
 
 function hasSword(bot: Bot): boolean {
-  return bot.heldItem?.name.endsWith('_sword') ?? false
+  return bot.heldItem?.name.endsWith(SWORD_SUFFIX) ?? false
+}
+
+function selectHotbarSword(bot: Bot): boolean {
+  if (hasSword(bot)) return true
+  const { hotbarStart, inventoryEnd, slots } = bot.inventory
+  const slot = slots.slice(hotbarStart, inventoryEnd).findIndex((item) => item?.name.endsWith(SWORD_SUFFIX))
+  if (slot < 0) return false
+  bot.setQuickBarSlot(slot)
+  return hasSword(bot)
 }
 
 function hasShield(bot: Bot): boolean {
@@ -79,7 +89,7 @@ function strikeIssue(bot: Bot, target: Entity, canStrike: () => boolean): Strike
     bot.pathfinder.goal === null && MOVEMENT_INPUTS.every((input) => !bot.getControlState(input))
   if (!grounded || !stationary || !canStrike())
     return { code: 'DANGER', detail: 'Stationary strike requires verified footing and stance' }
-  if (!hasSword(bot)) return { code: 'NO_TOOL', detail: 'A sword must be equipped' }
+  if (bot.usingHeldItem) return { code: 'DANGER', detail: 'Another item is already in use' }
 }
 
 function clearStrikeLine(bot: Bot, target: Entity): boolean {
@@ -107,10 +117,13 @@ export async function strikeOnce(
     signal.throwIfAborted()
     const before = strikeIssue(bot, target, canStrike)
     if (before) return failed(before.code, before.detail, elapsed())
+    signal.throwIfAborted()
+    if (!selectHotbarSword(bot)) return failed('NO_TOOL', 'A sword is required in the hotbar', elapsed())
     await aimSword(ctx, target, signal)
     signal.throwIfAborted()
     const after = strikeIssue(bot, target, canStrike)
     if (after) return failed(after.code, after.detail, elapsed())
+    if (!hasSword(bot)) return failed('NO_TOOL', 'A sword must be equipped', elapsed())
     if (!clearStrikeLine(bot, target))
       return failed('NO_PATH', 'A block occludes the selected target', elapsed())
     signal.throwIfAborted()

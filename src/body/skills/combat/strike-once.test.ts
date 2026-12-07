@@ -16,6 +16,9 @@ function fixture() {
     entities,
     entity: { position: new Vec3(0, 64, 0), onGround: true, height: 1.8, eyeHeight: 1.62 },
     heldItem: { name: 'iron_sword' },
+    usingHeldItem: false,
+    inventory: { slots: Array<{ name: string } | null>(46).fill(null), hotbarStart: 36, inventoryEnd: 45 },
+    setQuickBarSlot: vi.fn<(slot: number) => void>(),
     pathfinder,
     getControlState: vi.fn(() => false),
     blockAt: vi.fn(() => ({ name: 'stone' })),
@@ -59,6 +62,24 @@ it('releases exactly one stationary swing as soon as the bounded aim finishes', 
   expect(trial.bot.activateItem).not.toHaveBeenCalled()
   expect(trial.bot.deactivateItem).not.toHaveBeenCalled()
   expect(trial.sleep).not.toHaveBeenCalled()
+})
+
+it('selects a carried hotbar sword before aiming when a bow is still equipped', async () => {
+  const trial = fixture()
+  trial.bot.heldItem = { name: 'bow' }
+  trial.bot.inventory.slots[41] = { name: 'diamond_sword' }
+  trial.bot.setQuickBarSlot.mockImplementation((slot) => {
+    const held = trial.bot.inventory.slots[trial.bot.inventory.hotbarStart + slot]
+    if (held) trial.bot.heldItem = held
+  })
+
+  const result = trial.run()
+  expect(trial.bot.setQuickBarSlot).toHaveBeenCalledExactlyOnceWith(5)
+  expect(trial.bot.setQuickBarSlot).toHaveBeenCalledBefore(trial.bot.lookAt)
+  expect(trial.bot.heldItem.name).toBe('diamond_sword')
+  trial.finishAim()
+  await expect(result).resolves.toMatchObject({ ok: true, out: { released: true } })
+  expect(trial.bot.attack).toHaveBeenCalledExactlyOnceWith(trial.target)
 })
 
 it('rejects a caller-vetoed stance before aiming', async () => {
