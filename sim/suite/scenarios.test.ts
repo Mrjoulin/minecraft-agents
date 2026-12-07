@@ -18,14 +18,16 @@ const PHASE_AND_ORDER = ['a milestone or phase name', 'an ordering word']
 const MILESTONE_PHASES = ['m0', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8']
 
 let entries: readonly CatalogueEntry[] = []
-let manifest: WorldManifest | null = null
+/** The manifest of every world a scenario names; a world without a manifest is missing here. */
+const manifests = new Map<string, WorldManifest>()
 beforeAll(async () => {
   const catalogue = await loadCatalogue(paths.scenariosDir)
   if (!catalogue.ok) throw new Error(catalogue.message)
   entries = catalogue.entries
-  const loaded = await loadWorldManifest(paths.worldsDir, 'local')
-  if (!loaded.ok) throw new Error(loaded.message)
-  manifest = loaded.manifest
+  for (const world of new Set(entries.map((e) => e.loaded.scenario.world))) {
+    const loaded = await loadWorldManifest(paths.worldsDir, world)
+    if (loaded.ok) manifests.set(world, loaded.manifest)
+  }
 })
 
 const scenarios = (): Scenario[] => entries.map((e) => e.loaded.scenario)
@@ -114,13 +116,19 @@ describe('kits and places', () => {
       if (!('synthetic' in s.start)) continue
       for (const agent of s.start.synthetic.agents) {
         if (agent.kit !== null) expect(findKit(agent.kit).ok, `${s.id}: kit ${agent.kit}`).toBe(true)
+        const manifest = manifests.get(s.world)
         const place = manifest ? resolvePlace(manifest, agent.at) : { ok: false }
         expect(place.ok, `${s.id}: place ${agent.at}`).toBe(true)
       }
     }
   })
-  it('use the local world template', () => {
-    for (const s of scenarios()) expect(s.world, s.id).toBe('local')
+  it('use a world template with a manifest in sim/worlds, mostly the local one', () => {
+    for (const s of scenarios()) expect(manifests.has(s.world), `${s.id}: world ${s.world}`).toBe(true)
+    expect(
+      scenarios()
+        .filter((s) => s.world !== 'local')
+        .map((s) => s.id),
+    ).toEqual(['craft-planks-seed-42'])
   })
 })
 

@@ -1,55 +1,12 @@
-// World template manifests (sim/worlds/<world>.json): where the template's world folder is and which
-// named places a scenario may put agents at. Lane 2 (task P4) extends this format with generated places.
-import fs from 'node:fs/promises'
-import path from 'node:path'
-import { z } from 'zod'
+// What the runner does with a world template manifest (sim/worlds/<world>.json, schema in sim/worlds):
+// resolve a named place, teleport an agent there, and pick the template folder for a server flavour.
 import type { ServerFlavour } from '../../src/config/index.js'
-import { errorMessage } from '../../src/runtime/index.js'
+import type { Place, WorldManifest } from '../worlds/index.js'
 
-const DIMENSIONS = ['overworld', 'the_nether', 'the_end'] as const
+export { loadWorldManifest } from '../worlds/index.js'
+export type { Place, WorldManifest } from '../worlds/index.js'
 
-const PlaceSchema = z.object({
-  x: z.number(),
-  z: z.number(),
-  /** Omitted: stand on the surface (highest motion-blocking block) at x, z. */
-  y: z.number().optional(),
-  dimension: z.enum(DIMENSIONS).default('overworld'),
-})
-
-export const WorldManifestSchema = z.object({
-  /** World folder to clone, relative to the repository root. */
-  folder: z.string().min(1),
-  /** Paper template (main folder; `_nether` and `_the_end` beside it). Omitted: Paper migrates `folder`. */
-  paperFolder: z.string().min(1).optional(),
-  places: z.record(z.string().min(1), PlaceSchema).default({}),
-})
-
-export type Place = z.infer<typeof PlaceSchema>
-export type WorldManifest = z.infer<typeof WorldManifestSchema>
-
-export type ManifestResult = { ok: true; manifest: WorldManifest } | { ok: false; message: string }
 export type PlaceResult = { ok: true; place: Place } | { ok: false; message: string }
-
-/** Reads and validates `<worldsDir>/<world>.json`. */
-export async function loadWorldManifest(worldsDir: string, world: string): Promise<ManifestResult> {
-  const file = path.join(worldsDir, `${world}.json`)
-  let raw: string
-  try {
-    raw = await fs.readFile(file, 'utf8')
-  } catch (err) {
-    return { ok: false, message: `World template "${world}" not found at ${file}: ${errorMessage(err)}` }
-  }
-  let json: unknown
-  try {
-    json = JSON.parse(raw)
-  } catch (err) {
-    return { ok: false, message: `World manifest ${file} is not valid JSON: ${errorMessage(err)}` }
-  }
-  const parsed = WorldManifestSchema.safeParse(json)
-  if (!parsed.success)
-    return { ok: false, message: `World manifest ${file}: ${z.prettifyError(parsed.error)}` }
-  return { ok: true, manifest: parsed.data }
-}
 
 export function resolvePlace(manifest: WorldManifest, name: string): PlaceResult {
   const place = manifest.places[name]

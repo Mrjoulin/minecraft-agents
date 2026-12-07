@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createFakeClock, createFakeConsole } from './__fixtures__/fakes.js'
 import { BASE_COMMANDS, planStarts, runCommands, startAgent } from './setup.js'
-import { WorldManifestSchema } from './world-manifest.js'
+import { WorldManifestSchema } from '../worlds/index.js'
 
 const manifest = WorldManifestSchema.parse({
   folder: 'w',
