@@ -156,7 +156,7 @@ npm run sim -- run craft-planks
 Runs one scenario (id from `sim/scenarios/**` or a file path) on its own server in `runs/<id>/`
 (game port 25600, RCON 25601, so it never clashes with the normal server). Writes `events.jsonl`
 and `result.json`; exit code 0 only on `passed`. Flags: `--port`, `--rcon-port`, `--variant`, `--seed`, `--keep-server` (keep the
-world clone), `--flavour vanilla|paper`, `--checkpoint-at-end` (save `checkpoints/<id>/`). Drop `{"kind":"stop"|"checkpoint",
+world clone), `--flavour vanilla|paper`, `--checkpoint-at-end` (save `checkpoints/<id>/`), `--llm stub|replay|record|live` (a team run records its LLM replies to `llm-cassette.jsonl` in its run folder; replay one with `--llm replay --cassette <file>`). Drop `{"kind":"stop"|"checkpoint",
 "at":"<iso time>"}` into `runs/<id>/requests/` to stop a run or save a checkpoint during it.
 
 ```bash
