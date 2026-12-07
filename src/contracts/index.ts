@@ -71,6 +71,9 @@ export {
   type CommanderDecision,
   type DecisionKind,
   type Belief,
+  WorkerMindReplySchema,
+  type WorkerMindReply,
+  type PlannedStep,
 } from './agent-replies.js'
 export {
   FAILURE_CODES,
