@@ -24,13 +24,12 @@ const RETREAT_DIRECTIONS = [
   [-1, 0],
 ] as const
 
-export function observeDragonBreath(bot: Bot): BreathCloud[] {
+export function observeDragonBreath(bot: Bot, playerY = bot.entity.position.y): BreathCloud[] {
   const keys = bot.registry.entitiesByName.area_effect_cloud?.metadataKeys
   const particleSlot = keys?.indexOf('particle') ?? -1
   const radiusSlot = keys?.indexOf('radius') ?? -1
   if (particleSlot < 0 || radiusSlot < 0) return []
   const clouds: BreathCloud[] = []
-  const playerY = bot.entity.position.y
   const playerTop = playerY + bot.entity.height
   for (const entity of Object.values(bot.entities)) {
     if (!entity.isValid || entity.name !== 'area_effect_cloud') continue

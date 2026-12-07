@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Vec3 } from 'vec3'
 import { setup } from './__fixtures__/fight-dragon.js'
+import { createDragonFightSkill } from './fight-dragon.js'
 
 describe('fight_dragon footing', () => {
   beforeEach(() => {
@@ -49,6 +50,29 @@ describe('fight_dragon footing', () => {
     const outcome = fixture.run()
     await vi.advanceTimersByTimeAsync(50)
     expect(fixture.walkStep.mock.calls[0]?.[2]).toMatchObject({ x: 0, y: 64, z: 1 })
+    fixture.controller.abort()
+    await vi.advanceTimersByTimeAsync(200)
+    await expect(outcome).resolves.toMatchObject({ ok: false, code: 'CANCELLED' })
+  })
+
+  it('tries verified terrain travel when the perched head cannot be reached by a level step', async () => {
+    const fixture = setup()
+    fixture.dragon.position.x = 6
+    fixture.inspectFooting.mockImplementation((_bot, from, to) =>
+      from.x === to.x && from.z === to.z ? 'supported' : 'unsupported',
+    )
+    const approachTerrain = vi.fn(() => Promise.resolve(undefined))
+    const skill = createDragonFightSkill({
+      readPhase: () => ({ phase: 'searching', perched: true }),
+      inspectFooting: fixture.inspectFooting,
+      attack: fixture.attack,
+      walkStep: fixture.walkStep,
+      approachTerrain,
+    })
+    const outcome = skill.run(fixture.ctx, {}, fixture.controller.signal)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(approachTerrain).toHaveBeenCalledWith(fixture.ctx, { x: 6, y: 64, z: 0 }, expect.any(AbortSignal))
+    expect(fixture.walkStep).not.toHaveBeenCalled()
     fixture.controller.abort()
     await vi.advanceTimersByTimeAsync(200)
     await expect(outcome).resolves.toMatchObject({ ok: false, code: 'CANCELLED' })

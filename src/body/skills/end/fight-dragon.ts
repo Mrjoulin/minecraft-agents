@@ -9,6 +9,7 @@ import {
 import { errorMessage, position, type Position } from '../../../runtime/index.js'
 import { toPosition, type BodyContext } from '../../context.js'
 import { isUsingHeldItem } from '../ranged/index.js'
+import { findSupportedDetour } from './dragon-approach.js'
 import {
   avoidsDragonBreath,
   chooseBreathRetreat,
@@ -58,6 +59,11 @@ type Observation = ReturnType<typeof watchDragonEncounter>
 interface EncounterActions {
   readonly readPhase: (bot: Bot, dragonId: number) => Phase | null
   readonly meleePoint?: typeof projectPerchedDragonHead
+  readonly approachTerrain?: (
+    ctx: Ctx,
+    point: Position,
+    signal: AbortSignal,
+  ) => Promise<SkillResult<unknown> | undefined>
   readonly recovery?: {
     readonly canEat: () => boolean
     readonly run: (signal: AbortSignal) => Promise<SkillResult<unknown>>
@@ -152,16 +158,6 @@ function stepTowards(from: Position, target: Position): Position | undefined {
   return position(from.x + dx * scale, from.y, from.z + dz * scale)
 }
 
-function findSupportedDetour(from: Position, to: Position, usable: (position: Position) => boolean) {
-  const dx = to.x - from.x
-  const dz = to.z - from.z
-  const left = position(from.x + (dx - dz) * Math.SQRT1_2, from.y, from.z + (dz + dx) * Math.SQRT1_2)
-  const right = position(from.x + (dx + dz) * Math.SQRT1_2, from.y, from.z + (dz - dx) * Math.SQRT1_2)
-  const leftSide = position(from.x - dz, from.y, from.z + dx)
-  const rightSide = position(from.x + dz, from.y, from.z - dx)
-  return [left, right, leftSide, rightSide].find(usable)
-}
-
 function hasSettled(bot: Bot): boolean {
   const { onGround, velocity } = bot.entity
   return onGround && Math.hypot(velocity.x, velocity.z) <= END_REST_SPEED
@@ -187,8 +183,8 @@ async function walkOrRecover(
 
 async function approach(
   encounter: Encounter,
-  { from, to }: Segment,
   signal: AbortSignal,
+  run: (active: AbortSignal) => Promise<SkillResult<unknown> | undefined>,
 ): Promise<SkillResult<unknown> | undefined> {
   const { ctx, target } = encounter
   const stop = new AbortController()
@@ -198,7 +194,7 @@ async function approach(
   }
   ctx.bot.on('entityUpdate', onUpdate)
   try {
-    const result = await walkOrRecover(encounter, { from, to }, active)
+    const result = await run(active)
     return stop.signal.aborted ? undefined : result
   } catch (error) {
     if (stop.signal.aborted) return
@@ -206,6 +202,28 @@ async function approach(
   } finally {
     ctx.bot.off('entityUpdate', onUpdate)
   }
+}
+
+async function takeApproachStep(
+  encounter: Encounter,
+  { from, clouds }: Turn,
+  point: Position,
+  signal: AbortSignal,
+) {
+  const { ctx, actions, hasStepFooting } = encounter
+  const to = stepTowards(from, point)
+  if (!to) return
+  const usable = (destination: Position) =>
+    hasStepFooting(ctx.bot, from, destination) && avoidsDragonBreath(from, destination, clouds)
+  if (usable(to)) return walkOrRecover(encounter, { from, to }, signal)
+  if (actions.approachTerrain) {
+    const climbed = await actions.approachTerrain(ctx, point, signal)
+    if (climbed || signal.aborted) return climbed
+  }
+  const detour = findSupportedDetour(from, to, usable)
+  if (detour) return walkOrRecover(encounter, { from, to: detour }, signal)
+  if (actions.inspectFooting(ctx.bot, from, from) !== 'supported')
+    return failed('DANGER', 'No verified End footing for the selected action', 0)
 }
 
 async function retreat(
@@ -259,15 +277,11 @@ async function advanceEncounter(
     ctx.reportProgress?.({ action: 'recover with food on verified End footing' })
     return outsideDanger(recovery.run)
   }
-  const to = action.kind === 'approach' ? stepTowards(from, action.point) : from
-  if (!to) return
-  const supported = (destination: Position) =>
-    actions.inspectFooting(ctx.bot, from, destination) === 'supported'
-  if (action.kind === 'approach') {
-    const destination = usable(to) ? to : findSupportedDetour(from, to, usable)
-    if (destination) return outsideDanger((active) => approach(encounter, { from, to: destination }, active))
-    if (supported(from)) return
-  } else if (supported(from)) {
+  if (action.kind === 'approach')
+    return outsideDanger((active) =>
+      approach(encounter, active, (phase) => takeApproachStep(encounter, turn, action.point, phase)),
+    )
+  if (actions.inspectFooting(ctx.bot, from, from) === 'supported') {
     // A meal can finish before the server publishes the cleared hand-use metadata.
     if (isUsingHeldItem(ctx.bot)) return
     return outsideDanger((active) => actions.attack(ctx, { dragonId: target.id }, active))

@@ -209,8 +209,8 @@ function isAt(body: Body, expected: Position): boolean {
   const feet = cell(at)
   return feet.x === expected.x && feet.y === expected.y && feet.z === expected.z
 }
-
-async function walkTo(
+/** Sends an exact-position walk and confirms the bot reached the requested cell. */
+export async function walkTo(
   ctx: SkillScenarioContext,
   agent: string,
   body: Body,
@@ -220,8 +220,8 @@ async function walkTo(
   const result = await ctx.invokeSkill(agent, 'go_to', { position: target, range: 0 })
   if (ctx.signal.aborted) return false
   if (!result.ok)
-    throw new Error(`End arrival walk to ${coordinates(target)} failed with ${result.code}. ${result.detail}`)
-  if (!isAt(body, target)) throw new Error(`Could not verify End arrival walk to ${coordinates(target)}`)
+    throw new Error(`End walk to ${coordinates(target)} failed with ${result.code}. ${result.detail}`)
+  if (!isAt(body, target)) throw new Error(`Could not verify End walk to ${coordinates(target)}`)
   return true
 }
 
@@ -262,8 +262,8 @@ async function crossEndArrival(ctx: SkillScenarioContext, agent: string, body: B
     throw new Error(`Could not verify End stone beneath the landing at ${coordinates(landing)}`)
   return true
 }
-
-function findEndStoneStance(body: Body, { x, y: fromY, z }: Position, drop = 1): Position | undefined {
+/** Locates loaded End stone with two air blocks for the body above it. */
+export function findEndStoneStance(body: Body, { x, y: fromY, z }: Position, drop = 1): Position | undefined {
   for (let y = fromY + MAX_VIEW_STEP_RISE; y >= fromY - drop; y--) {
     const feet = position(x, y, z)
     if (

@@ -3,12 +3,13 @@ import { failed, type SkillResult } from '../../../contracts/index.js'
 import { toPosition, type BodyContext } from '../../context.js'
 import type { SkillRegistry } from '../../skill-registry.js'
 import { strikeOnce } from '../combat/index.js'
-import { aimBow, shootOnce } from '../ranged/index.js'
+import { aimBow, isBowReleaseVeto, shootOnce } from '../ranged/index.js'
 import { eatSkill, isMealAvailable } from '../survival/index.js'
 import { createDragonAttackSkill } from './attack-dragon.js'
 import { protectCrystalFromBreath } from './breath-safe-crystal.js'
 import { createEndCrystalAccess } from './crystal-access.js'
 import { allowLocalCrystalSelection, createDestroyCrystalSkill } from './destroy-crystal.js'
+import { approachDragonTerrain } from './dragon-approach.js'
 import { projectPerchedDragonHead } from './dragon-head.js'
 import { readDragonPhase } from './dragon-phase.js'
 import { inspectEndFooting } from './end-footing.js'
@@ -87,8 +88,11 @@ async function shootEndTarget(
   const result = await restoreSafeGaze(ctx.bot, () =>
     shootOnce(ctx, args, signal, () => canRelease() && safeAim()),
   )
-  if (!result.ok && result.code === 'DANGER' && canRelease() && !safeAim())
-    return failed('NO_PATH', 'The safe bow trajectory changed during the draw', result.took)
+  if (!result.ok && result.code === 'DANGER' && canRelease()) {
+    if (!safeAim()) return failed('NO_PATH', 'The safe bow trajectory changed during the draw', result.took)
+    if (isBowReleaseVeto(result))
+      return failed('NO_PATH', 'Bow draw ended before a verified release', result.took)
+  }
   return result
 }
 
@@ -118,6 +122,7 @@ export function registerEndSkills(
     readPhase: readDragonPhase,
     inspectFooting: inspectEndFooting,
     meleePoint: nativeHead ? projectPerchedDragonHead : undefined,
+    approachTerrain: (active, point, signal) => approachDragonTerrain({ ...ctx, ...active }, point, signal),
     attack: (active, args, signal) => attackDragon.run(active, args, signal),
     recovery: { canEat: () => isMealAvailable(ctx), run: (signal) => eatSkill.run(ctx, {}, signal) },
   })
