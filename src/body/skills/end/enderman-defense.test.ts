@@ -18,15 +18,33 @@ function entity(id: number, name: string, x: number): Entity {
 it('defends only against the observed attacker after the current End action releases its controls', async () => {
   vi.useFakeTimers()
   try {
-    const body = entity(1, 'player', 0)
+    const body = Object.assign(entity(1, 'player', 0), { velocity: new Vec3(0, 0, 0) })
     const dragon = entity(2, 'ender_dragon', 5)
     const attacker = entity(3, 'enderman', 2)
     const bystander = entity(4, 'player', 0)
+    const shield = { name: 'shield', slot: 9 }
+    const offHand = 45
+    const slots: (typeof shield | null)[] = []
+    slots[shield.slot] = shield
+    slots[offHand] = null
     const events = Object.assign(new EventEmitter(), {
       entity: body,
       entities: { 1: body, 2: dragon, 3: attacker, 4: bystander },
       game: { dimension: 'the_end' },
       registry: { entitiesByName: {} },
+      pathfinder: { goal: null },
+      getControlState: () => false,
+      blockAt: ({ y }: Vec3) => ({ name: y === 63 ? 'end_stone' : 'air' }),
+      inventory: { items: () => [shield], slots, selectedItem: null },
+      currentWindow: null,
+      usingHeldItem: false,
+      getEquipmentDestSlot: () => offHand,
+      equip: vi.fn((item: typeof shield) => {
+        slots[offHand] = item
+        return Promise.resolve()
+      }),
+      activateItem: vi.fn(),
+      deactivateItem: vi.fn(),
     })
     const ctx = { bot: events as unknown as Bot, clock: systemClock }
     let release: () => void = () => {
@@ -43,10 +61,7 @@ it('defends only against the observed attacker after the current End action rele
       return failed('CANCELLED', 'released End action input', 0)
     })
     run.mockResolvedValueOnce(succeeded('dragon result', 0))
-    const strike = vi.fn(() => {
-      events.emit('entityDead', attacker)
-      return Promise.resolve(succeeded({}, 0))
-    })
+    const strike = vi.fn(() => Promise.resolve(succeeded({}, 0)))
     const guard = protectEndFromEnderman(
       {
         name: 'fight_dragon',
@@ -67,9 +82,16 @@ it('defends only against the observed attacker after the current End action rele
     events.emit('entityHurt', body, attacker)
     expect(aborted).toHaveBeenCalledOnce()
     expect(strike).not.toHaveBeenCalled()
+    expect(events.equip).not.toHaveBeenCalled()
     release()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(events.equip).toHaveBeenCalledExactlyOnceWith(shield, 'off-hand')
+    expect(events.activateItem).toHaveBeenCalledExactlyOnceWith(true)
+    expect(events.deactivateItem).not.toHaveBeenCalled()
+    events.emit('entityDead', attacker)
     await vi.advanceTimersByTimeAsync(50)
     await expect(result).resolves.toMatchObject({ ok: true, out: 'dragon result' })
+    expect(events.deactivateItem).toHaveBeenCalledOnce()
     expect(strike).toHaveBeenCalledExactlyOnceWith(
       ctx,
       attacker,

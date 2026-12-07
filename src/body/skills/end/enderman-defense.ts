@@ -1,8 +1,11 @@
 import { failed, type EventData, type SkillResult, type SkillSpec } from '../../../contracts/index.js'
 import { errorMessage } from '../../../runtime/index.js'
 import type { BodyContext } from '../../context.js'
+import { hasShield, recoverFromSwing } from '../combat/index.js'
+import { isUsingHeldItem } from '../ranged/index.js'
+import { equipItem, inventoryIsBusy } from '../survival/index.js'
 import { inDragonBreath, interruptForDragonBreath, observeDragonBreath } from './dragon-breath.js'
-import type { createEndWalkStep } from './end-walk-step.js'
+import { hasVerifiedEndStance, type createEndWalkStep } from './end-walk-step.js'
 
 type Bot = BodyContext['bot']
 type Entity = Bot['entity']
@@ -27,6 +30,7 @@ const SWING_GAP_MS = 700
 const POLL_MS = 50
 const CONTACT_WAIT_MS = 1_500
 const DEFENSE_BUDGET_MS = 8_000
+const SHIELD_GUARD_EVENTS = ['physicsTick', 'entityHurt', 'entityDead', 'entityGone'] as const
 
 interface Attacker {
   readonly entity: Entity
@@ -95,6 +99,33 @@ function onSafeFooting(bot: Bot, inspect: InspectFooting): boolean {
   return onGround && inspect(bot, position, position) === 'supported'
 }
 
+async function prepareShield(bot: Bot, signal: AbortSignal, canGuard: () => boolean): Promise<void> {
+  signal.throwIfAborted()
+  if (!canGuard() || isUsingHeldItem(bot) || inventoryIsBusy(bot)) return
+  if (bot.inventory.slots[bot.getEquipmentDestSlot('off-hand')]) return
+  const shield = bot.inventory.items().find(({ name }) => name === 'shield')
+  if (!shield) return
+  // Let the submitted inventory operation settle before returning control to another action.
+  await equipItem(bot, shield, 'off-hand')
+  signal.throwIfAborted()
+}
+
+async function guardAfterSwing(ctx: GuardContext, signal: AbortSignal, canGuard: () => boolean) {
+  const { bot } = ctx
+  if (!canGuard() || !hasShield(bot) || isUsingHeldItem(bot)) return
+  const stop = new AbortController()
+  const check = () => {
+    if (!canGuard() || !hasShield(bot)) stop.abort()
+  }
+  for (const event of SHIELD_GUARD_EVENTS) bot.on(event, check)
+  try {
+    ctx.reportProgress?.({ action: 'guard with shield between Enderman strikes' })
+    await recoverFromSwing(ctx, SWING_GAP_MS, signal, stop.signal)
+  } finally {
+    for (const event of SHIELD_GUARD_EVENTS) bot.off(event, check)
+  }
+}
+
 async function defend<Ctx extends GuardContext>(
   { ctx, observed, actions }: Defense<Ctx>,
   attacker: Attacker,
@@ -106,11 +137,14 @@ async function defend<Ctx extends GuardContext>(
   let nextSwing = 0
   ctx.reportProgress?.({ action: 'defend from confirmed enderman attack', endermanId: target.id })
   const contact = () => observed.current() === attacker && visible(bot, target)
+  const canGuard = () => contact() && !inBreath(bot) && hasVerifiedEndStance(bot, actions.inspectFooting)
   while (contact() && clock.now() < deadline) {
     signal.throwIfAborted()
     const nearby = bot.entity.position.distanceTo(target.position) <= MELEE_REACH
     if (!nearby && clock.now() - attacker.lastHit >= CONTACT_WAIT_MS) return
     if (nearby && clock.now() >= nextSwing && onSafeFooting(bot, actions.inspectFooting)) {
+      await prepareShield(bot, signal, canGuard)
+      if (!contact()) break
       const strike = await actions.strike(
         ctx,
         target,
@@ -120,6 +154,7 @@ async function defend<Ctx extends GuardContext>(
       if (strike.ok) {
         nextSwing = clock.now() + SWING_GAP_MS
         ctx.reportProgress?.({ action: 'strike defending enderman', endermanId: target.id })
+        await guardAfterSwing(ctx, signal, canGuard)
       }
       if (!strike.ok && strike.code === 'NO_TOOL') return strike
     }

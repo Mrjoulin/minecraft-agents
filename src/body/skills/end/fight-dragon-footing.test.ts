@@ -66,6 +66,24 @@ describe('fight_dragon footing', () => {
     await expect(outcome).resolves.toMatchObject({ ok: false, code: 'CANCELLED' })
   })
 
+  it('waits for the server to clear a completed meal before starting another item action', async () => {
+    const fixture = setup()
+    Object.assign(fixture.bot, { version: '1.21.4', usingHeldItem: false })
+    Object.assign(fixture.bot.registry.entitiesByName, { player: { metadataKeys: ['living_entity_flags'] } })
+    Object.assign(fixture.bot.entity.metadata, { 0: 1 })
+
+    const outcome = fixture.run()
+    await vi.advanceTimersByTimeAsync(50)
+    expect(fixture.attack).not.toHaveBeenCalled()
+
+    Object.assign(fixture.bot.entity.metadata, { 0: 0 })
+    await vi.advanceTimersByTimeAsync(150)
+    expect(fixture.attack).toHaveBeenCalledOnce()
+    fixture.controller.abort()
+    await vi.advanceTimersByTimeAsync(200)
+    await expect(outcome).resolves.toMatchObject({ ok: false, code: 'CANCELLED' })
+  })
+
   it('cancels food recovery before moving out of an incoming fireball path', async () => {
     const stopEating = vi.fn()
     const recovery = {

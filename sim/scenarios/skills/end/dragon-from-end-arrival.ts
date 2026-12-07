@@ -16,7 +16,7 @@ const END_RULES = { mobs: true, daylightCycle: false, time: 'day' } as const
 export default skillScenario({
   id: 'dragon-from-end-arrival',
   phase: 'm8',
-  skills: ['destroy_crystal', 'fight_dragon'],
+  skills: ['go_to', 'bridge', 'destroy_crystal', 'fight_dragon'],
   agents: [{ name: SLAYER, at: 'end-arrival', kit: 'end-team' }],
   rules: END_RULES,
   fixtures: [loadEndArena],
@@ -27,7 +27,8 @@ export default skillScenario({
 
 export async function act(ctx: SkillScenarioContext): Promise<void> {
   if (!(await clearEncounterCrystals(ctx, SLAYER))) return
-  await ctx.invokeSkill(SLAYER, 'fight_dragon')
+  const encounter = await ctx.invokeSkill(SLAYER, 'fight_dragon')
+  if (!encounter.ok) return
   if (!(await checkEndParticipant(ctx, SLAYER))) return
   if (await endDragonDefeated(ctx.rcon)) await awardEndMarker(ctx, SLAYER)
 }

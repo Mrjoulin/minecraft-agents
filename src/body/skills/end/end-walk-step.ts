@@ -48,11 +48,16 @@ interface Segment {
   readonly length: number
   readonly dx: number
   readonly dz: number
+  readonly corridorTolerance: number
   readonly min: Position
   readonly max: Position
 }
 
-function checkedSegment(from: Position, to: Position): Segment | undefined {
+function checkedSegment(
+  from: Position,
+  to: Position,
+  corridorTolerance = END_STEP_CORRIDOR_TOLERANCE,
+): Segment | undefined {
   const x = to.x - from.x
   const z = to.z - from.z
   const length = Math.hypot(x, z)
@@ -65,16 +70,16 @@ function checkedSegment(from: Position, to: Position): Segment | undefined {
   const endX = to.x + dx * END_STEP_BRAKING_SPACE
   const endZ = to.z + dz * END_STEP_BRAKING_SPACE
   const min = position(
-    Math.min(from.x, endX) - END_STEP_CORRIDOR_TOLERANCE,
+    Math.min(from.x, endX) - corridorTolerance,
     level,
-    Math.min(from.z, endZ) - END_STEP_CORRIDOR_TOLERANCE,
+    Math.min(from.z, endZ) - corridorTolerance,
   )
   const max = position(
-    Math.max(from.x, endX) + END_STEP_CORRIDOR_TOLERANCE,
+    Math.max(from.x, endX) + corridorTolerance,
     level,
-    Math.max(from.z, endZ) + END_STEP_CORRIDOR_TOLERANCE,
+    Math.max(from.z, endZ) + corridorTolerance,
   )
-  return { from, to, level, length, dx, dz, min, max }
+  return { from, to, level, length, dx, dz, corridorTolerance, min, max }
 }
 
 function clearBodySpace(bot: Bot, { min, max, level }: Pick<Segment, 'min' | 'max' | 'level'>): boolean {
@@ -132,6 +137,13 @@ function verifiedTerrain(bot: Bot, segment: Segment, inspect: InspectFooting): b
   return inspect(bot, segment.min, segment.max) === 'supported' && clearBodySpace(bot, segment)
 }
 
+function fitVerifiedCorridor(bot: Bot, preferred: Segment, inspect: InspectFooting): Segment | undefined {
+  if (verifiedTerrain(bot, preferred, inspect)) return preferred
+  // Beside a rise the player can fit with a tighter tracking bound and the same room to brake.
+  const narrow = checkedSegment(preferred.from, preferred.to, START_TOLERANCE)
+  if (narrow && verifiedTerrain(bot, narrow, inspect)) return narrow
+}
+
 export function hasVerifiedEndStepTerrain(
   bot: Bot,
   from: Position,
@@ -139,7 +151,7 @@ export function hasVerifiedEndStepTerrain(
   inspect: InspectFooting,
 ): boolean {
   const segment = checkedSegment(from, to)
-  return segment !== undefined && verifiedTerrain(bot, segment, inspect)
+  return segment !== undefined && fitVerifiedCorridor(bot, segment, inspect) !== undefined
 }
 
 /** Verifies the body's current stance before a new action after a released step. */
@@ -178,7 +190,7 @@ function observedAdvance(bot: Bot, segment: Segment, forwardHeld: boolean): numb
   if (
     along < -START_TOLERANCE ||
     along > segment.length + END_STEP_BRAKING_SPACE ||
-    Math.abs(across) > END_STEP_CORRIDOR_TOLERANCE ||
+    Math.hypot(Math.min(along, 0), across) > segment.corridorTolerance ||
     !onSupportedLevel(bot, segment.level) ||
     speed > MAX_WALK_SPEED
   )
@@ -308,9 +320,9 @@ export function createEndWalkStep(inspect: InspectFooting) {
     try {
       if (!movementAvailable(bot) || bot.getControlState('forward') || !standingAtStart(bot, segment))
         return failed('DANGER', 'End step requires an idle bot at the checked start', 0)
-      if (!verifiedTerrain(bot, segment, inspect))
-        return failed('DANGER', 'End step lacks verified support or clear body space', 0)
-      return await runStep(ctx, segment, inspect, signal)
+      const verified = fitVerifiedCorridor(bot, segment, inspect)
+      if (!verified) return failed('DANGER', 'End step lacks verified support or clear body space', 0)
+      return await runStep(ctx, verified, inspect, signal)
     } catch (error) {
       return failed('INTERNAL', errorMessage(error), 0)
     } finally {

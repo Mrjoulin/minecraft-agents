@@ -10,9 +10,12 @@ import { errorMessage } from '../../../runtime/index.js'
 import type { BodyContext } from '../../context.js'
 import { watchCrystalDetonation } from './crystal-detonation.js'
 import { inspectEndFooting } from './end-footing.js'
+import { hasVerifiedEndStance } from './end-walk-step.js'
 
 const ArgsSchema = z.object({ crystalId: z.number().int().positive() })
+const LocalArgsSchema = z.union([ArgsSchema, z.strictObject({ crystalId: z.never().optional() })])
 const MAX_SHOTS = 4
+const CHUNK_WIDTH = 16
 // Java 1.21.4 sends the explosion packet strictly inside this radius.
 const EXPLOSION_PACKET_RANGE_BLOCKS = 64
 // A power-six crystal explosion reaches entities within twice its power.
@@ -31,6 +34,7 @@ const BARRIER_OFFSETS = BARRIER_Y.flatMap((y) =>
 )
 
 type Args = z.infer<typeof ArgsSchema>
+type LocalArgs = z.infer<typeof LocalArgsSchema>
 type Ctx = Pick<BodyContext, 'bot' | 'clock'>
 type Bot = Ctx['bot']
 type Entity = Bot['entity']
@@ -85,6 +89,58 @@ function endFooting(bot: Bot) {
 
 function canAccessCrystal(bot: Bot): boolean {
   return bot.game.dimension === 'the_end' && endFooting(bot) === 'supported'
+}
+
+function hasObservedShotColumns(bot: Bot, target: Entity): boolean {
+  const from = bot.entity.position
+  const to = target.position
+  const chunk = (block: number) => Math.floor(block / CHUNK_WIDTH)
+  // The arc to a stationary target stays within the horizontal bounds of its start and end.
+  for (let x = chunk(Math.min(from.x, to.x)); x <= chunk(Math.max(from.x, to.x)); x += 1) {
+    for (let z = chunk(Math.min(from.z, to.z)); z <= chunk(Math.max(from.z, to.z)); z += 1) {
+      // The declaration omits the undefined result for columns the client has not observed.
+      const observed = bot.world.getColumn(x, z) as ReturnType<Bot['world']['getColumn']> | undefined
+      if (!observed) return false
+    }
+  }
+  return true
+}
+
+function findLocalShot(bot: Bot, hasClearTrajectory: CrystalTrajectoryCheck): Entity | undefined {
+  if (!hasVerifiedEndStance(bot, inspectEndFooting)) return
+  const distanceTo = (target: Entity) => bot.entity.position.distanceTo(target.position)
+  const candidates = Object.values(bot.entities)
+    .filter((target) => findCrystal(bot, target.id) === target && target.velocity.norm() === 0)
+    .filter((target) => distanceTo(target) > CRYSTAL_BLAST_RANGE_BLOCKS && canObserveDetonation(bot, target))
+    .sort((a, b) => distanceTo(a) - distanceTo(b))
+  return candidates.find(
+    (target) =>
+      hasObservedShotColumns(bot, target) && observeOpening(bot, target, hasClearTrajectory) === 'open',
+  )
+}
+
+/** Without an ID, bind one locally verified shot before invoking the ordinary protected action. */
+export function allowLocalCrystalSelection<Context extends Ctx, Out>(
+  skill: SkillSpec<Context, Args, Out>,
+  hasClearTrajectory: CrystalTrajectoryCheck,
+): SkillSpec<Context, LocalArgs, Out> {
+  return {
+    ...skill,
+    args: LocalArgsSchema,
+    preconditions: (ctx, args) => (args.crystalId === undefined ? [] : skill.preconditions(ctx, args)),
+    estimate: (ctx, args) => {
+      const explicit = args.crystalId === undefined ? undefined : skill.estimate?.(ctx, args)
+      return explicit ?? { seconds: TOTAL_BUDGET_MS / MS_PER_SECOND }
+    },
+    run(ctx, args, signal) {
+      if (args.crystalId !== undefined) return skill.run(ctx, args, signal)
+      if (signal.aborted) return Promise.resolve(failed('CANCELLED', 'Crystal attempt cancelled', 0))
+      const target = findLocalShot(ctx.bot, hasClearTrajectory)
+      return target
+        ? skill.run(ctx, { crystalId: target.id }, signal)
+        : Promise.resolve(failed('TARGET_GONE', 'No locally observed crystal has a verified shot', 0))
+    },
+  }
 }
 
 function preconditions(

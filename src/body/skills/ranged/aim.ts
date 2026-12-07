@@ -12,12 +12,21 @@ const MIN_HORIZONTAL_RANGE = 0.01
 const SEARCH_STEPS = 16
 const MAX_PITCH = (85 * Math.PI) / 180
 const MAX_PITCH_ADJUSTMENT = Math.PI / 4
+const MAX_HIGH_PITCH = (89 * Math.PI) / 180
+const MIN_HIGH_PITCH = Math.PI / 4
+const HIGH_SCAN_STEPS = 24
 const ARROW_EYE_OFFSET = 0.1
+
+interface TrajectorySource {
+  readonly entity: { readonly position: Vec3; readonly eyeHeight?: number }
+  readonly world: Pick<Bot['world'], 'raycast'>
+  hawkEye?: Pick<Bot['hawkEye'], 'getMasterGrade'>
+}
 
 // Use the package's CommonJS exports directly so Node and the test runner load the same shape.
 const require = createRequire(import.meta.url)
 const hawkEye = require('minecrafthawkeye') as {
-  readonly default: (bot: Bot) => void
+  readonly default: (bot: TrajectorySource) => void
   readonly Weapons: { readonly bow: typeof Weapons.bow }
 }
 
@@ -75,7 +84,32 @@ function findLowPitch(origin: Vec3, target: Vec3, distance: number): number | un
   return high
 }
 
-function pathIsClear(bot: Bot, points: readonly Vec3[], target: Vec3): boolean {
+function reachesTargetHeight(origin: Vec3, target: Vec3, pitch: number): boolean {
+  return (trace(origin, target, pitch)?.at(-1)?.y ?? -Infinity) >= target.y
+}
+
+function refineHighPitch(origin: Vec3, target: Vec3, low: number, high: number): number {
+  for (let i = 0; i < SEARCH_STEPS; i++) {
+    const middle = (low + high) / 2
+    if (reachesTargetHeight(origin, target, middle)) low = middle
+    else high = middle
+  }
+  return low
+}
+
+function findHighPitch(origin: Vec3, target: Vec3): number | undefined {
+  let high = MAX_HIGH_PITCH
+  if (reachesTargetHeight(origin, target, high)) return undefined
+  const step = (MAX_HIGH_PITCH - MIN_HIGH_PITCH) / HIGH_SCAN_STEPS
+  // Bracket the descending arc from the steep end, including angles that take too long to reach the target.
+  for (let i = 1; i <= HIGH_SCAN_STEPS; i++) {
+    const low = MAX_HIGH_PITCH - step * i
+    if (reachesTargetHeight(origin, target, low)) return refineHighPitch(origin, target, low, high)
+    high = low
+  }
+}
+
+function pathIsClear(bot: TrajectorySource, points: readonly Vec3[], target: Vec3): boolean {
   for (let i = 1; i < points.length; i += 1) {
     const from = points[i - 1]
     const to = points[i]
@@ -92,32 +126,49 @@ function pathIsClear(bot: Bot, points: readonly Vec3[], target: Vec3): boolean {
   return true
 }
 
-function aimLow(bot: Bot, target: Vec3): Aim | undefined {
-  // Mineflayer sets eyeHeight for player poses, but prismarine-entity's declaration omits it.
-  const entity = bot.entity as Bot['entity'] & { readonly eyeHeight: number }
-  const origin = entity.position.offset(0, entity.eyeHeight - ARROW_EYE_OFFSET, 0)
-  const dx = target.x - origin.x
-  const dz = target.z - origin.z
-  const distance = Math.hypot(dx, dz)
-  if (distance < MIN_HORIZONTAL_RANGE) return undefined
-  const pitch = findLowPitch(origin, target, distance)
+function verifiedAim(
+  bot: TrajectorySource,
+  origin: Vec3,
+  target: Vec3,
+  pitch: number | undefined,
+): Aim | undefined {
   if (pitch === undefined) return undefined
   const points = trace(origin, target, pitch)
   if (!points || !pathIsClear(bot, points, target)) return undefined
-  return { yaw: Math.atan2(-dx, -dz), pitch }
+  return { yaw: Math.atan2(origin.x - target.x, origin.z - target.z), pitch }
 }
 
-/** Aims at a local target. Hawkeye is only used synchronously because it holds a module-global bot. */
-export function aimBow(bot: Bot, { position, velocity }: AimTarget): Aim | undefined {
+function aimStationary(bot: TrajectorySource, target: Vec3): Aim | undefined {
+  const { position: feet, eyeHeight } = bot.entity
+  if (typeof eyeHeight !== 'number' || !Number.isFinite(eyeHeight)) return undefined
+  const origin = feet.offset(0, eyeHeight - ARROW_EYE_OFFSET, 0)
+  const distance = Math.hypot(target.x - origin.x, target.z - origin.z)
+  if (distance < MIN_HORIZONTAL_RANGE) return undefined
+  return (
+    verifiedAim(bot, origin, target, findLowPitch(origin, target, distance)) ??
+    verifiedAim(bot, origin, target, findHighPitch(origin, target))
+  )
+}
+
+function calculateAim(bot: TrajectorySource, { position, velocity }: AimTarget): Aim | undefined {
   const distance = bot.entity.position.distanceTo(position)
   if (distance > MAX_RANGE || !Number.isFinite(distance)) return undefined
-  if (velocity.norm() === 0) {
-    const low = aimLow(bot, position)
-    if (low) return low
-  }
+  if (velocity.norm() === 0) return aimStationary(bot, position)
   hawkEye.default(bot)
-  const grade = bot.hawkEye.getMasterGrade({ position, isValid: true }, velocity, hawkEye.Weapons.bow)
+  const grade = bot.hawkEye?.getMasterGrade({ position, isValid: true }, velocity, hawkEye.Weapons.bow)
   if (!grade || grade.blockInTrayect || !Number.isFinite(grade.yaw) || !Number.isFinite(grade.pitch))
     return undefined
   return { yaw: grade.yaw, pitch: grade.pitch }
+}
+
+/** Aims at a local target. Hawkeye is only used synchronously because it holds a module-global bot. */
+export function aimBow(bot: Bot, target: AimTarget): Aim | undefined {
+  return calculateAim(bot, target)
+}
+
+/** Checks a candidate stance using the same arcs and the bot's observed block geometry. */
+export function previewBowAim(bot: Bot, target: AimTarget, feet: Vec3): Aim | undefined {
+  // Mineflayer sets eyeHeight for player poses, but prismarine-entity's declaration omits it.
+  const { eyeHeight } = bot.entity as TrajectorySource['entity']
+  return calculateAim({ entity: { position: feet, eyeHeight }, world: bot.world }, target)
 }

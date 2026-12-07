@@ -10,6 +10,8 @@ interface BreathCloud {
 
 const DEFAULT_CLOUD_RADIUS = 3
 const MAX_CLOUD_RADIUS = 32
+const MAX_ADDITIONAL_EXPOSURE = 0.12
+const MIN_FALLBACK_CLEARANCE_GAIN = 0.25
 const RETREAT_LENGTHS = [1, 0.5]
 const RETREAT_DIRECTIONS = [
   [1, 0],
@@ -54,47 +56,81 @@ export function inDragonBreath(at: Position, clouds: readonly BreathCloud[]): bo
   return clouds.some((cloud) => clearance(at, cloud) <= 0)
 }
 
-/** The movement writer can coast beyond its destination and drift to either side. */
+type PathMode = 'avoid' | 'retreat' | 'bounded-retreat'
+
+/** Includes the movement writer's possible coast and lateral drift. */
+function allowsBreathPath(
+  from: Position,
+  to: Position,
+  clouds: readonly BreathCloud[],
+  mode: PathMode,
+): boolean {
+  const length = Math.hypot(to.x - from.x, to.z - from.z)
+  const dx = (to.x - from.x) / length
+  const dz = (to.z - from.z) / length
+  const startingExposure =
+    mode === 'retreat' ? Math.min(0, ...clouds.map((cloud) => clearance(from, cloud))) : 0
+  return clouds.every(({ center, radius }) => {
+    const x = center.x - from.x
+    const z = center.z - from.z
+    const along = x * dx + z * dz
+    const closest = Math.max(0, Math.min(along, length + END_STEP_BRAKING_SPACE))
+    const closestDistance = Math.hypot(x - dx * closest, z - dz * closest)
+    const startingDistance = Math.hypot(x, z)
+    if (mode === 'avoid' || startingDistance > radius)
+      return closestDistance - radius > END_STEP_CORRIDOR_TOLERANCE
+    if (mode === 'retreat') return closestDistance - radius >= startingExposure
+    // A lower bound on distance to each covering cloud, even at maximum lateral drift.
+    const minimumDistance = Math.max(0, closestDistance - END_STEP_CORRIDOR_TOLERANCE)
+    return minimumDistance >= Math.max(0, startingDistance - MAX_ADDITIONAL_EXPOSURE)
+  })
+}
+
+/** Verifies clearance for an ordinary step or retreat from an observed cloud. */
 export function avoidsDragonBreath(
   from: Position,
   to: Position,
   clouds: readonly BreathCloud[],
   retreating = false,
 ): boolean {
-  const length = Math.hypot(to.x - from.x, to.z - from.z)
-  const dx = (to.x - from.x) / length
-  const dz = (to.z - from.z) / length
-  const startingExposure = retreating ? Math.min(0, ...clouds.map((cloud) => clearance(from, cloud))) : 0
-  return clouds.every(({ center, radius }) => {
-    const x = center.x - from.x
-    const z = center.z - from.z
-    const along = x * dx + z * dz
-    const closest = Math.max(0, Math.min(along, length + END_STEP_BRAKING_SPACE))
-    const closestClearance = Math.hypot(x - dx * closest, z - dz * closest) - radius
-    if (retreating && Math.hypot(x, z) <= radius) return closestClearance >= startingExposure
-    return closestClearance > END_STEP_CORRIDOR_TOLERANCE
-  })
+  return allowsBreathPath(from, to, clouds, retreating ? 'retreat' : 'avoid')
 }
 
-export function chooseBreathRetreat(
+function chooseSupportedRetreat(
   from: Position,
   clouds: readonly BreathCloud[],
   hasFooting: (to: Position) => boolean,
+  mode: Exclude<PathMode, 'avoid'>,
 ): Position | undefined {
   const covering = clouds.filter((cloud) => clearance(from, cloud) <= 0)
   const worstClearance = (at: Position) => Math.min(...covering.map((cloud) => clearance(at, cloud)))
+  const startingClearance = worstClearance(from)
+  const requiredGain = mode === 'bounded-retreat' ? MIN_FALLBACK_CLEARANCE_GAIN : 0
   let best: Position | undefined
-  let bestClearance = worstClearance(from)
+  let bestClearance = startingClearance
   for (const length of RETREAT_LENGTHS) {
     for (const [dx, dz] of RETREAT_DIRECTIONS) {
       const to = position(from.x + dx * length, from.y, from.z + dz * length)
       const margin = worstClearance(to)
-      if (margin <= bestClearance || !avoidsDragonBreath(from, to, clouds, true) || !hasFooting(to)) continue
+      if (margin <= bestClearance || margin - startingClearance < requiredGain) continue
+      if (!allowsBreathPath(from, to, clouds, mode) || !hasFooting(to)) continue
       best = to
       bestClearance = margin
     }
   }
   return best
+}
+
+/** Prefers a strict retreat and bounds extra exposure when it is the only supported way out. */
+export function chooseBreathRetreat(
+  from: Position,
+  clouds: readonly BreathCloud[],
+  hasFooting: (to: Position) => boolean,
+): Position | undefined {
+  return (
+    chooseSupportedRetreat(from, clouds, hasFooting, 'retreat') ??
+    chooseSupportedRetreat(from, clouds, hasFooting, 'bounded-retreat')
+  )
 }
 
 export async function interruptForDragonBreath<T>(

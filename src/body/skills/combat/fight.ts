@@ -44,23 +44,26 @@ function selectHotbarSword(bot: Bot): boolean {
   return hasSword(bot)
 }
 
-function hasShield(bot: Bot): boolean {
+/** Checks the observed off-hand slot for an equipped shield. */
+export function hasShield(bot: Bot): boolean {
   return bot.inventory.slots[bot.getEquipmentDestSlot('off-hand')]?.name === 'shield'
 }
 
-async function recoverFromSwing(
-  ctx: BodyContext,
+/** Recovers from a stationary swing, guarding until the cooldown or loss of the selected target. */
+export async function recoverFromSwing(
+  ctx: StrikeContext,
   ms: number,
   signal: AbortSignal,
-  targetDeath: AbortSignal,
+  targetEnded: AbortSignal,
 ): Promise<void> {
   signal.throwIfAborted()
+  if (targetEnded.aborted) return
   const shield = hasShield(ctx.bot)
-  const recovery = AbortSignal.any([signal, targetDeath])
+  const recovery = AbortSignal.any([signal, targetEnded])
   try {
     if (shield) ctx.bot.activateItem(true)
     await waitWhileActive(() => ctx.clock.sleep(ms), recovery).catch((error: unknown) => {
-      if (signal.aborted || !targetDeath.aborted) throw error
+      if (signal.aborted || !targetEnded.aborted) throw error
     })
   } finally {
     if (shield) ctx.bot.deactivateItem()
