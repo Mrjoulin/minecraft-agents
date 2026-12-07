@@ -7,6 +7,9 @@ export default tseslint.config(
   {
     ignores: [
       'node_modules',
+      '.claude',
+      'runs',
+      'checkpoints',
       'server',
       'world-backup',
       'logs',
