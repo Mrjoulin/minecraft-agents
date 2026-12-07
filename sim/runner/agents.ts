@@ -1,13 +1,16 @@
 // Connects the bots of a skill scenario (adapter around createBotBody) and reads what they carry.
 import { createBotBody, type BotBody } from '../../src/body/index.js'
 import { errorMessage, withTimeout } from '../../src/runtime/index.js'
+import { detectSkillCapability } from './skill-invoker.js'
 import type { AgentsConnect, ConnectOptions, RunAgent } from './types.js'
 
 function toRunAgent(name: string, handle: BotBody): RunAgent {
   const { bot } = handle
+  const skillAccess = detectSkillCapability(handle)
   return Object.freeze({
     name,
     body: handle.body,
+    ...(skillAccess && { skillAccess }),
     isSettled: () => {
       // `entity` is undefined until the bot has spawned, although the typings say otherwise.
       const entity = bot.entity as typeof bot.entity | undefined
