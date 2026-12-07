@@ -11,6 +11,8 @@ const distanceToChest = (ctx: BodyContext, chestPos: Position) =>
 
 async function openChest(ctx: BodyContext, chestPos: Position) {
   ctx.signal?.throwIfAborted()
+  // Mineflayer resolves an open request with the next window, regardless of its source.
+  if (ctx.bot.currentWindow) return null
   // Mineflayer waits for the server to open a window. An out-of-reach use never opens one.
   if (distanceToChest(ctx, chestPos) > REACH_CHEST_BLOCKS) return null
   const block = ctx.bot.blockAt(toVec3(chestPos))
