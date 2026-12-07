@@ -2,6 +2,8 @@
 export { createBotBody, type BodyDeps, type BotBody } from './create-body.js'
 export { type ServerAddress } from './connection.js'
 export { startViewer } from './viewer.js'
+export { barter } from './skills/nether/barter.js'
+export { findFortress, findFortressSkill } from './skills/nether/find-fortress.js'
 export { projectPerchedDragonHead } from './skills/end/dragon-head.js'
 export { createDragonFightSkill, nearestDragon } from './skills/end/fight-dragon.js'
 export { createEndWalkStep } from './skills/end/end-walk-step.js'
