@@ -3,6 +3,7 @@ import type { BodyContext } from '../../context.js'
 import type { SkillRegistry } from '../../skill-registry.js'
 import { strikeOnce } from '../combat/index.js'
 import { aimBow, shootOnce } from '../ranged/index.js'
+import { eatSkill, isMealAvailable } from '../survival/index.js'
 import { createDragonAttackSkill } from './attack-dragon.js'
 import { protectCrystalFromBreath } from './breath-safe-crystal.js'
 import { createDestroyCrystalSkill } from './destroy-crystal.js'
@@ -76,6 +77,7 @@ export function registerEndSkills(
     inspectFooting: inspectEndFooting,
     meleePoint: nativeHead ? projectPerchedDragonHead : undefined,
     attack: (active, args, signal) => attackDragon.run(active, args, signal),
+    recovery: { canEat: () => isMealAvailable(ctx), run: (signal) => eatSkill.run(ctx, {}, signal) },
   })
   const defense = { inspectFooting: inspectEndFooting, strike: strikeOnce }
   registry.register(

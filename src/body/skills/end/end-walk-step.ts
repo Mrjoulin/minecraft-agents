@@ -23,9 +23,24 @@ const OTHER_CONTROLS = ['back', 'left', 'right', 'jump', 'sprint', 'sneak'] as c
 
 type Ctx = Pick<BodyContext, 'bot' | 'clock'>
 type Bot = Ctx['bot']
-type StepResult = SkillResult<{ readonly position: Position }>
+type StepIssue =
+  | { readonly code: FailureCode; readonly detail: string }
+  | { readonly code: 'DANGER'; readonly detail: string; readonly interruptedBy: 'displacement' }
+type DisplacedEndStep = Extract<StepIssue, { interruptedBy: 'displacement' }> & {
+  readonly ok: false
+  readonly took: number
+}
+type StepResult = SkillResult<{ readonly position: Position }> | DisplacedEndStep
 type InspectFooting = (bot: Bot, from: Position, to: Position) => 'supported' | 'unsupported' | 'unknown'
-type StepIssue = { readonly code: FailureCode; readonly detail: string }
+
+export function isDisplacedEndStep(result: SkillResult<unknown>): result is DisplacedEndStep {
+  return (
+    !result.ok &&
+    result.code === 'DANGER' &&
+    'interruptedBy' in result &&
+    result.interruptedBy === 'displacement'
+  )
+}
 interface Segment {
   readonly from: Position
   readonly to: Position
@@ -62,7 +77,7 @@ function checkedSegment(from: Position, to: Position): Segment | undefined {
   return { from, to, level, length, dx, dz, min, max }
 }
 
-function clearBodySpace(bot: Bot, { min, max, level }: Segment): boolean {
+function clearBodySpace(bot: Bot, { min, max, level }: Pick<Segment, 'min' | 'max' | 'level'>): boolean {
   const x0 = Math.floor(min.x - PLAYER_HALF_WIDTH)
   const z0 = Math.floor(min.z - PLAYER_HALF_WIDTH)
   const x1 = Math.ceil(max.x + PLAYER_HALF_WIDTH) - 1
@@ -127,27 +142,47 @@ export function hasVerifiedEndStepTerrain(
   return segment !== undefined && verifiedTerrain(bot, segment, inspect)
 }
 
+/** Verifies the body's current stance before a new action after a released step. */
+export function hasVerifiedEndStance(bot: Bot, inspect: InspectFooting): boolean {
+  const feet = toPosition(bot.entity.position)
+  const level = Math.round(feet.y)
+  return (
+    Number.isSafeInteger(level) &&
+    Number.isFinite(feet.x) &&
+    Number.isFinite(feet.z) &&
+    onSupportedLevel(bot, level) &&
+    horizontalSpeed(bot) <= REST_SPEED &&
+    movementAvailable(bot) &&
+    !bot.getControlState('forward') &&
+    inspect(bot, feet, feet) === 'supported' &&
+    clearBodySpace(bot, { min: feet, max: feet, level })
+  )
+}
+
 function travelOffset(bot: Bot, { from, dx, dz }: Segment) {
   const x = bot.entity.position.x - from.x
   const z = bot.entity.position.z - from.z
   return { along: x * dx + z * dz, across: x * dz - z * dx }
 }
 
-function safeAdvance(bot: Bot, segment: Segment): number | undefined {
+function observedAdvance(bot: Bot, segment: Segment, forwardHeld: boolean): number | StepIssue {
+  if (bot.game.dimension !== 'the_end' || !bot.entity.isValid)
+    return { code: 'DANGER', detail: 'Bot left the verified End world during the step' }
+  if (!movementAvailable(bot) || bot.getControlState('forward') !== forwardHeld)
+    return { code: 'DANGER', detail: 'End step no longer owns the movement controls' }
+
   const { along, across } = travelOffset(bot, segment)
+  const speed = horizontalSpeed(bot)
+  if (![along, across, speed, bot.entity.position.y].every(Number.isFinite))
+    return { code: 'DANGER', detail: 'End step could not observe a finite position and speed' }
   if (
     along < -START_TOLERANCE ||
     along > segment.length + END_STEP_BRAKING_SPACE ||
-    Math.abs(across) > END_STEP_CORRIDOR_TOLERANCE
-  )
-    return
-  if (
-    !movementAvailable(bot) ||
+    Math.abs(across) > END_STEP_CORRIDOR_TOLERANCE ||
     !onSupportedLevel(bot, segment.level) ||
-    !(horizontalSpeed(bot) <= MAX_WALK_SPEED)
+    speed > MAX_WALK_SPEED
   )
-    return
-  if (!Number.isFinite(along) || !Number.isFinite(across)) return
+    return { code: 'DANGER', detail: 'Bot left the verified End step', interruptedBy: 'displacement' }
   return along
 }
 
@@ -168,8 +203,8 @@ function createTravel(bot: Bot, segment: Segment, inspect: InspectFooting) {
     if (phase === 'facing') return
     const terrain = terrainIssue()
     if (terrain) return terrain
-    const along = safeAdvance(bot, segment)
-    if (along === undefined) return { code: 'DANGER', detail: 'Bot left the verified End step' }
+    const along = observedAdvance(bot, segment, phase === 'walking')
+    if (typeof along !== 'number') return along
     const brakeAt = Math.max(segment.length - BRAKE_BEFORE_TARGET, segment.length / 2)
     if (along >= brakeAt) release()
     if (phase !== 'braking' || horizontalSpeed(bot) > REST_SPEED) return
@@ -206,9 +241,7 @@ function listenForStep({ bot, clock }: Ctx, signal: AbortSignal, travel: ReturnT
       signal.removeEventListener('abort', onAbort)
       bot.off('physicsTick', onTick)
       bot.off('blockUpdate', onTerrain).off('chunkColumnUnload', onTerrain)
-      bot.off('death', onUnsafe)
-      bot.off('game', onDimension)
-      bot.off('end', onUnsafe)
+      bot.off('death', onUnsafe).off('game', onDimension).off('end', onUnsafe)
       travel.release()
       resolve(outcome)
     }
@@ -220,7 +253,8 @@ function listenForStep({ bot, clock }: Ctx, signal: AbortSignal, travel: ReturnT
     try {
       const outcome = check()
       if (!outcome) return
-      if ('code' in outcome) fail(outcome.code, outcome.detail)
+      if ('interruptedBy' in outcome) finish({ ...outcome, ok: false, took: elapsed() })
+      else if ('code' in outcome) fail(outcome.code, outcome.detail)
       else finish(succeeded({ position: outcome }, elapsed()))
     } catch (error) {
       fail('INTERNAL', errorMessage(error))
