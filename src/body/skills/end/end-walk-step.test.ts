@@ -19,6 +19,7 @@ function setup() {
   const entity = {
     onGround: true,
     isValid: true,
+    height: 1.8,
     pitch: 0,
     velocity: new Vec3(0, 0, 0),
     position: new Vec3(START.x, START.y, START.z),
@@ -115,6 +116,53 @@ describe('observed End step', () => {
     expect(fixture.inputs.has('forward')).toBe(false)
   })
 
+  it('replans the encounter after a retreat is interrupted before the player visibly moves', async () => {
+    const fixture = setup()
+    Object.assign(fixture.bot.registry.entitiesByName, {
+      area_effect_cloud: { metadataKeys: ['radius', 'particle'] },
+    })
+    Object.assign(fixture.bot.entities, {
+      18: {
+        id: 18,
+        name: 'area_effect_cloud',
+        isValid: true,
+        height: 0.5,
+        position: new Vec3(0, START.y, START.z),
+        metadata: [3, { type: 'dragon_breath' }],
+      },
+    })
+    const skill = createDragonFightSkill({
+      readPhase: () => ({ phase: 'approaching', perched: false }),
+      inspectFooting: fixture.inspectFooting,
+      attack: () => Promise.resolve(succeeded(null, 0)),
+    })
+    const ctx = { bot: fixture.bot as unknown as Bot, clock: systemClock }
+    const result = skill.run(ctx, {}, fixture.controller.signal)
+    const settled = vi.fn()
+    void result.then(settled)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fixture.inputs.has('forward')).toBe(true)
+
+    fixture.bot.entity.onGround = false
+    fixture.bot.emit('physicsTick')
+    expect(fixture.inputs.has('forward')).toBe(false)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(settled).not.toHaveBeenCalled()
+
+    fixture.bot.entity.onGround = true
+    fixture.bot.entity.position.y = START.y - 2
+    fixture.inputs.add('sneak')
+    await vi.advanceTimersByTimeAsync(100)
+    expect(fixture.inputs.has('forward')).toBe(false)
+    fixture.inputs.delete('sneak')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(fixture.inputs.has('forward')).toBe(true)
+    expect(fixture.bot.look).toHaveBeenCalledTimes(2)
+    fixture.controller.abort()
+    await expect(result).resolves.toMatchObject({ ok: false, code: 'CANCELLED' })
+    expect(fixture.inputs.has('forward')).toBe(false)
+  })
+
   it('reserves observed braking support past the requested endpoint', async () => {
     const fixture = setup()
     const inspect = vi.fn((_bot: Bot, _from: ReturnType<typeof position>, to: ReturnType<typeof position>) =>
@@ -185,7 +233,7 @@ describe('observed End step', () => {
     fixture.bot.entity.position.z += 0.6
     fixture.bot.emit('physicsTick')
     expect(fixture.inputs.has('forward')).toBe(false)
-    await expect(result).resolves.toMatchObject({ ok: false, code: 'DANGER' })
+    await expect(result).resolves.toMatchObject({ ok: false, code: 'DANGER', interruptedBy: 'displacement' })
   })
 
   it('times out with input released even when physics stops publishing ticks', async () => {
