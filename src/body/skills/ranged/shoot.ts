@@ -4,7 +4,14 @@ import { z } from 'zod'
 import { failed, succeeded, type SkillResult, type SkillSpec } from '../../../contracts/index.js'
 import { errorMessage, type Clock } from '../../../runtime/index.js'
 import { aimBow } from './aim.js'
-import { cancelDraw, cancellationSlot, findBow, selectBow } from './bow-hand.js'
+import {
+  cancelDraw,
+  cancellationSlot,
+  findBow,
+  isDrawingMainHandBow,
+  isUsingHeldItem,
+  selectBow,
+} from './bow-hand.js'
 
 const ARROWS = new Set(['arrow', 'spectral_arrow', 'tipped_arrow'])
 const DRAW_MS = 1_200
@@ -106,7 +113,8 @@ async function drawAndRelease(
     if (invalidAim) return invalidAim
     shot.signal.throwIfAborted()
     if (!shot.target()) return noTarget()
-    if (!shot.canRelease() || !hasSelectedBow(bot, shot.slot) || !bot.usingHeldItem) return shotVetoed()
+    if (!shot.canRelease() || !hasSelectedBow(bot, shot.slot) || !isDrawingMainHandBow(bot))
+      return shotVetoed()
     if (!hasArrows(bot)) return failed('NO_MATERIAL', 'An arrow is required', 0)
     shot.signal.throwIfAborted()
     bot.deactivateItem()
@@ -127,7 +135,7 @@ async function aimAndRelease(ctx: ShootContext, shot: Shot): Promise<SkillResult
   await untilAborted(bot.look(aim.yaw, aim.pitch, true), shot.signal)
   shot.signal.throwIfAborted()
   if (!shot.target()) return noTarget()
-  if (!shot.canRelease() || !hasSelectedBow(bot, shot.slot) || bot.usingHeldItem) return shotVetoed()
+  if (!shot.canRelease() || !hasSelectedBow(bot, shot.slot) || isUsingHeldItem(bot)) return shotVetoed()
   const cancelSlot = cancellationSlot(bot, shot.slot)
   if (cancelSlot === undefined)
     return failed('DANGER', 'No other observed hotbar slot can cancel a bow draw', 0)
@@ -159,7 +167,7 @@ export async function shootOnce(
   }, SHOT_TIMEOUT_MS)
   const active = AbortSignal.any([signal, deadline.signal])
   try {
-    if (bot.usingHeldItem || !canRelease()) return { ...shotVetoed(), took: elapsed() }
+    if (isUsingHeldItem(bot) || !canRelease()) return { ...shotVetoed(), took: elapsed() }
     const selected = await selectBow(bot, bow, active)
     active.throwIfAborted()
     if (!selected.ok) return { ...selected, took: elapsed() }

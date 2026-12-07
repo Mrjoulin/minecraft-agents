@@ -2,6 +2,31 @@ import type { Bot } from 'mineflayer'
 import { failed, succeeded, type SkillResult } from '../../../contracts/index.js'
 
 const HOTBAR_COUNT = 9
+const JAVA_VERSION = '1.21.4'
+const USING_ITEM = 0x01
+const USING_OFF_HAND = 0x02
+
+function itemUseFlags(bot: Bot): number | undefined {
+  if (bot.version !== JAVA_VERSION) return
+  const registry = (bot as Partial<Pick<Bot, 'registry'>>).registry
+  const index = registry?.entitiesByName.player?.metadataKeys?.indexOf('living_entity_flags')
+  if (index === undefined || index < 0) return
+  // The metadata declaration omits byte values, which Mineflayer stores directly here.
+  const metadata = (bot.entity as { readonly metadata?: readonly unknown[] }).metadata
+  const value = metadata?.[index]
+  if (typeof value === 'number' && Number.isInteger(value)) return value
+}
+
+export function isUsingHeldItem(bot: Bot): boolean {
+  // Include local use before the server has acknowledged it.
+  return bot.usingHeldItem || ((itemUseFlags(bot) ?? 0) & USING_ITEM) !== 0
+}
+
+export function isDrawingMainHandBow(bot: Bot): boolean {
+  const flags = itemUseFlags(bot)
+  // Mineflayer's local flag can be cleared by a status packet for an unrelated entity.
+  return flags === undefined ? bot.usingHeldItem : (flags & (USING_ITEM | USING_OFF_HAND)) === USING_ITEM
+}
 
 function hotbar(bot: Bot): readonly (Bot['heldItem'] | null | undefined)[] {
   const { hotbarStart, slots } = bot.inventory
@@ -56,7 +81,7 @@ export async function selectBow(
     await bot.clickWindow(bow.slot, slot, 2)
   }
   signal.throwIfAborted()
-  if (bot.usingHeldItem) return failed('DANGER', 'Another item is already in use', 0)
+  if (isUsingHeldItem(bot)) return failed('DANGER', 'Another item is already in use', 0)
   if (bot.inventory.slots[hotbarStart + slot]?.name !== 'bow')
     return failed('NO_TOOL', 'The bow is no longer in the selected hotbar slot', 0)
   if (cancellationSlot(bot, slot) === undefined)

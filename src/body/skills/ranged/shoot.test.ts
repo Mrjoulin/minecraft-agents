@@ -131,6 +131,38 @@ describe('shoot skill', () => {
     expect(test.deactivateItem).toHaveBeenCalledOnce()
   })
 
+  it.each([
+    { flags: 1, usingHeldItem: false, released: true },
+    { flags: 0, usingHeldItem: true, released: false },
+    { flags: 3, usingHeldItem: true, released: false },
+  ])(
+    'uses the observed main-hand draw state at release ($flags)',
+    async ({ flags, usingHeldItem, released }) => {
+      vi.useFakeTimers()
+      const test = fixture()
+      const livingFlagsIndex = 8
+      const metadata: number[] = []
+      const metadataKeys: string[] = []
+      metadataKeys[livingFlagsIndex] = 'living_entity_flags'
+      Object.assign(test.ctx.bot, {
+        version: '1.21.4',
+        registry: { entitiesByName: { player: { metadataKeys } } },
+      })
+      Object.assign(test.ctx.bot.entity, { metadata })
+
+      const pending = shootSkill.run(test.ctx, TARGET, test.controller.signal)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(test.activateItem).toHaveBeenCalledOnce()
+      metadata[livingFlagsIndex] = flags
+      // Mineflayer can clear this local flag on another entity's status packet.
+      test.controls.usingHeldItem = usingHeldItem
+      await vi.runAllTimersAsync()
+
+      await expect(pending).resolves.toMatchObject({ ok: released })
+      expect(test.deactivateItem).toHaveBeenCalledTimes(released ? 1 : 0)
+    },
+  )
+
   it('updates the chosen arc when an obstacle appears during a stationary draw', async () => {
     vi.useFakeTimers()
     const test = fixture()
