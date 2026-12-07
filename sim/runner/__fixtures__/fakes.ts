@@ -27,7 +27,9 @@ export interface FakeConsole extends ServerConsole {
 }
 
 /** Answers every command with `reply(command)`; remembers what was sent. */
-export function createFakeConsole(reply: (command: string) => string = () => ''): FakeConsole {
+export function createFakeConsole(
+  reply: (command: string) => string | Promise<string> = () => '',
+): FakeConsole {
   const sent: string[] = []
   return {
     sent,
