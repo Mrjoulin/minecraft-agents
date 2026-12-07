@@ -8,8 +8,15 @@ import {
 } from '../../../contracts/index.js'
 import { errorMessage, position, type Position } from '../../../runtime/index.js'
 import { toPosition, type BodyContext } from '../../context.js'
+import {
+  avoidsDragonBreath,
+  chooseBreathRetreat,
+  inDragonBreath,
+  interruptForDragonBreath,
+  observeDragonBreath,
+} from './dragon-breath.js'
 import { watchDragonEncounter } from './dragon-encounter-observation.js'
-import { createEndWalkStep } from './end-walk-step.js'
+import { createEndWalkStep, hasVerifiedEndStepTerrain } from './end-walk-step.js'
 
 const Args = z.strictObject({})
 const SIGHT_RANGE = 120
@@ -51,9 +58,16 @@ interface Encounter {
   readonly ctx: Ctx
   readonly target: Entity
   readonly actions: Required<EncounterActions>
+  readonly hasRetreatFooting: (bot: Bot, from: Position, to: Position) => boolean
 }
 type Segment = { readonly from: Position; readonly to: Position }
 type Decision = 'ranged' | 'melee' | 'approach' | 'wait'
+type DragonBreath = ReturnType<typeof observeDragonBreath>
+interface Turn {
+  readonly from: Position
+  readonly clouds: DragonBreath
+  readonly decision: Decision | 'retreat'
+}
 
 function nearestDragon(bot: Bot): Entity | undefined {
   let nearest: Entity | undefined
@@ -117,24 +131,47 @@ async function approach(
   }
 }
 
-async function advanceEncounter(
-  encounter: Encounter,
-  decision: Decision,
+async function retreat(
+  { ctx, actions, hasRetreatFooting }: Encounter,
+  { from, clouds }: Turn,
   signal: AbortSignal,
 ): Promise<SkillResult<unknown> | undefined> {
+  const to = chooseBreathRetreat(from, clouds, (to) => hasRetreatFooting(ctx.bot, from, to))
+  if (!to) return failed('DANGER', 'No verified supported retreat from observed dragon breath', 0)
+  const result = await actions.walkStep(ctx, from, to, signal)
+  if (result.ok || !RETRYABLE_FAILURES.has(result.code)) return result
+  if (inDragonBreath(ctx.bot.entity.position, observeDragonBreath(ctx.bot)))
+    return failed('DANGER', `Could not retreat from observed dragon breath. ${result.detail}`, 0)
+}
+
+async function advanceEncounter(
+  encounter: Encounter,
+  turn: Turn,
+  signal: AbortSignal,
+): Promise<SkillResult<unknown> | 'breath' | undefined> {
+  const { from, clouds, decision } = turn
+  if (decision === 'retreat') return retreat(encounter, turn, signal)
   if (decision === 'wait') return
   const { ctx, target, actions } = encounter
-  const from = toPosition(ctx.bot.entity.position)
   const to = decision === 'approach' ? stepTowards(from, target.position) : from
   if (!to) return
   const supported = (destination: Position) =>
     actions.inspectFooting(ctx.bot, from, destination) === 'supported'
-  let destination = supported(to) ? to : undefined
-  if (!destination && decision === 'approach') destination = supportedDiagonal(from, to, supported)
-  if (!destination) return failed('DANGER', 'No verified End footing for the selected action', 0)
-  return decision === 'approach'
-    ? approach(encounter, { from, to: destination }, signal)
-    : actions.attack(ctx, { dragonId: target.id }, signal)
+  if (decision === 'approach') {
+    const usable = (destination: Position) =>
+      supported(destination) && avoidsDragonBreath(from, destination, clouds)
+    const destination = usable(to) ? to : supportedDiagonal(from, to, usable)
+    if (destination)
+      return interruptForDragonBreath(ctx.bot, signal, (active) =>
+        approach(encounter, { from, to: destination }, active),
+      )
+    if (supported(to) || supportedDiagonal(from, to, supported)) return
+  } else if (supported(from)) {
+    return interruptForDragonBreath(ctx.bot, signal, (active) =>
+      actions.attack(ctx, { dragonId: target.id }, active),
+    )
+  }
+  return failed('DANGER', 'No verified End footing for the selected action', 0)
 }
 
 function terminalResult(
@@ -172,12 +209,21 @@ async function engage(encounter: Encounter, signal: AbortSignal): Promise<SkillR
     for (;;) {
       const completed = outcome()
       if (completed) return completed
-      const decision = observed.state() === 'dying' ? 'wait' : chooseAction(encounter)
+      const from = toPosition(ctx.bot.entity.position)
+      const clouds = observeDragonBreath(ctx.bot)
+      const phaseAction = observed.state() === 'dying' ? 'wait' : chooseAction(encounter)
+      const decision = inDragonBreath(from, clouds) ? 'retreat' : phaseAction
       // Controls belong to the delegate until it settles, including after an abort.
-      const result = await advanceEncounter(encounter, decision, active)
+      const result = await advanceEncounter(encounter, { from, clouds, decision }, active)
       const ended = outcome()
       if (ended) return ended
-      if (result?.ok === false && !canRetry(result.code, decision, encounter))
+      // An interrupted End step can still coast after forward is released.
+      if (result === 'breath' && decision !== 'approach') continue
+      if (
+        result !== 'breath' &&
+        result?.ok === false &&
+        (decision === 'retreat' || !canRetry(result.code, decision, encounter))
+      )
         return { ...result, took: elapsed() }
       await ctx.clock.sleep(decision === 'melee' ? MELEE_COOLDOWN_MS : POLL_MS)
     }
@@ -193,7 +239,12 @@ async function engage(encounter: Encounter, signal: AbortSignal): Promise<SkillR
 export function createDragonFightSkill(
   provided: EncounterActions,
 ): SkillSpec<Ctx, z.infer<typeof Args>, EncounterOutput> {
-  const actions = { ...provided, walkStep: provided.walkStep ?? createEndWalkStep(provided.inspectFooting) }
+  const { inspectFooting } = provided
+  const actions = { ...provided, walkStep: provided.walkStep ?? createEndWalkStep(inspectFooting) }
+  const hasRetreatFooting = (bot: Bot, from: Position, to: Position) =>
+    provided.walkStep
+      ? inspectFooting(bot, from, to) === 'supported'
+      : hasVerifiedEndStepTerrain(bot, from, to, inspectFooting)
   return {
     name: 'fight_dragon',
     description: 'Fight a locally observed Ender Dragon and verify its death.',
@@ -207,7 +258,7 @@ export function createDragonFightSkill(
         return Promise.resolve(failed('DANGER', 'Dragon encounter requires the End', 0))
       const target = nearestDragon(ctx.bot)
       if (!target) return Promise.resolve(failed('TARGET_GONE', 'No visible Ender Dragon in range', 0))
-      return engage({ ctx, target, actions }, signal)
+      return engage({ ctx, target, actions, hasRetreatFooting }, signal)
     },
   }
 }

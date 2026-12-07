@@ -9,9 +9,9 @@ const DISTANCE_TOLERANCE = 0.0001
 const STEP_TIMEOUT_MS = 1_500
 const LEVEL_TOLERANCE = 0.02
 const START_TOLERANCE = 0.04
-const CORRIDOR_TOLERANCE = 0.12
+export const END_STEP_CORRIDOR_TOLERANCE = 0.12
 const PLAYER_HALF_WIDTH = 0.3
-const BRAKING_SPACE = 0.4
+export const END_STEP_BRAKING_SPACE = 0.4
 const BRAKE_BEFORE_TARGET = 0.25
 const ARRIVAL_TOLERANCE = 0.2
 const REST_SPEED = 0.02
@@ -47,17 +47,17 @@ function checkedSegment(from: Position, to: Position): Segment | undefined {
     return
   const dx = x / length
   const dz = z / length
-  const endX = to.x + dx * BRAKING_SPACE
-  const endZ = to.z + dz * BRAKING_SPACE
+  const endX = to.x + dx * END_STEP_BRAKING_SPACE
+  const endZ = to.z + dz * END_STEP_BRAKING_SPACE
   const min = position(
-    Math.min(from.x, endX) - CORRIDOR_TOLERANCE,
+    Math.min(from.x, endX) - END_STEP_CORRIDOR_TOLERANCE,
     level,
-    Math.min(from.z, endZ) - CORRIDOR_TOLERANCE,
+    Math.min(from.z, endZ) - END_STEP_CORRIDOR_TOLERANCE,
   )
   const max = position(
-    Math.max(from.x, endX) + CORRIDOR_TOLERANCE,
+    Math.max(from.x, endX) + END_STEP_CORRIDOR_TOLERANCE,
     level,
-    Math.max(from.z, endZ) + CORRIDOR_TOLERANCE,
+    Math.max(from.z, endZ) + END_STEP_CORRIDOR_TOLERANCE,
   )
   return { from, to, level, length, dx, dz, min, max }
 }
@@ -117,6 +117,16 @@ function verifiedTerrain(bot: Bot, segment: Segment, inspect: InspectFooting): b
   return inspect(bot, segment.min, segment.max) === 'supported' && clearBodySpace(bot, segment)
 }
 
+export function hasVerifiedEndStepTerrain(
+  bot: Bot,
+  from: Position,
+  to: Position,
+  inspect: InspectFooting,
+): boolean {
+  const segment = checkedSegment(from, to)
+  return segment !== undefined && verifiedTerrain(bot, segment, inspect)
+}
+
 function travelOffset(bot: Bot, { from, dx, dz }: Segment) {
   const x = bot.entity.position.x - from.x
   const z = bot.entity.position.z - from.z
@@ -127,8 +137,8 @@ function safeAdvance(bot: Bot, segment: Segment): number | undefined {
   const { along, across } = travelOffset(bot, segment)
   if (
     along < -START_TOLERANCE ||
-    along > segment.length + BRAKING_SPACE ||
-    Math.abs(across) > CORRIDOR_TOLERANCE
+    along > segment.length + END_STEP_BRAKING_SPACE ||
+    Math.abs(across) > END_STEP_CORRIDOR_TOLERANCE
   )
     return
   if (

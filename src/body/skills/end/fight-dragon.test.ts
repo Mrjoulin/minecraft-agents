@@ -31,6 +31,7 @@ function entity(id: number, x: number, name = 'ender_dragon'): Entity {
     name,
     position: new Vec3(x, 64, 0),
     isValid: true,
+    height: 1.8,
     metadata: { [HEALTH_SLOT]: 200 },
   } as unknown as Entity
 }
@@ -44,7 +45,12 @@ function setup() {
     entity: entity(BODY_ID, 0, 'player'),
     entities,
     game: { dimension: 'the_end' },
-    registry: { entitiesByName: { ender_dragon: { metadataKeys: ['one', 'two', 'three', 'health'] } } },
+    registry: {
+      entitiesByName: {
+        ender_dragon: { metadataKeys: ['one', 'two', 'three', 'health'] },
+        area_effect_cloud: { metadataKeys: ['radius', 'waiting', 'particle'] },
+      },
+    },
   })
   const ctx = { bot: bot as unknown as Bot, clock: systemClock }
   const state = { phase: 'circling', perched: false }
@@ -230,6 +236,55 @@ describe('fight_dragon encounter', () => {
     fixture.controller.abort()
     await vi.advanceTimersByTimeAsync(200)
     await expect(result).resolves.toMatchObject({ ok: false, code: 'CANCELLED' })
+  })
+
+  it('releases the attack and retreats from observed breath only across verified footing', async () => {
+    const fixture = setup()
+    const cleanup = waitForCleanup()
+    const aborted = vi.fn()
+    fixture.attack.mockImplementationOnce(async (_ctx, _args, signal) => {
+      signal.addEventListener('abort', aborted, { once: true })
+      await cleanup.promise
+      return failed('CANCELLED', 'released held controls', 0)
+    })
+    const result = fixture.run()
+    const cloud = entity(34, 2.8, 'area_effect_cloud')
+    cloud.height = 0.5
+    fixture.bot.entities[cloud.id] = cloud
+    Object.assign(cloud.metadata, { 2: { type: 'entity_effect' } })
+    fixture.events.emit('entityUpdate', cloud)
+    expect(aborted).not.toHaveBeenCalled()
+
+    Object.assign(cloud.metadata, { 2: { type: 'dragon_breath' } })
+    fixture.events.emit('entityUpdate', cloud)
+    expect(aborted).toHaveBeenCalledOnce()
+    expect(fixture.walkStep).not.toHaveBeenCalled()
+
+    fixture.inspectFooting.mockImplementation((_bot, from, to) =>
+      to.x < from.x && to.z !== from.z ? 'supported' : 'unsupported',
+    )
+    fixture.state.phase = 'breathing'
+    cleanup.release()
+    await vi.advanceTimersByTimeAsync(250)
+    const destination = fixture.walkStep.mock.calls[0]?.[2]
+    expect(destination).toBeDefined()
+    expect(destination?.x).toBeLessThan(0)
+    expect(destination?.z).not.toBe(0)
+    expect(fixture.attack).toHaveBeenCalledOnce()
+    expect(fixture.walkStep).toHaveBeenCalledOnce()
+
+    Object.assign(cloud.metadata, { 0: 5 })
+    fixture.inspectFooting.mockReturnValue('unknown')
+    fixture.events.emit('entityUpdate', cloud)
+    await vi.advanceTimersByTimeAsync(250)
+    await expect(result).resolves.toMatchObject({
+      ok: false,
+      code: 'DANGER',
+      detail: 'No verified supported retreat from observed dragon breath',
+    })
+    expect(fixture.walkStep).toHaveBeenCalledOnce()
+    expect(fixture.events.listenerCount('physicsTick')).toBe(0)
+    expect(fixture.events.listenerCount('entityUpdate')).toBe(0)
   })
 
   it('resamples phase after a transient attack miss and stops immediately on a refusal', async () => {
