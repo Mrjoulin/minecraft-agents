@@ -7,6 +7,7 @@ import {
   clearEncounterCrystals,
   endDragonDefeated,
   endMarkerReached,
+  loadEndArena,
 } from './destroy-crystals.js'
 
 const SLAYER = 'Slayer'
@@ -18,6 +19,7 @@ export default skillScenario({
   skills: ['destroy_crystal', 'fight_dragon'],
   agents: [{ name: SLAYER, at: 'end-arrival', kit: 'end-team' }],
   rules: END_RULES,
+  fixtures: [loadEndArena],
   success: endMarkerReached,
   timeoutMinutes: 30,
   suites: ['nightly'],

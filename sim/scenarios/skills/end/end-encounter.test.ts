@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Body } from '../../../../src/contracts/index.js'
-import { position, systemClock } from '../../../../src/runtime/index.js'
+import { position } from '../../../../src/runtime/index.js'
 import type { SkillScenarioContext } from '../../../runner/index.js'
 import crystalScenario, { act as destroyCrystals } from './destroy-crystals.js'
 import dragonScenario, { act as fightDragon } from './dragon-from-end-arrival.js'
@@ -26,6 +26,8 @@ function setup({ name }: Case) {
   const count = (value: number) => (value === 0 ? 'Test failed' : `Test passed, count: ${value}`)
   const query = vi.fn<SkillScenarioContext['rcon']['query']>((command) => {
     if (command.includes('run time query gametime')) {
+      if (!command.includes('unless entity'))
+        return Promise.resolve(state.arenaLoaded ? 'The time is 1234' : '')
       const targetPresent = command.includes('minecraft:end_crystal') ? state.crystals > 0 : state.boss >= 0
       return Promise.resolve(state.arenaLoaded && !targetPresent ? 'The time is 1234' : 'Test failed')
     }
@@ -72,17 +74,22 @@ function setup({ name }: Case) {
   // Only nearestEntity is read from the body by the End scenario actors.
   const body = { nearestEntity } as unknown as Body
   const controller = new AbortController()
+  let time = 0
+  const sleep = vi.fn((ms: number) => {
+    time += ms
+    return Promise.resolve()
+  })
   const ctx: SkillScenarioContext = {
     agents: { [name]: body },
     names: [name],
     rcon: { query, run: vi.fn(), ready: () => Promise.resolve(), close: () => Promise.resolve() },
-    clock: systemClock,
+    clock: { now: () => time, sleep },
     record: vi.fn(),
     signal: controller.signal,
     invokeSkill,
   }
   const awarded = () => query.mock.calls.some(([command]) => command === `give ${name} minecraft:barrier 1`)
-  return { awarded, controller, ctx, invokeSkill, nearestEntity, query, state }
+  return { awarded, controller, ctx, invokeSkill, nearestEntity, query, sleep, state }
 }
 
 describe.each(CASES)('$scenario.id encounter checks', (definition) => {
@@ -165,7 +172,11 @@ describe.each(CASES)('$scenario.id encounter checks', (definition) => {
 
   it('cannot award absence when the arena is no longer loaded', async () => {
     const fixture = setup(definition)
-    fixture.state.arenaLoaded = false
+    fixture.invokeSkill.mockImplementation((_agent, skill) => {
+      if (skill === 'destroy_crystal') fixture.state.crystals = 0
+      fixture.state.arenaLoaded = false
+      return Promise.resolve({ ok: true, out: null, took: 0 })
+    })
     await expect(definition.act(fixture.ctx)).rejects.toThrow(/reply|arena/i)
     expect(fixture.awarded()).toBe(false)
   })
@@ -179,6 +190,31 @@ describe.each(CASES)('$scenario.id encounter checks', (definition) => {
       }),
     ).toBe(false)
   })
+})
+
+it('waits for the loaded End arena and its restored dragon before starting the encounter', async () => {
+  const fixture = setup(CASES[1])
+  fixture.state.arenaLoaded = false
+  fixture.state.boss = -1
+  fixture.sleep
+    .mockImplementationOnce(() => {
+      expect(fixture.invokeSkill).not.toHaveBeenCalled()
+      fixture.state.arenaLoaded = true
+      return Promise.resolve()
+    })
+    .mockImplementationOnce(() => {
+      expect(fixture.invokeSkill).not.toHaveBeenCalled()
+      fixture.state.boss = 200
+      return Promise.resolve()
+    })
+
+  await fightDragon(fixture.ctx)
+
+  const ticket = 'execute in minecraft:the_end run forceload add -48 -48 47 47'
+  expect(crystalScenario.setup).toContain(ticket)
+  expect(dragonScenario.setup).toContain(ticket)
+  expect(fixture.sleep).toHaveBeenCalledTimes(2)
+  expect(fixture.awarded()).toBe(true)
 })
 
 it('does not begin the dragon fight while crystals remain', async () => {
