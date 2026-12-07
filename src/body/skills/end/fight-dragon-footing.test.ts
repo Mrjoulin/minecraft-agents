@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { failed } from '../../../contracts/index.js'
+import { Vec3 } from 'vec3'
 import { setup } from './__fixtures__/fight-dragon.js'
 
 describe('fight_dragon footing', () => {
@@ -13,13 +13,25 @@ describe('fight_dragon footing', () => {
     const fixture = setup()
     fixture.state.phase = 'approaching'
     fixture.dragon.position.x = 6
+    const blockAt = vi.fn(({ y }: { readonly y: number }) => ({ name: y === 63 ? 'end_stone' : 'air' }))
+    Object.assign(fixture.bot, { blockAt, pathfinder: { goal: null }, getControlState: () => false })
     fixture.walkStep.mockImplementationOnce(() => {
       fixture.bot.entity.position.x = 0.6
-      return Promise.resolve(failed('DANGER', 'Bot left the verified End step', 150))
+      return Promise.resolve({
+        ok: false,
+        code: 'DANGER',
+        detail: 'Bot left the verified End step',
+        interruptedBy: 'displacement',
+        took: 150,
+      } as const)
     })
 
     const outcome = fixture.run()
     await vi.advanceTimersByTimeAsync(500)
+    const landing = { x: 0.6, y: 64, z: 0 }
+    expect(fixture.inspectFooting).toHaveBeenCalledWith(fixture.ctx.bot, landing, landing)
+    expect(blockAt).toHaveBeenCalledWith(expect.objectContaining({ y: 63 }))
+    expect(blockAt).toHaveBeenCalledWith(expect.objectContaining({ y: 65 }))
     expect(fixture.walkStep.mock.calls.length).toBeGreaterThan(1)
     fixture.controller.abort()
     await vi.advanceTimersByTimeAsync(200)
@@ -49,6 +61,56 @@ describe('fight_dragon footing', () => {
     await vi.advanceTimersByTimeAsync(50)
 
     expect(fixture.walkStep.mock.calls[0]?.[2].x).toBeLessThan(0)
+    fixture.controller.abort()
+    await vi.advanceTimersByTimeAsync(200)
+    await expect(outcome).resolves.toMatchObject({ ok: false, code: 'CANCELLED' })
+  })
+
+  it('cancels food recovery before moving out of an incoming fireball path', async () => {
+    const stopEating = vi.fn()
+    const recovery = {
+      canEat: () => true,
+      run: vi.fn(
+        (signal: AbortSignal) =>
+          new Promise<{ readonly ok: true; readonly out: null; readonly took: number }>((resolve) => {
+            signal.addEventListener(
+              'abort',
+              () => {
+                stopEating()
+                resolve({ ok: true, out: null, took: 0 })
+              },
+              { once: true },
+            )
+          }),
+      ),
+    }
+    const fixture = setup(undefined, recovery)
+    fixture.bot.health = 6
+    fixture.dragon.position.x = 40
+    fixture.other.isValid = false
+    Object.assign(fixture.bot, {
+      blockAt: ({ y }: { readonly y: number }) => ({ name: y === 63 ? 'end_stone' : 'air' }),
+      pathfinder: { goal: null },
+      getControlState: () => false,
+    })
+    const outcome = fixture.run()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(recovery.run).toHaveBeenCalledOnce()
+
+    const projectile = {
+      isValid: true,
+      name: 'dragon_fireball',
+      position: new Vec3(0, 64.9, -5),
+      velocity: new Vec3(0, 0, 0.6),
+    } as unknown as typeof fixture.other
+    fixture.bot.entities[35] = projectile
+    fixture.events.emit('entityMoved', projectile)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(stopEating).toHaveBeenCalled()
+    expect(fixture.walkStep).toHaveBeenCalled()
+    const [release] = stopEating.mock.invocationCallOrder
+    const [move] = fixture.walkStep.mock.invocationCallOrder
+    expect(release ?? Infinity).toBeLessThan(move ?? -Infinity)
     fixture.controller.abort()
     await vi.advanceTimersByTimeAsync(200)
     await expect(outcome).resolves.toMatchObject({ ok: false, code: 'CANCELLED' })

@@ -10,6 +10,7 @@ interface BreathCloud {
 
 const DEFAULT_CLOUD_RADIUS = 3
 const MAX_CLOUD_RADIUS = 32
+const RETREAT_LENGTHS = [1, 0.5]
 const RETREAT_DIRECTIONS = [
   [1, 0],
   [Math.SQRT1_2, Math.SQRT1_2],
@@ -84,12 +85,14 @@ export function chooseBreathRetreat(
   const worstClearance = (at: Position) => Math.min(...covering.map((cloud) => clearance(at, cloud)))
   let best: Position | undefined
   let bestClearance = worstClearance(from)
-  for (const [dx, dz] of RETREAT_DIRECTIONS) {
-    const to = position(from.x + dx, from.y, from.z + dz)
-    const margin = worstClearance(to)
-    if (margin <= bestClearance || !avoidsDragonBreath(from, to, clouds, true) || !hasFooting(to)) continue
-    best = to
-    bestClearance = margin
+  for (const length of RETREAT_LENGTHS) {
+    for (const [dx, dz] of RETREAT_DIRECTIONS) {
+      const to = position(from.x + dx * length, from.y, from.z + dz * length)
+      const margin = worstClearance(to)
+      if (margin <= bestClearance || !avoidsDragonBreath(from, to, clouds, true) || !hasFooting(to)) continue
+      best = to
+      bestClearance = margin
+    }
   }
   return best
 }

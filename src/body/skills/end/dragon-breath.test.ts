@@ -13,4 +13,12 @@ describe('chooseBreathRetreat', () => {
 
     expect(chooseBreathRetreat(from, clouds, ({ x, z }) => x === east.x && z === east.z)).toEqual(east)
   })
+
+  it('uses a shorter verified retreat when no full step has footing', () => {
+    const from = position(0, 62, 0)
+    const short = position(-0.5, 62, 0)
+    const clouds = [{ center: position(1, 62, 0), radius: 3 }]
+
+    expect(chooseBreathRetreat(from, clouds, ({ x, z }) => x === short.x && z === short.z)).toEqual(short)
+  })
 })

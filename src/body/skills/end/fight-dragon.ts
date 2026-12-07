@@ -16,8 +16,19 @@ import {
   observeDragonBreath,
 } from './dragon-breath.js'
 import { watchDragonEncounter } from './dragon-encounter-observation.js'
+import {
+  chooseFireballDodge,
+  FIREBALL_INTERRUPTION,
+  interruptForFireball,
+  observeIncomingFireballs,
+} from './dragon-fireball.js'
 import { dragonMeleeEye, type projectPerchedDragonHead } from './dragon-head.js'
-import { createEndWalkStep, hasVerifiedEndStepTerrain } from './end-walk-step.js'
+import {
+  createEndWalkStep,
+  hasVerifiedEndStance,
+  hasVerifiedEndStepTerrain,
+  isDisplacedEndStep,
+} from './end-walk-step.js'
 
 const Args = z.strictObject({})
 const SIGHT_RANGE = 120
@@ -29,7 +40,6 @@ const MIN_LEVEL_STEP = 0.25
 const POLL_MS = 200
 const MELEE_COOLDOWN_MS = 700
 const END_REST_SPEED = 0.02
-const DISPLACEMENT_TOLERANCE = 0.05
 const SETTLE_POLL_MS = 50
 const SETTLE_LIMIT_MS = 1_000
 const MS_PER_SECOND = 1_000
@@ -37,7 +47,7 @@ const ENCOUNTER_SECONDS = 8 * 60
 const FLIGHT_PHASES = new Set(['circling', 'strafing', 'charging', 'hovering'])
 const RETRYABLE_FAILURES = new Set(['NO_PATH', 'TARGET_GONE', 'TIMEOUT'])
 
-type Ctx = Pick<BodyContext, 'bot' | 'clock'>
+type Ctx = Pick<BodyContext, 'bot' | 'clock' | 'reportProgress'>
 type Bot = Ctx['bot']
 type Entity = Bot['entity']
 type Phase = { readonly phase: string; readonly perched: boolean }
@@ -47,6 +57,10 @@ type Observation = ReturnType<typeof watchDragonEncounter>
 interface EncounterActions {
   readonly readPhase: (bot: Bot, dragonId: number) => Phase | null
   readonly meleePoint?: typeof projectPerchedDragonHead
+  readonly recovery?: {
+    readonly canEat: () => boolean
+    readonly run: (signal: AbortSignal) => Promise<SkillResult<unknown>>
+  }
   readonly inspectFooting: (bot: Bot, from: Position, to: Position) => 'supported' | 'unsupported' | 'unknown'
   readonly attack: (
     ctx: Ctx,
@@ -71,12 +85,15 @@ interface Encounter {
 type Segment = { readonly from: Position; readonly to: Position }
 type Action =
   | { readonly kind: 'approach' | 'withdraw'; readonly point: Position }
-  | { readonly kind: 'ranged' | 'melee' | 'wait' }
+  | { readonly kind: 'ranged' | 'melee' | 'wait' | 'recover' }
 type DragonBreath = ReturnType<typeof observeDragonBreath>
 interface Turn {
   readonly from: Position
   readonly clouds: DragonBreath
-  readonly action: Action | { readonly kind: 'retreat' }
+  readonly action:
+    | Action
+    | { readonly kind: 'retreat' }
+    | { readonly kind: 'dodge'; readonly paths: ReturnType<typeof observeIncomingFireballs> }
 }
 
 export function nearestDragon(bot: Bot): Entity | undefined {
@@ -101,13 +118,17 @@ export function isEndCombatRecoverySafe(bot: Bot): boolean {
   if (bot.game.dimension !== 'the_end') return true
   const target = nearestDragon(bot)
   return (
-    !(target && nearDragon(bot, target)) && !inDragonBreath(bot.entity.position, observeDragonBreath(bot))
+    !(target && nearDragon(bot, target)) &&
+    !inDragonBreath(bot.entity.position, observeDragonBreath(bot)) &&
+    observeIncomingFireballs(bot).length === 0
   )
 }
 
 function chooseAction({ ctx: { bot }, target, actions }: Encounter): Action {
-  if (bot.health <= RECOVERY_HEALTH && nearDragon(bot, target))
-    return { kind: 'withdraw', point: toPosition(target.position) }
+  if (bot.health <= RECOVERY_HEALTH) {
+    if (nearDragon(bot, target)) return { kind: 'withdraw', point: toPosition(target.position) }
+    if (actions.recovery?.canEat() && isEndCombatRecoverySafe(bot)) return { kind: 'recover' }
+  }
   const observed = actions.readPhase(bot, target.id)
   if (!observed || observed.phase === 'breathing') return { kind: 'wait' }
   if (observed.perched) {
@@ -151,16 +172,13 @@ async function walkOrRecover(
   signal: AbortSignal,
 ): Promise<SkillResult<unknown> | undefined> {
   const result = await actions.walkStep(ctx, from, to, signal)
-  if (result.ok || result.code !== 'DANGER') return result
+  if (!isDisplacedEndStep(result)) return result
   const { bot, clock } = ctx
-  const { x, y, z } = bot.entity.position
-  if (Math.hypot(x - from.x, y - from.y, z - from.z) <= DISPLACEMENT_TOLERANCE) return result
 
   const deadline = clock.now() + SETTLE_LIMIT_MS
   for (;;) {
     signal.throwIfAborted()
-    const feet = toPosition(bot.entity.position)
-    if (hasSettled(bot) && actions.inspectFooting(bot, feet, feet) === 'supported') return
+    if (hasVerifiedEndStance(bot, actions.inspectFooting)) return
     if (clock.now() >= deadline) return result
     await clock.sleep(SETTLE_POLL_MS)
   }
@@ -215,30 +233,41 @@ async function advanceEncounter(
   encounter: Encounter,
   turn: Turn,
   signal: AbortSignal,
-): Promise<SkillResult<unknown> | 'breath' | undefined> {
+): Promise<SkillResult<unknown> | 'breath' | typeof FIREBALL_INTERRUPTION | undefined> {
   const { from, clouds, action } = turn
   if (action.kind === 'retreat') return retreat(encounter, turn, signal)
   if (action.kind === 'wait') return
   const { ctx, target, actions, hasStepFooting } = encounter
   if (!hasSettled(ctx.bot)) return
   if (action.kind === 'withdraw') return withdraw(encounter, turn, action.point, signal)
+  const usable = (destination: Position) =>
+    hasStepFooting(ctx.bot, from, destination) && avoidsDragonBreath(from, destination, clouds)
+  if (action.kind === 'dodge') {
+    const to = chooseFireballDodge(from, action.paths, usable)
+    if (!to) return
+    ctx.reportProgress?.({ action: 'dodge incoming dragon fireball', destination: to })
+    return interruptForDragonBreath(ctx.bot, signal, (active) =>
+      walkOrRecover(encounter, { from, to }, active),
+    )
+  }
+  const outsideDanger = (run: (active: AbortSignal) => Promise<SkillResult<unknown> | undefined>) =>
+    interruptForFireball(ctx.bot, signal, (active) => interruptForDragonBreath(ctx.bot, active, run))
+  if (action.kind === 'recover') {
+    const recovery = actions.recovery
+    if (!recovery || !hasVerifiedEndStance(ctx.bot, actions.inspectFooting)) return
+    ctx.reportProgress?.({ action: 'recover with food on verified End footing' })
+    return outsideDanger(recovery.run)
+  }
   const to = action.kind === 'approach' ? stepTowards(from, action.point) : from
   if (!to) return
   const supported = (destination: Position) =>
     actions.inspectFooting(ctx.bot, from, destination) === 'supported'
   if (action.kind === 'approach') {
-    const usable = (destination: Position) =>
-      hasStepFooting(ctx.bot, from, destination) && avoidsDragonBreath(from, destination, clouds)
     const destination = usable(to) ? to : findSupportedDetour(from, to, usable)
-    if (destination)
-      return interruptForDragonBreath(ctx.bot, signal, (active) =>
-        approach(encounter, { from, to: destination }, active),
-      )
+    if (destination) return outsideDanger((active) => approach(encounter, { from, to: destination }, active))
     if (supported(from)) return
   } else if (supported(from)) {
-    return interruptForDragonBreath(ctx.bot, signal, (active) =>
-      actions.attack(ctx, { dragonId: target.id }, active),
-    )
+    return outsideDanger((active) => actions.attack(ctx, { dragonId: target.id }, active))
   }
   return failed('DANGER', 'No verified End footing for the selected action', 0)
 }
@@ -261,6 +290,16 @@ function canRetry(code: FailureCode, decision: Action['kind'], encounter: Encoun
   )
 }
 
+function decideTurn(encounter: Encounter, state: ReturnType<Observation['state']>): Turn {
+  const { bot } = encounter.ctx
+  const from = toPosition(bot.entity.position)
+  const clouds = observeDragonBreath(bot)
+  if (inDragonBreath(from, clouds)) return { from, clouds, action: { kind: 'retreat' } }
+  const paths = observeIncomingFireballs(bot)
+  if (paths.length > 0) return { from, clouds, action: { kind: 'dodge', paths } }
+  return { from, clouds, action: state === 'dying' ? { kind: 'wait' } : chooseAction(encounter) }
+}
+
 async function engage(encounter: Encounter, signal: AbortSignal): Promise<SkillResult<EncounterOutput>> {
   const { ctx, target } = encounter
   const started = ctx.clock.now()
@@ -281,22 +320,25 @@ async function engage(encounter: Encounter, signal: AbortSignal): Promise<SkillR
     for (;;) {
       const completed = outcome()
       if (completed) return completed
-      const from = toPosition(ctx.bot.entity.position)
-      const clouds = observeDragonBreath(ctx.bot)
-      const phaseAction: Action = observed.state() === 'dying' ? { kind: 'wait' } : chooseAction(encounter)
-      const action = inDragonBreath(from, clouds) ? ({ kind: 'retreat' } as const) : phaseAction
-      const decision = action.kind
+      const turn = decideTurn(encounter, observed.state())
+      const decision = turn.action.kind
       // Controls belong to the delegate until it settles, including after an abort.
-      const result = await advanceEncounter(encounter, { from, clouds, action }, active)
+      const result = await advanceEncounter(encounter, turn, active)
       const ended = outcome()
       if (ended) return ended
-      if ((decision === 'retreat' || decision === 'withdraw') && result !== 'breath' && result?.ok) continue
+      if (result === FIREBALL_INTERRUPTION) continue
+      if (
+        (decision === 'retreat' || decision === 'withdraw' || decision === 'dodge') &&
+        result !== 'breath' &&
+        result?.ok
+      )
+        continue
       // An interrupted End step can still coast after forward is released.
       if (result === 'breath' && decision !== 'approach') continue
       if (
         result !== 'breath' &&
         result?.ok === false &&
-        (decision === 'retreat' || !canRetry(result.code, decision, encounter))
+        (decision === 'retreat' || decision === 'dodge' || !canRetry(result.code, decision, encounter))
       )
         return { ...result, took: elapsed() }
       await ctx.clock.sleep(decision === 'melee' ? MELEE_COOLDOWN_MS : POLL_MS)

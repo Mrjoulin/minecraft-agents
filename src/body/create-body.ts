@@ -27,6 +27,9 @@ import {
   sleepSkill,
   surviveNightSkill,
 } from './skills/survival/index.js'
+import { registerFoodSkills } from './skills/food/index.js'
+import { registerNavigationSkills } from './skills/navigation/index.js'
+import { registerMiningSkills } from './skills/mining/index.js'
 
 export interface BodyDeps {
   readonly server: ServerAddress
@@ -61,6 +64,9 @@ function createBodySkills(
   registry.register(shootSkill)
   registerNetherSkills(registry, ctx)
   registerEndSkills(registry, ctx, deps.server.version, deps.endCrystalAccess)
+  registerFoodSkills(registry)
+  registerNavigationSkills(registry)
+  registerMiningSkills(registry)
   const executor = createSkillExecutor({
     agent: name,
     clock: ctx.clock,

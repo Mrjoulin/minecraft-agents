@@ -76,7 +76,10 @@ function createEncounterActions(bot: Pick<Bot, 'entity'>) {
   return { state, readPhase, inspectFooting, walkStep, attack }
 }
 
-export function setup(meleePoint?: typeof projectPerchedDragonHead) {
+export function setup(
+  meleePoint?: typeof projectPerchedDragonHead,
+  recovery?: Parameters<typeof createDragonFightSkill>[0]['recovery'],
+) {
   const { bot, events, dragon, other } = createObservedBot()
   const ctx = { bot: bot as unknown as Bot, clock: systemClock }
   const { state, readPhase, inspectFooting, walkStep, attack } = createEncounterActions(bot)
@@ -86,6 +89,7 @@ export function setup(meleePoint?: typeof projectPerchedDragonHead) {
     walkStep,
     attack,
     ...(meleePoint && { meleePoint }),
+    ...(recovery && { recovery }),
   })
   const controller = new AbortController()
   function remove(target: Entity) {
