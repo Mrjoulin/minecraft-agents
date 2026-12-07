@@ -104,6 +104,7 @@ async function drawAndRelease(
   initial: Aim,
   cancelSlot: number,
 ): Promise<SkillResult<ShootResult>> {
+  const owner = bot.entity
   let released = false
   try {
     bot.activateItem()
@@ -113,7 +114,12 @@ async function drawAndRelease(
     if (invalidAim) return invalidAim
     shot.signal.throwIfAborted()
     if (!shot.target()) return noTarget()
-    if (!shot.canRelease() || !hasSelectedBow(bot, shot.slot) || !isDrawingMainHandBow(bot))
+    if (
+      bot.entity !== owner ||
+      !shot.canRelease() ||
+      !hasSelectedBow(bot, shot.slot) ||
+      !isDrawingMainHandBow(bot)
+    )
       return shotVetoed()
     if (!hasArrows(bot)) return failed('NO_MATERIAL', 'An arrow is required', 0)
     shot.signal.throwIfAborted()
@@ -121,7 +127,7 @@ async function drawAndRelease(
     released = true
     return succeeded({ released: true }, 0)
   } finally {
-    if (!released) cancelDraw(bot, shot.slot, cancelSlot)
+    if (!released) await cancelDraw(bot, owner, shot.slot, cancelSlot)
   }
 }
 

@@ -5,6 +5,10 @@ const HOTBAR_COUNT = 9
 const JAVA_VERSION = '1.21.4'
 const USING_ITEM = 0x01
 const USING_OFF_HAND = 0x02
+const USE_HAND_MASK = USING_ITEM | USING_OFF_HAND
+const DRAW_STOP_WAIT_MS = 350
+
+type Entity = Bot['entity']
 
 function itemUseFlags(bot: Bot): number | undefined {
   if (bot.version !== JAVA_VERSION) return
@@ -25,7 +29,7 @@ export function isUsingHeldItem(bot: Bot): boolean {
 export function isDrawingMainHandBow(bot: Bot): boolean {
   const flags = itemUseFlags(bot)
   // Mineflayer's local flag can be cleared by a status packet for an unrelated entity.
-  return flags === undefined ? bot.usingHeldItem : (flags & (USING_ITEM | USING_OFF_HAND)) === USING_ITEM
+  return flags === undefined ? bot.usingHeldItem : (flags & USE_HAND_MASK) === USING_ITEM
 }
 
 function hotbar(bot: Bot): readonly (Bot['heldItem'] | null | undefined)[] {
@@ -53,11 +57,40 @@ export function cancellationSlot(bot: Bot, drewFrom: number): number | undefined
   return alternate >= 0 ? alternate : undefined
 }
 
-export function cancelDraw(bot: Bot, drewFrom: number, previouslyObservedSlot: number): void {
-  if (bot.quickBarSlot !== drewFrom) return
+function waitForDrawStop(bot: Bot, owner: Entity, currentSlot: number): Promise<void> {
+  const stillDrawing = () =>
+    bot.entity === owner &&
+    bot.quickBarSlot === currentSlot &&
+    ((itemUseFlags(bot) ?? 0) & USE_HAND_MASK) === USING_ITEM
+  if (!stillDrawing()) return Promise.resolve()
+
+  return new Promise((resolve) => {
+    const finish = () => {
+      clearTimeout(timer)
+      bot.off('entityUpdate', onUpdate).off('heldItemChanged', check).off('end', finish)
+      resolve()
+    }
+    const check = () => {
+      if (!stillDrawing()) finish()
+    }
+    const onUpdate = (entity: Entity) => {
+      if (entity === owner) check()
+    }
+    const timer = setTimeout(finish, DRAW_STOP_WAIT_MS)
+    bot.on('entityUpdate', onUpdate).on('heldItemChanged', check).on('end', finish)
+  })
+}
+
+export function cancelDraw(bot: Bot, owner: Entity, drewFrom: number, fallbackSlot: number): Promise<void> {
+  if (bot.entity !== owner || bot.quickBarSlot !== drewFrom || bot.heldItem?.name !== 'bow')
+    return Promise.resolve()
+  if (((itemUseFlags(bot) ?? 0) & USE_HAND_MASK) === USE_HAND_MASK) return Promise.resolve()
   // Java 1.21.4 stops main-hand use on a changed carried slot, even if it also holds a bow.
-  bot.setQuickBarSlot(cancellationSlot(bot, drewFrom) ?? previouslyObservedSlot)
+  const replacement = cancellationSlot(bot, drewFrom) ?? fallbackSlot
   bot.usingHeldItem = false
+  bot.setQuickBarSlot(replacement)
+  // The slot changes locally before the server clears the draw in the entity's metadata.
+  return waitForDrawStop(bot, owner, replacement)
 }
 
 export async function selectBow(

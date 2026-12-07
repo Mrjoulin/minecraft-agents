@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import type { Bot } from 'mineflayer'
 import { Vec3 } from 'vec3'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -21,7 +22,11 @@ function fixture(items = ['bow', 'arrow']) {
   const entities: Record<number, { position: Vec3; velocity: Vec3; isValid: boolean; height: number }> = {}
   const raycast = vi.fn<(from: Vec3, direction: Vec3, range: number) => { position: Vec3 } | null>()
   raycast.mockReturnValue(null)
-  const controls = { quickBarSlot: 0, usingHeldItem: false, currentWindow: null }
+  const controls = Object.assign(new EventEmitter(), {
+    quickBarSlot: 0,
+    usingHeldItem: false,
+    currentWindow: null,
+  })
   const activateItem = vi.fn(() => {
     controls.usingHeldItem = true
   })
@@ -78,6 +83,19 @@ function fixture(items = ['bow', 'arrow']) {
     slots,
     entities,
     raycast,
+  }
+}
+
+function observeItemUse(bot: Bot) {
+  const livingFlagsIndex = 8
+  const metadata: number[] = []
+  const metadataKeys: string[] = []
+  metadataKeys[livingFlagsIndex] = 'living_entity_flags'
+  Object.assign(bot, { version: '1.21.4', registry: { entitiesByName: { player: { metadataKeys } } } })
+  Object.assign(bot.entity, { metadata })
+  return (flags: number) => {
+    metadata[livingFlagsIndex] = flags
+    bot.emit('entityUpdate', bot.entity)
   }
 }
 
@@ -140,20 +158,12 @@ describe('shoot skill', () => {
     async ({ flags, usingHeldItem, released }) => {
       vi.useFakeTimers()
       const test = fixture()
-      const livingFlagsIndex = 8
-      const metadata: number[] = []
-      const metadataKeys: string[] = []
-      metadataKeys[livingFlagsIndex] = 'living_entity_flags'
-      Object.assign(test.ctx.bot, {
-        version: '1.21.4',
-        registry: { entitiesByName: { player: { metadataKeys } } },
-      })
-      Object.assign(test.ctx.bot.entity, { metadata })
+      const observeUse = observeItemUse(test.ctx.bot)
 
       const pending = shootSkill.run(test.ctx, TARGET, test.controller.signal)
       await vi.advanceTimersByTimeAsync(0)
       expect(test.activateItem).toHaveBeenCalledOnce()
-      metadata[livingFlagsIndex] = flags
+      observeUse(flags)
       // Mineflayer can clear this local flag on another entity's status packet.
       test.controls.usingHeldItem = usingHeldItem
       await vi.runAllTimersAsync()
@@ -227,14 +237,23 @@ describe('shoot skill', () => {
     expect(test.activateItem).not.toHaveBeenCalled()
   })
 
-  it('cancels the draw by selecting a different slot without sending release-use', async () => {
+  it.each([false, true])('cancels without releasing (native: %s)', async (native) => {
     vi.useFakeTimers()
     const test = fixture()
     test.controls.quickBarSlot = 1
+    const observeUse = native ? observeItemUse(test.ctx.bot) : undefined
     const pending = shootSkill.run(test.ctx, TARGET, test.controller.signal)
+    const settled = vi.fn()
+    void pending.then(settled)
     await vi.advanceTimersByTimeAsync(0)
     expect(test.activateItem).toHaveBeenCalledOnce()
+    observeUse?.(1)
     test.controller.abort()
+    await vi.advanceTimersByTimeAsync(0)
+    if (observeUse) {
+      expect(settled).not.toHaveBeenCalled()
+      observeUse(0)
+    }
     await expect(pending).resolves.toMatchObject({ ok: false, code: 'CANCELLED' })
     expect(test.setQuickBarSlot.mock.calls).toEqual([[0]])
     expect(test.controls.usingHeldItem).toBe(false)
