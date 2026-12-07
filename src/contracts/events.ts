@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { FAILURE_CODES } from './skills.js'
 import { StatusReportSchema, StrategySchema, TaskSchema, WorkerPlanSchema } from './plans.js'
 import { MissionPacketSchema, MissionResponseSchema } from './missions.js'
+import { RUN_STATUSES } from './runs.js'
 
 /** Every kind of event written to a run log. Dashboards and metrics read nothing else. */
 export const EVENT_KINDS = [
@@ -46,6 +47,9 @@ export const EVENT_KINDS = [
   'agent.stuck',
   'death',
   'gm.assist',
+  // scenario runs (docs/dragon/06-simulation-and-testing.md §6.5)
+  'run.start',
+  'run.end',
 ] as const
 
 export type EventKind = (typeof EVENT_KINDS)[number]
@@ -88,6 +92,15 @@ export const EVENT_PAYLOADS = {
   'agent.stuck': z.object({ agent, ms: z.number().min(0), skill: z.string().nullable().default(null) }),
   death: z.object({ agent, cause: z.string() }),
   'gm.assist': z.object({ text: z.string().min(1), milestone: z.string().nullable().default(null) }),
+  'run.start': z.object({
+    runId: z.string().min(1),
+    scenario: z.string().min(1),
+    /** Not `kind`: the event's own kind would overwrite it in the log. */
+    scenarioKind: z.enum(['milestone', 'task', 'skill']),
+    variant: z.string().min(1),
+    seed: z.number().int().nullable(),
+  }),
+  'run.end': z.object({ runId: z.string().min(1), status: z.enum(RUN_STATUSES), reason: z.string() }),
 } as const satisfies Partial<Record<EventKind, z.ZodType>>
 
 /** Checks the payload of a structured event kind; other kinds pass unchanged. */

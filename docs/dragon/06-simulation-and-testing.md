@@ -32,6 +32,12 @@ a position graph of named places (camp, iron vein, fortress…), a clock. Each s
 the clock by a duration and succeeds with a probability, both taken from real T3 runs (the
 `skill.end` events give us the distributions). Persona hooks and the speech bus run unchanged.
 
+Skill names and argument shapes are the real skills' (the zod schemas in `src/body/skills/`; the real
+schema wins when the two differ). Where a real skill takes something SimBody has no model for, SimBody
+accepts the same shape and maps it: a position falls into the named place it is near (`go_to`, chest
+positions), an entity id stands for a mob kind at the place (`look().entities` lists the ids). Skills
+that no real branch has yet keep provisional shapes (`n` for counts) until their lane lands them.
+
 It is not a Minecraft simulator; it cannot tell whether a pathfinder fix works. It answers the
 questions the minds are responsible for: does the commander's strategy cover everything the
 dragon needs, does it assign the nyctophobe to the surface, does it revise the strategy when a task
@@ -39,6 +45,20 @@ fails, does a worker re-plan after `NO_TOOL`, does the team ever deadlock waitin
 The body costs almost nothing in SimBody, so the time per run is the LLM's time: a whole game is a
 few minutes with a cheap live model and seconds in replay. The stub LLM (scripted answers) is
 used only to test the runtime and protocol code, since it cannot test planning.
+
+**Where it is and how to use it** (`sim/simbody/`, task P8). `createSimWorld({ seed, agents, record? })`
+makes one simulated game. Each agent mind gets `world.bodyFor(name)`: `call(skill, args, signal?)`,
+`estimate(skill, args)` and `look()` (its own place, items and health only). Agents run as ordinary
+async functions at the same time; `await world.runUntilIdle()` jumps the simulated clock from one
+skill completion to the next, so a whole game takes milliseconds of wall time. The same seed and the
+same calls give the same game. Every call records `skill.start` / `skill.end` through `record`, and
+`world.measure()` (Game Master side, not part of the body handle) records `milestone` events for M0–M8.
+Durations and success rates are a table of estimates (`DEFAULT_TIMINGS`); `timingsFromEvents(events)`
+derives the real ones from `skill.end` events of T3 runs. Skills that need a place (mining, hunting)
+check the features of the place the agent stands in; `explore` discovers named places; portals, eyes of
+ender, the End portal frames, the crystals and the dragon are modelled with the numbers of
+[09 Game mechanics](09-game-mechanics.md). A scripted three-agent team (a test fixture, never shown to
+agents) plays M0–M8 in about 30 ms.
 
 ## 6.3 Scenarios and checkpoints (T3)
 
@@ -109,6 +129,39 @@ and `cp --reflink=auto` on Linux (btrfs/XFS) make a 300 MB world clone take well
 | `/tick sprint <ticks>`        | Fast-forwards the server: smelting, crop growth, night                                     | Only while bots stand still: Mineflayer runs its physics on a 50 ms timer, so bots do not speed up with the server |
 | LLM replay                    | Removes LLM latency and cost when only the body changed                                    | Replay breaks as soon as prompts or observations change; falls back to live                                        |
 | Game Master assists           | Skip a part of the game that is not under test ("give 7 blaze rods")                       | Logged as `gm.assist`; never counted as success                                                                    |
+
+### Paper test profile
+
+Vanilla is the default server; `MC_SERVER_FLAVOUR=paper` or `--flavour paper` switches a run or batch
+to Paper (`scripts/get-paper.sh` fetches the jar; see AGENTS.md, Setup). What the runner does for Paper
+(`sim/runner/paper-config.ts`, `world-layout.ts`, `paper-cache.ts`):
+
+- **Worlds.** A world source is the path of the main folder; its Paper companions sit beside it with
+  `_nether` and `_the_end` appended (`world-backup`, `world-backup_nether`, `world-backup_the_end`; a
+  checkpoint holds `world`, `world_nether`, `world_the_end`). All three are cloned into the run's
+  `world`, `world_nether`, `world_the_end` and captured into checkpoints; a missing nether or end
+  folder is skipped. A vanilla template (one `world` with `DIM-1` and `DIM1`) also starts on Paper,
+  which migrates it on that first start, but it pays the migration every run. Convert once: start
+  Paper on a copy of the template with no players, stop it, and save the three folders as the Paper
+  template; a world manifest names it in `paperFolder` (`sim/worlds/local.json` uses
+  `world-backup-paper`), and Paper runs start from it.
+- **Config written per run** (four small commented files; only keys that differ from Paper's defaults,
+  or that are pinned so a Paper update cannot change a test): vanilla explosions, redstone, global mob
+  cap (`per-player-mob-spawns: false`) and entity collisions; entities stay active and tracked across
+  the simulation distance (Spigot's activation and tracking ranges would freeze or hide far mobs and
+  the dragon from bots); item and XP merging as in vanilla; no join throttle for four to six bots from
+  one address; no restart on crash; timings off; two chunk worker threads so parallel servers do not
+  oversubscribe the machine. `view-distance` and `simulation-distance` stay 6 in `server.properties`.
+- **Launcher cache.** Paper's launcher downloads and patches Mojang's jar into `cache/`, `libraries/`
+  and `versions/` of the folder it starts in. Runs link those folders from `server/` (made by
+  `get-paper.sh --prime-cache` or by starting Paper once there) so no run downloads anything.
+- **Start time.** Each run records the time from spawning the server to its "Done" line (`serverStartMs`
+  in the run's `gm` event, the run report and `batch.json`; a column in the batch table). Target for a
+  template world: under 15 s.
+  Measured with `craft-planks` on 2026-12-07: Paper 5.4–6.6 s from its template (8.2 s when it still
+  migrated the vanilla template), vanilla 3.8–4.0 s.
+- **Not for the End fight.** On Paper, bed explosions do not hurt the dragon (S0 report, "Bed damage on
+  Paper"), so `phase:m8` scenarios refuse to run on Paper.
 
 ## 6.5 Running many simulations at once
 
@@ -181,7 +234,7 @@ Testing a new idea is a **variant**: a named set of config overrides (for exampl
 `scenarios × variants × seeds`:
 
 ```bash
-npx sim run --suite milestone-iron --variant baseline,async-deliberation --seeds 10 --parallel 8
+npm run sim -- batch --suite milestone-iron --variant baseline,async-deliberation --seeds 10 --parallel 8
 ```
 
 ```bash
