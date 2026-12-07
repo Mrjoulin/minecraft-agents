@@ -4,13 +4,13 @@ The remaining 33 tasks of the [task graph](../dragon/05-task-graph.md) are split
 per person. Each person gives their coding agent one brief and lets it work through the lane in
 order. All five start on the same day.
 
-| Lane | Brief                                                | Person   | Tasks, in order             |
-| ---- | ---------------------------------------------------- | -------- | --------------------------- |
-| 1    | [Platform and simulation](lane-1-platform.md)        | Matthew  | P5, P6, P9, P7, P10, P8, E1 |
-| 2    | [World skills](lane-2-world-skills.md)               | Eugene   | P4, S3, S5, S9, S8, S11     |
-| 3    | [Combat, survival and the End](lane-3-combat-end.md) | Zhenya   | S1, S2, S7, S6, S12, S10    |
-| 4    | [Minds and coordination](lane-4-minds.md)            | Artem    | A2, K4, A1, A3, A5, A6, E2  |
-| 5    | [Planning and results](lane-5-planning-results.md)   | Yaroslav | K2, K3, S4, A4, E3, E4, E5  |
+| Lane | Brief                                                | Person                   | Tasks, in order             |
+| ---- | ---------------------------------------------------- | ------------------------ | --------------------------- |
+| 1    | [Platform and simulation](lane-1-platform.md)        | Matthew                  | P5, P6, P9, P7, P10, P8, E1 |
+| 2    | [World skills](lane-2-world-skills.md)               | Eugene                   | P4, S3, S5, S9, S8, S11     |
+| 3    | [Combat, survival and the End](lane-3-combat-end.md) | Zhenya                   | S1, S2, S7, S6, S12, S10    |
+| 4    | [Minds and coordination](lane-4-minds.md)            | Matthew (covering Artem) | A2, K4, A1, A3, A5, A6, E2  |
+| 5    | [Planning and results](lane-5-planning-results.md)   | Yaroslav                 | K2, K3, S4, A4, E3, E4, E5  |
 
 **Where things stand:** [docs/STATUS.md](../STATUS.md) lists what each lane has finished, what
 is merged but not yet measured, what has not started, and the updated plan. The issue list is the
