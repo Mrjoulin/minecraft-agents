@@ -1,60 +1,70 @@
-// Nightly chain entry (E3): plays the dragon chain with the current best stage player — right now
-// the explicit Game Master assist player — stores the chain result and prints the per-milestone
-// success table over every stored result of this chain. The nightly job (P9) calls it; until the
-// real stage player lands the success rates are honestly 0 % because every stage is assisted.
+// Chain entry (E3): plays a chain with the chosen stage player, stores the chain result and prints the
+// per-milestone success table over every stored result of this chain. The nightly job (P9) calls it.
+// `--player assist` (the default) is the explicit Game Master assist, so its success rates are honestly
+// 0 %; `--player scenario` plays every stage with the scenario runner, each from the previous checkpoint.
 import fs from 'node:fs'
 import path from 'node:path'
-import { errorMessage, systemClock } from '../../src/runtime/index.js'
+import { systemClock } from '../../src/runtime/index.js'
 import { createRunLog } from '../../src/telemetry/index.js'
-import {
-  ChainResultSchema,
-  DRAGON_CHAIN,
-  aggregateChains,
-  createAssistPlayer,
-  createChainRunner,
-  renderChainSummary,
-  type ChainResult,
-} from './index.js'
+import { CHAIN_USAGE, takeChainFlag } from './chain-select.js'
+import { aggregateChains, createChainRunner, renderChainSummary } from './index.js'
+import { parsePlayerArgs, PLAYER_USAGE, shapeChain } from './player-args.js'
+import { createPlayerSetup } from './real-player.js'
+import { chainDir, loadResults, writeResult } from './store.js'
 
-const CHAIN_DIR = path.join('logs', 'chains', DRAGON_CHAIN.id)
+const USAGE = `Usage: npm run chain -- [options]
 
-function writeResult(result: ChainResult): void {
-  fs.mkdirSync(CHAIN_DIR, { recursive: true })
-  const file = path.join(CHAIN_DIR, `chain-${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
-  fs.writeFileSync(file, JSON.stringify(result, null, 2))
+${CHAIN_USAGE}
+
+${PLAYER_USAGE}`
+const EXIT_USAGE = 2
+const EXIT_FAILED = 1
+
+function fail(message: string): never {
+  process.stderr.write(`${message}\n\n${USAGE}\n`)
+  process.exit(EXIT_USAGE)
 }
 
-/** Reads every stored chain result, oldest first. A corrupt file (killed process mid-write) is
- * skipped with a named warning instead of crashing every later night; results are append-only. */
-function loadResults(): readonly ChainResult[] {
-  const files = fs
-    .readdirSync(CHAIN_DIR)
-    .filter((f) => f.startsWith('chain-') && f.endsWith('.json'))
-    .sort()
-  const results: ChainResult[] = []
-  for (const f of files) {
-    try {
-      results.push(ChainResultSchema.parse(JSON.parse(fs.readFileSync(path.join(CHAIN_DIR, f), 'utf8'))))
-    } catch (err) {
-      process.stderr.write(`[chain] skipping unreadable result ${f}: ${errorMessage(err)}\n`)
-    }
+async function main(): Promise<number> {
+  const parsed = parsePlayerArgs(process.argv.slice(2))
+  if (!parsed.ok) return fail(parsed.message)
+  const chosen = takeChainFlag(parsed.rest)
+  if (!chosen.ok) return fail(chosen.message)
+  const { chain: base, rest } = chosen
+  if (rest.length > 0) return fail(`unknown option ${rest[0]}`)
+  const config = shapeChain(base, parsed.args)
+  if (config.stages.length === 0) return fail(`--stages matches no stage of ${base.id}`)
+  const say = (line: string): void => {
+    process.stderr.write(`[chain] ${line}\n`)
   }
-  return results
-}
-
-async function main(): Promise<void> {
-  const log = createRunLog({ logDir: CHAIN_DIR, clock: systemClock })
+  const made = await createPlayerSetup(parsed.args, say)
+  if (!made.ok) return fail(made.message)
+  const dir = chainDir(config.id)
+  say(`${config.id}: ${config.stages.map((s) => s.id).join(' -> ')}; ${made.setup.describe}`)
+  const log = createRunLog({ logDir: dir, clock: systemClock })
   const runner = createChainRunner({
-    config: DRAGON_CHAIN,
-    player: createAssistPlayer(),
+    config,
+    player: made.setup.playerFor({}),
     record: log.record,
     clock: systemClock,
   })
+  let interrupts = 0
+  const onInterrupt = (): void => {
+    interrupts += 1
+    if (interrupts === 1) runner.stop()
+    else made.setup.killServers()
+  }
+  process.on('SIGINT', onInterrupt)
+  process.on('SIGTERM', onInterrupt)
   const result = await runner.run()
-  writeResult(result)
-  const report = renderChainSummary(aggregateChains(loadResults()))
-  fs.writeFileSync(path.join(CHAIN_DIR, 'summary.md'), report)
+  process.off('SIGINT', onInterrupt)
+  process.off('SIGTERM', onInterrupt)
+  writeResult(dir, result, new Date())
+  const report = renderChainSummary(aggregateChains(loadResults(dir, say)))
+  fs.writeFileSync(path.join(dir, 'summary.md'), report)
   process.stdout.write(`${report}\n`)
+  for (const stage of result.stages) say(`${stage.id} ${stage.ok ? 'reached' : 'FAILED'}: ${stage.note}`)
+  return result.ok ? 0 : EXIT_FAILED
 }
 
-await main()
+process.exit(await main())
