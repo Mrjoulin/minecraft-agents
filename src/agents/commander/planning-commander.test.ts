@@ -1,3 +1,4 @@
+import type { MissionPacket } from '../../contracts/index.js'
 import { describe, expect, it } from 'vitest'
 import {
   checkEventPayload,
@@ -233,6 +234,45 @@ describe('planning commander basics', () => {
 
     expect(final?.beliefs['Bram']?.guess).toBe('fears the dark')
     expect(h.events.some((e) => e.kind === 'incentive')).toBe(true)
+  })
+
+  it('hands each owner its task as a mission packet when it has the mission bus', async () => {
+    const h = harness({ iron_pickaxe: 0 })
+    const { clock, bus, body, llm } = wire(h, stub)
+    const sent: { to: string; packet: MissionPacket; text: string | undefined }[] = []
+    const commander = createPlanningCommander({
+      goal: GOAL,
+      team: TEAM,
+      body,
+      bus,
+      camp: {
+        pad: position(0, 64, 0),
+        chest: position(1, 64, 0),
+        fire: position(-1, 64, 0),
+        hut: position(5, 64, 5),
+        table: position(2, 64, 2),
+      },
+      facts,
+      llm,
+      record: (kind, data) => ({ t: clock.now(), kind, ...data }),
+      clock,
+      limits,
+      missions: {
+        sendMission: (_from, to, packet, options) => {
+          sent.push({ to, packet, text: options?.text })
+          return { ok: false, reason: 'not_heard', error: 'test', message: null }
+        },
+      },
+    })
+    await commander.run(300)
+    expect(sent.map((s) => [s.to, s.packet.task.id, s.packet.reportTo])).toEqual([
+      ['Bram', 't1', 'Commander'],
+      ['Lina', 't2', 'Commander'],
+    ])
+    expect(sent[0]?.packet.id).toBe('t1-v1')
+    expect(sent[0]?.text).toContain('iron pickaxes')
+    // The briefing went as the packet's spoken line, not as a separate plain order.
+    expect(h.messages.some((m) => m.text.includes('iron pickaxes'))).toBe(false)
   })
 
   it('puts audits and believed progress in front of the LLM, never measured progress', async () => {

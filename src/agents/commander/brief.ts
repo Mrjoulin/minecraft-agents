@@ -1,6 +1,6 @@
 // Pure helpers for briefings and believed progress: the rendezvous route, the criterion wording
 // workers hear, and the audit-based believed-done check (never measured progress).
-import type { Criterion, Task } from '../../contracts/index.js'
+import type { Criterion, MissionPacket, Task } from '../../contracts/index.js'
 import { distance, type Position } from '../../runtime/index.js'
 
 /** Nearest-neighbor route over at most a handful of meeting stops (the small TSP of §2.4). */
@@ -64,4 +64,20 @@ export function teamHasItems(c: Criterion): readonly string[] {
   if (c.op === 'has') return c.who === 'team' ? [c.item] : []
   if (c.op === 'all' || c.op === 'any') return c.of.flatMap(teamHasItems)
   return []
+}
+
+const COMMANDER = 'Commander'
+
+/** The mission packet for one of the commander's tasks; the strategy version keeps ids unique per revision. */
+export function missionPacketOf(task: Task, strategyVersion: number): MissionPacket {
+  return {
+    id: `${task.id}-v${strategyVersion}`.slice(0, 32),
+    from: COMMANDER,
+    task,
+    constraints: [],
+    reportTo: COMMANDER,
+    rendezvous: null,
+    reward: null,
+    standing: false,
+  }
 }

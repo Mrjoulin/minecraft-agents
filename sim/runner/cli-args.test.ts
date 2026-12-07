@@ -12,6 +12,7 @@ describe('parseRunArgs', () => {
         seed: null,
         ports: { game: 25600, rcon: 25601 },
         flavour: null,
+        llm: null,
         keepServer: false,
         checkpointAtEnd: false,
       },
@@ -63,5 +64,14 @@ describe('parseRunArgs', () => {
   ])('rejects %j', (argv, message) => {
     const parsed = parseRunArgs(argv)
     expect(!parsed.ok && parsed.message).toContain(message)
+  })
+})
+
+describe('--llm', () => {
+  it('overrides the scenario mode for a team run and rejects unknown modes', () => {
+    const parsed = parseRunArgs(['run', 'm1-stone-age', '--llm', 'stub'])
+    expect(parsed.ok && parsed.args.llm).toBe('stub')
+    expect(parseRunArgs(['run', 'm1-stone-age']).ok && parseRunArgs(['run', 'x']).ok).toBe(true)
+    expect(parseRunArgs(['run', 'x', '--llm', 'psychic'])).toMatchObject({ ok: false })
   })
 })
