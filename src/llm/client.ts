@@ -2,14 +2,14 @@
 // per-agent models, a spending budget and a shared rate limit (task P3).
 import PQueue from 'p-queue'
 import type { LlmMode, RecordEvent } from '../contracts/index.js'
-import { errorMessage, type Clock } from '../runtime/index.js'
+import { describeIssues, errorMessage, hasIssues, type Clock } from '../runtime/index.js'
 import { createBudget, type Budget } from './budget.js'
 import { cassetteKey, openCassette, type Cassette } from './cassette.js'
 import { parseJsonReply } from './parse-json.js'
 import { LlmFatalError, postChat, type Completion, type CompletionRequest } from './transport.js'
 
 const MAX_ATTEMPTS = 3
-const REPLY_ERROR_CHARS = 400
+const REPLY_ERROR_CHARS = 800
 const DEFAULT_TEMPERATURE = 0.7
 const DEFAULT_MAX_TOKENS = 1200
 const RATE_INTERVAL_MS = 60_000
@@ -107,13 +107,26 @@ interface AttemptCall {
   readonly originalKey: string | null
 }
 
+/**
+ * Validates a reply. A schema error is rewritten to name each field, the value the model gave and what
+ * was expected, because that text goes back to the model as its retry feedback.
+ */
+function parseReply<T>(options: AskJsonOptions<T>, raw: unknown): T {
+  try {
+    return options.parse(raw)
+  } catch (err) {
+    if (hasIssues(err)) throw new Error(`Invalid reply:\n${describeIssues(err, raw)}`, { cause: err })
+    throw err
+  }
+}
+
 async function attempt<T>(g: Gateway, budget: Budget, call: AttemptCall, options: AskJsonOptions<T>) {
   const { request, originalKey } = call
   budget.check()
   const started = g.clock.now()
   const { content, tokens, source } = await complete(g, request)
   if (source === 'live') budget.spend(tokens)
-  const parsed = options.parse(parseJsonReply(content))
+  const parsed = parseReply(options, parseJsonReply(content))
   if (source === 'live' && g.cassette) {
     g.cassette.put(cassetteKey(request), content)
     // A retried request carries appended feedback, so its key is not what a replay run asks with;
