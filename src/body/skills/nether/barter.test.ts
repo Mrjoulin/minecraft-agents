@@ -124,6 +124,32 @@ describe('barter', () => {
     expect(fixture.client.listenerCount('collect')).toBe(0)
   })
 
+  it('equips a carried golden helmet before paying the selected piglin', async () => {
+    const fixture = setup()
+    fixture.slots[0] = { name: 'iron_helmet', count: 1 }
+    fixture.inventory.mockReturnValue([GOLD, HELMET])
+    fixture.equip.mockImplementation((_item, destination: unknown) => {
+      if (destination === 'head') fixture.slots[0] = HELMET
+      return Promise.resolve()
+    })
+    fixture.activateEntity.mockImplementation(() => {
+      expect(fixture.slots[0]).toBe(HELMET)
+      fixture.acceptGold()
+      setTimeout(() => {
+        fixture.drop(15, 'gravel', 2, fixture.piglin.position)
+        fixture.collect(15, 2)
+      }, ADMIRE_MS)
+      return Promise.resolve()
+    })
+    expect(barter.preconditions(fixture.ctx, AT)).toEqual([])
+    const pending = fixture.run()
+    await vi.advanceTimersByTimeAsync(ADMIRE_MS + 100)
+    await expect(pending).resolves.toMatchObject({ ok: true, out: { spent: 1, items: { gravel: 2 } } })
+    expect(fixture.equip).toHaveBeenNthCalledWith(1, HELMET, 'head')
+    expect(fixture.equip).toHaveBeenNthCalledWith(2, GOLD, 'hand')
+    expect(fixture.activateEntity).toHaveBeenCalledOnce()
+  })
+
   it('rejects babies, missing gold, and targets that cannot be seen', async () => {
     const baby = setup()
     baby.piglin.metadata[0] = true

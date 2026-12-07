@@ -17,6 +17,8 @@ const TRADE_RANGE = 3
 const MAX_APPROACH_DISTANCE = 24
 const APPROACH_RANGE = 1
 const APPROACH_TIMEOUT_MS = 6_000
+// Moving armour may take three bounded Mineflayer inventory clicks.
+const ARMOUR_SWAP_BUDGET_MS = 15_000
 const CURSOR_REACH = 3.5
 const INTERACT_HEIGHT = 1
 const PICKUP_PATH_RANGES = [1, 0] as const
@@ -35,7 +37,7 @@ const ARMOUR = [
   ['feet', 'golden_boots'],
 ] as const
 const MISSING_GOLD = { need: GOLD_INGOT, count: 1 }
-const MISSING_ARMOUR = { need: 'equipped golden armour' }
+const MISSING_ARMOUR = { need: 'golden armour' }
 const MISSING_ADULT = { need: 'adult piglin within local approach range' }
 
 type Args = z.infer<typeof ArgsSchema>
@@ -81,6 +83,27 @@ function wearingGold(bot: Bot): boolean {
   )
 }
 
+function carriedGoldArmour(bot: Bot) {
+  const inventory = bot.inventory.items()
+  for (const [destination, name] of ARMOUR) {
+    const item = inventory.find((carried) => carried.name === name)
+    if (item) return { item, destination }
+  }
+}
+
+async function readyGoldArmour(bot: Bot, signal: AbortSignal): Promise<TradeFailure | null> {
+  if (wearingGold(bot)) return null
+  const armour = carriedGoldArmour(bot)
+  if (!armour) return failed('DANGER', 'The bot needs golden armour', 0)
+  if (bot.currentWindow || bot.inventory.selectedItem || bot.usingHeldItem)
+    return failed('DANGER', 'Cannot equip armour while inventory or item use is active', 0)
+  signal.throwIfAborted()
+  // Wait for the submitted inventory operation to settle before the skill releases ownership.
+  await bot.equip(armour.item, armour.destination)
+  signal.throwIfAborted()
+  return wearingGold(bot) ? null : failed('DANGER', 'Golden armour was not equipped', 0)
+}
+
 function goldCount(bot: Bot): number {
   return bot.inventory.items().reduce((count, item) => count + (item.name === GOLD_INGOT ? item.count : 0), 0)
 }
@@ -96,7 +119,7 @@ function roomForReturn(bot: Bot): boolean {
 function preconditions({ bot }: Ctx, args: Args): readonly Missing[] {
   const missing: Missing[] = []
   if (!selectedAdult(bot, args)) missing.push(MISSING_ADULT)
-  if (!wearingGold(bot)) missing.push(MISSING_ARMOUR)
+  if (!wearingGold(bot) && !carriedGoldArmour(bot)) missing.push(MISSING_ARMOUR)
   if (goldCount(bot) === 0) missing.push(MISSING_GOLD)
   if (!roomForReturn(bot)) missing.push({ need: 'inventory space for barter loot' })
   return missing
@@ -279,11 +302,13 @@ async function trade(ctx: Ctx, args: Args, signal: AbortSignal): Promise<SkillRe
   const { bot } = ctx
   const piglin = selectedAdult(bot, args)
   if (!piglin) return failed('TARGET_GONE', 'No adult piglin with that ID in local range', 0)
+  if (goldCount(bot) === 0) return failed('NO_MATERIAL', 'No gold ingot available', 0)
+  if (!roomForReturn(bot)) return failed('INVENTORY_FULL', 'No room for the barter result', 0)
+  const armourIssue = await readyGoldArmour(bot, signal)
+  if (armourIssue) return armourIssue
   const issue = targetIssue(bot, args, piglin)
   if (issue) return issue
   if (distanceTo(bot, piglin) > TRADE_RANGE) {
-    if (goldCount(bot) === 0) return failed('NO_MATERIAL', 'No gold ingot available', 0)
-    if (!roomForReturn(bot)) return failed('INVENTORY_FULL', 'No room for the barter result', 0)
     const approachIssue = await approachPiglin(bot, args, piglin, signal)
     if (approachIssue) return approachIssue
   }
@@ -293,7 +318,8 @@ async function trade(ctx: Ctx, args: Args, signal: AbortSignal): Promise<SkillRe
 function barterBudget(bot: Bot, args: Args): number {
   const piglin = selectedAdult(bot, args)
   const approach = piglin && distanceTo(bot, piglin) > TRADE_RANGE
-  return approach ? DEADLINE_MS + APPROACH_TIMEOUT_MS : DEADLINE_MS
+  const needsArmour = !wearingGold(bot) && carriedGoldArmour(bot)
+  return DEADLINE_MS + (approach ? APPROACH_TIMEOUT_MS : 0) + (needsArmour ? ARMOUR_SWAP_BUDGET_MS : 0)
 }
 
 /** Performs one gold-ingot barter with the requested adult piglin. */
