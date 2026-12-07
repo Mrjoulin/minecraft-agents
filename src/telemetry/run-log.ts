@@ -18,6 +18,8 @@ export interface RunLog {
 export interface RunLogOptions {
   readonly logDir: string
   readonly clock: Clock
+  /** File name inside `logDir`; defaults to `run-<time>.jsonl`. Scenario runs use `events.jsonl`. */
+  readonly fileName?: string
   /** Called when the log file cannot be written; the event still reaches subscribers. */
   readonly onWriteError?: (err: unknown) => void
 }
@@ -26,11 +28,16 @@ const reportWriteError = (err: unknown) => {
   process.stderr.write(`[telemetry] failed to write log: ${String(err)}\n`)
 }
 
-export function createRunLog({ logDir, clock, onWriteError = reportWriteError }: RunLogOptions): RunLog {
+export function createRunLog({
+  logDir,
+  clock,
+  fileName,
+  onWriteError = reportWriteError,
+}: RunLogOptions): RunLog {
   fs.mkdirSync(logDir, { recursive: true })
   const startedAt = clock.now()
   const runId = new Date(startedAt).toISOString().replace(/[:.]/g, '-')
-  const logFile = path.join(logDir, `run-${runId}.jsonl`)
+  const logFile = path.join(logDir, fileName ?? `run-${runId}.jsonl`)
   const emitter = new EventEmitter()
   emitter.setMaxListeners(MAX_SUBSCRIBERS)
 

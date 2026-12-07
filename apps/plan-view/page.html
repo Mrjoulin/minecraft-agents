@@ -1,0 +1,854 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Plan view</title>
+    <style>
+      :root {
+        --bg: #f4f5f7;
+        --panel: #ffffff;
+        --line: #d9dce3;
+        --text: #1b1e25;
+        --muted: #667085;
+        --accent: #2f6fed;
+        --good: #1a7f4b;
+        --bad: #c4352b;
+        --warn: #a15c07;
+        --chip: #e8ecf5;
+        --add: #e3f5ea;
+        --del: #fbe6e4;
+        --chg: #fdf2d8;
+        --mark: #fff6cc;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0f1115;
+          --panel: #171a21;
+          --line: #2a2f3b;
+          --text: #e6e8ee;
+          --muted: #8a91a3;
+          --accent: #6ea0ff;
+          --good: #5fd391;
+          --bad: #ff7b72;
+          --warn: #f0b255;
+          --chip: #232838;
+          --add: #16301f;
+          --del: #3a1d1b;
+          --chg: #38301a;
+          --mark: #3a3512;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          14px/1.45 ui-sans-serif,
+          system-ui,
+          sans-serif;
+      }
+      a {
+        color: var(--accent);
+      }
+      header.top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 8px 16px;
+        padding: 14px 16px;
+        border-bottom: 1px solid var(--line);
+        background: var(--panel);
+      }
+      header.top h1 {
+        font-size: 18px;
+        margin: 0;
+      }
+      .bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 12px;
+        padding: 10px 16px;
+        border-bottom: 1px solid var(--line);
+        background: var(--panel);
+      }
+      .bar input[type='range'] {
+        flex: 1 1 240px;
+        min-width: 160px;
+      }
+      main {
+        display: grid;
+        gap: 16px;
+        padding: 16px;
+        grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+        align-items: start;
+      }
+      @media (max-width: 960px) {
+        main {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      .wide {
+        grid-column: 1 / -1;
+      }
+      section {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 12px 14px;
+        min-width: 0;
+      }
+      section > h2 {
+        font-size: 15px;
+        margin: 0 0 8px;
+      }
+      h3 {
+        font-size: 13px;
+        margin: 12px 0 4px;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      .chip {
+        display: inline-block;
+        padding: 0 7px;
+        border-radius: 10px;
+        background: var(--chip);
+        font-size: 12px;
+        white-space: nowrap;
+      }
+      .chip.good {
+        color: var(--good);
+      }
+      .chip.bad {
+        color: var(--bad);
+      }
+      .chip.warn {
+        color: var(--warn);
+      }
+      button {
+        font: inherit;
+        color: var(--text);
+        background: var(--chip);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 2px 9px;
+        cursor: pointer;
+      }
+      button[aria-pressed='true'],
+      button.on {
+        background: var(--accent);
+        color: #fff;
+        border-color: var(--accent);
+      }
+      select {
+        font: inherit;
+        color: var(--text);
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        max-width: 100%;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+      }
+      td,
+      th {
+        text-align: left;
+        vertical-align: top;
+        padding: 3px 6px;
+        border-bottom: 1px solid var(--line);
+      }
+      ul {
+        margin: 2px 0;
+        padding-left: 18px;
+      }
+      .add {
+        background: var(--add);
+      }
+      .del {
+        background: var(--del);
+        text-decoration: line-through;
+      }
+      .chg {
+        background: var(--chg);
+      }
+      .diff li {
+        padding: 1px 4px;
+        border-radius: 4px;
+        list-style: none;
+        margin-left: -18px;
+      }
+      .board {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+        gap: 10px;
+      }
+      .col {
+        background: var(--bg);
+        border-radius: 8px;
+        padding: 8px;
+        min-width: 0;
+      }
+      .col h3 {
+        margin-top: 0;
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 8px 10px;
+        margin-bottom: 8px;
+        overflow-wrap: anywhere;
+      }
+      .card.contradicted {
+        border-color: var(--bad);
+      }
+      .card .views {
+        margin-top: 6px;
+        border-top: 1px dashed var(--line);
+      }
+      .view {
+        padding: 4px 0;
+        border-bottom: 1px dashed var(--line);
+      }
+      .view b {
+        display: inline-block;
+        min-width: 66px;
+      }
+      .view.empty {
+        color: var(--muted);
+      }
+      .gap {
+        margin-top: 4px;
+        padding: 2px 6px;
+        border-radius: 4px;
+        background: var(--chg);
+        color: var(--warn);
+        font-size: 12px;
+      }
+      .gap.contradicted {
+        background: var(--del);
+        color: var(--bad);
+      }
+      .workers {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 12px;
+      }
+      .worker {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 8px 10px;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .steps {
+        list-style: none;
+        padding: 0;
+      }
+      .steps li {
+        padding: 2px 6px;
+        border-radius: 4px;
+      }
+      .steps li.running {
+        background: var(--mark);
+        font-weight: 600;
+      }
+      .steps li.failed {
+        color: var(--bad);
+      }
+      .steps li.done,
+      .steps li.skipped {
+        color: var(--muted);
+      }
+      .timeline {
+        max-height: 520px;
+        overflow: auto;
+      }
+      .timeline .entry {
+        display: grid;
+        grid-template-columns: 48px 76px minmax(0, 1fr);
+        gap: 6px;
+        padding: 3px 0;
+        border-bottom: 1px solid var(--line);
+        overflow-wrap: anywhere;
+      }
+      .timeline .entry button {
+        padding: 0 4px;
+        font-size: 12px;
+      }
+      .empty-note {
+        color: var(--muted);
+        padding: 8px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <h1>Plan view</h1>
+      <span id="run" class="muted"></span>
+      <span id="status" class="chip">loading</span>
+      <span id="warnings" class="chip warn" hidden></span>
+      <a href="/">Mission Control</a>
+    </header>
+    <div class="bar">
+      <button id="live" type="button">Live</button>
+      <input
+        id="slider"
+        type="range"
+        min="0"
+        max="0"
+        value="0"
+        step="1"
+        aria-label="Show the plans as of this time"
+      />
+      <span id="asof" class="muted"></span>
+    </div>
+    <main>
+      <section id="strategy"></section>
+      <section id="timeline"></section>
+      <section id="board" class="wide"></section>
+      <section id="workers" class="wide"></section>
+    </main>
+    <script>
+      'use strict'
+      // Every piece of event text goes into the page through textContent (see h() below), never as HTML.
+      const RUN_ID = decodeURIComponent(location.pathname.split('/')[2] || '')
+      const BASE = `/plan/${encodeURIComponent(RUN_ID)}`
+      const REPLAY_DELAY_MS = 120
+      const COLUMNS = [
+        ['To do', ['proposed', 'assigned', 'accepted']],
+        ['Running', ['running']],
+        ['Blocked', ['blocked']],
+        ['Done', ['done']],
+        ['Failed or refused', ['failed', 'refused']],
+      ]
+      const STEP_MARK = { todo: '○', running: '▶', done: '✓', failed: '✗', skipped: '↷' }
+      const KIND_LABEL = {
+        strategy: 'strategy',
+        revision: 'revision',
+        task: 'task',
+        worker: 'plan',
+        report: 'report',
+        milestone: 'measured',
+        belief: 'belief',
+        run: 'run',
+      }
+
+      const state = {
+        model: null,
+        asOf: null, // null: follow the live log
+        strategyPick: null, // index into model.strategy; null: the newest
+        workerPick: {}, // agent -> index into that worker's history; missing: the newest
+        hidden: new Set(), // timeline kinds switched off
+        connected: false,
+      }
+
+      function h(tag, attrs, ...children) {
+        const el = document.createElement(tag)
+        for (const [key, value] of Object.entries(attrs || {})) {
+          if (value === false || value === null || value === undefined) continue
+          if (key.startsWith('on')) el.addEventListener(key.slice(2), value)
+          else if (key === 'class') el.className = value
+          else el.setAttribute(key, value === true ? '' : String(value))
+        }
+        for (const child of children.flat()) {
+          if (child === false || child === null || child === undefined) continue
+          el.append(child.nodeType ? child : document.createTextNode(String(child)))
+        }
+        return el
+      }
+      const $ = (id) => document.getElementById(id)
+      const chip = (text, cls) => h('span', { class: `chip ${cls || ''}` }, text)
+      const statusClass = (s) =>
+        ['done', 'active'].includes(s)
+          ? 'good'
+          : ['failed', 'refused', 'dropped'].includes(s)
+            ? 'bad'
+            : ['blocked'].includes(s)
+              ? 'warn'
+              : ''
+
+      function fmt(ms) {
+        const s = Math.max(0, Math.floor(ms / 1000))
+        return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+      }
+      function replace(el, ...children) {
+        el.replaceChildren(...children.flat().filter((c) => c !== false && c !== null))
+      }
+
+      // ---- diffs -------------------------------------------------------------------------------------
+      const isEmptyList = (d) => !d || (!d.added.length && !d.removed.length && !d.changed.length)
+
+      function listDiff(title, d) {
+        if (isEmptyList(d)) return null
+        return h(
+          'div',
+          {},
+          h('h3', {}, title),
+          h(
+            'ul',
+            { class: 'diff' },
+            d.added.map((i) => h('li', { class: 'add' }, `+ ${i.text}`)),
+            d.removed.map((i) => h('li', { class: 'del' }, `− ${i.text}`)),
+            d.changed.map((i) =>
+              h(
+                'li',
+                { class: 'chg' },
+                `~ ${i.text}: `,
+                i.changes.map((c) => `${c.field} ${c.from || '(none)'} → ${c.to || '(none)'}`).join('; '),
+              ),
+            ),
+          ),
+        )
+      }
+
+      function strategyDiff(diff) {
+        const parts = [
+          diff.approach &&
+            h(
+              'div',
+              {},
+              h('h3', {}, 'Approach'),
+              h('div', { class: 'del' }, diff.approach.from),
+              h('div', { class: 'add' }, diff.approach.to),
+            ),
+          listDiff('Milestones', diff.milestones),
+          listDiff('Tasks (added or changed under this version)', diff.tasks),
+          listDiff('Assumptions', diff.assumptions),
+          listDiff('Risks', diff.risks),
+        ].filter(Boolean)
+        return parts.length
+          ? parts
+          : [
+              h(
+                'div',
+                { class: 'muted' },
+                'No difference in approach, milestones, tasks, assumptions or risks.',
+              ),
+            ]
+      }
+
+      // ---- strategy ----------------------------------------------------------------------------------
+      function milestoneRow(m) {
+        const measured = m.measured
+          ? chip(`measured at game ${fmt(m.measured.gameMs)}`, 'good')
+          : chip('not measured', '')
+        return h(
+          'tr',
+          {},
+          h('td', {}, m.id),
+          h('td', {}, m.text),
+          h('td', {}, chip(m.status, statusClass(m.status))),
+          h('td', { class: 'muted' }, m.doneWhen),
+          h('td', {}, measured),
+        )
+      }
+
+      function renderStrategy(model) {
+        const box = $('strategy')
+        const versions = model.strategy
+        if (!versions.length)
+          return replace(
+            box,
+            h('h2', {}, 'Strategy'),
+            h('div', { class: 'empty-note' }, 'The commander has not written a strategy yet.'),
+          )
+        const at =
+          state.strategyPick === null
+            ? versions.length - 1
+            : Math.min(state.strategyPick, versions.length - 1)
+        const v = versions[at]
+        const picker = versions.map((x, i) =>
+          h(
+            'button',
+            {
+              type: 'button',
+              'aria-pressed': i === at,
+              title: `written at ${fmt(x.t)}`,
+              onclick: () => {
+                state.strategyPick = i === versions.length - 1 ? null : i
+                render()
+              },
+            },
+            `v${x.version}`,
+          ),
+        )
+        replace(
+          box,
+          h(
+            'h2',
+            {},
+            `Strategy, version ${v.version}`,
+            ' ',
+            at === versions.length - 1
+              ? chip('current', 'good')
+              : chip(`older, current is v${versions[versions.length - 1].version}`, 'warn'),
+          ),
+          h('div', { class: 'row' }, picker, h('span', { class: 'muted' }, `by ${v.agent}, ${fmt(v.t)}`)),
+          h('p', {}, h('b', {}, 'Goal: '), v.goal),
+          h('p', {}, h('b', {}, 'Approach: '), v.approach),
+          v.reason &&
+            h(
+              'p',
+              { class: 'chg' },
+              h('b', {}, 'Why this version: '),
+              v.reason,
+              v.reasonAt && h('span', { class: 'muted' }, ` (${v.reasonAt})`),
+            ),
+          h('h3', {}, 'Milestones'),
+          h('table', {}, h('tbody', {}, v.milestones.map(milestoneRow))),
+          v.assumptions.length > 0 && [
+            h('h3', {}, 'Assumptions'),
+            h(
+              'ul',
+              {},
+              v.assumptions.map((a) => h('li', {}, a)),
+            ),
+          ],
+          v.risks.length > 0 && [
+            h('h3', {}, 'Risks'),
+            h(
+              'ul',
+              {},
+              v.risks.map((a) => h('li', {}, a)),
+            ),
+          ],
+          h(
+            'h2',
+            { style: 'margin-top:14px' },
+            v.diff ? `Changes since v${v.diff.fromVersion}` : 'First version',
+          ),
+          v.diff ? strategyDiff(v.diff) : h('div', { class: 'muted' }, 'Nothing to compare with.'),
+        )
+      }
+
+      // ---- task board --------------------------------------------------------------------------------
+      function view(label, content, empty) {
+        return h('div', { class: `view${content ? '' : ' empty'}` }, h('b', {}, label), content || empty)
+      }
+
+      function reportedView(r) {
+        if (!r) return null
+        return [
+          chip(r.status, statusClass(r.status)),
+          ` ${r.progress} `,
+          h('span', { class: 'muted' }, `(${r.agent}, ${fmt(r.t)}${r.eta ? `, eta ${r.eta}` : ''})`),
+          r.blockers.length > 0 && h('div', { class: 'muted' }, `blockers: ${r.blockers.join('; ')}`),
+          r.needs.length > 0 && h('div', { class: 'muted' }, `needs: ${r.needs.join('; ')}`),
+          r.planChanged && h('div', { class: 'muted' }, `plan changed: ${r.planChanged}`),
+        ]
+      }
+
+      function measuredView(m) {
+        if (!m) return null
+        const verdict =
+          m.done === true ? chip('done', 'good') : m.done === false ? chip('not done', 'bad') : null
+        return [
+          verdict,
+          ` ${m.text} `,
+          h(
+            'span',
+            { class: 'muted' },
+            `(${m.scope === 'task' ? 'this task' : 'its milestone'}, ${fmt(m.t)})`,
+          ),
+        ]
+      }
+
+      function believedView(b) {
+        if (!b) return null
+        return [
+          b.status && chip(b.status, statusClass(b.status)),
+          b.text && ` ${b.text} `,
+          h('span', { class: 'muted' }, `(${b.agent}, ${fmt(b.t)})`),
+        ]
+      }
+
+      function taskCard(t) {
+        const contradicted = t.gaps.some((g) => g.kind === 'contradicted')
+        return h(
+          'div',
+          { class: `card${contradicted ? ' contradicted' : ''}` },
+          h(
+            'div',
+            { class: 'row' },
+            h('b', {}, t.id),
+            chip(t.owner),
+            chip(t.status, statusClass(t.status)),
+            h('span', { class: 'muted' }, `milestone ${t.milestone}`),
+          ),
+          h('div', {}, t.objective),
+          h('div', { class: 'muted' }, `done when: ${t.doneWhen}`),
+          (t.deadline || t.dependsOn.length > 0) &&
+            h(
+              'div',
+              { class: 'muted' },
+              [
+                t.deadline && `deadline ${t.deadline}`,
+                t.dependsOn.length > 0 && `after ${t.dependsOn.join(', ')}`,
+              ]
+                .filter(Boolean)
+                .join(' · '),
+            ),
+          h(
+            'div',
+            { class: 'views' },
+            view('Reported', reportedView(t.reported), 'no report from the owner yet'),
+            view('Measured', measuredView(t.measured), 'no measurement data'),
+            view('Believed', believedView(t.believed), 'no belief about this task'),
+          ),
+          t.gaps.map((g) => h('div', { class: `gap ${g.kind}` }, g.text)),
+        )
+      }
+
+      function renderBoard(model) {
+        const box = $('board')
+        const head = h(
+          'h2',
+          {},
+          `Task board (${model.tasks.length})`,
+          ' ',
+          h(
+            'span',
+            { class: 'muted' },
+            'reported = what the worker said · measured = Game Master, never shown to agents · believed = commander',
+          ),
+        )
+        if (!model.tasks.length)
+          return replace(box, head, h('div', { class: 'empty-note' }, 'No tasks assigned yet.'))
+        const cols = COLUMNS.map(([title, statuses]) => {
+          const cards = model.tasks.filter((t) => statuses.includes(t.status))
+          return h('div', { class: 'col' }, h('h3', {}, `${title} (${cards.length})`), cards.map(taskCard))
+        })
+        replace(box, head, h('div', { class: 'board' }, cols))
+      }
+
+      // ---- worker plans ------------------------------------------------------------------------------
+      function stepsDiff(diff) {
+        if (!diff) return h('div', { class: 'muted' }, 'First plan for this task.')
+        const parts = [
+          listDiff('Steps', diff.steps),
+          listDiff('Blockers', diff.blockers),
+          diff.eta &&
+            h('div', { class: 'chg' }, `eta ${diff.eta.from || '(none)'} → ${diff.eta.to || '(none)'}`),
+        ].filter(Boolean)
+        return parts.length ? parts : h('div', { class: 'muted' }, 'Same steps as before.')
+      }
+
+      function workerPanel(w) {
+        const n = w.history.length
+        const at = w.agent in state.workerPick ? Math.min(state.workerPick[w.agent], n - 1) : n - 1
+        const p = w.history[at]
+        const options = w.history.map((x, i) =>
+          h(
+            'option',
+            { value: i, selected: i === at },
+            `${x.task} v${x.version} at ${fmt(x.t)}${i === n - 1 ? ' (current)' : ''}`,
+          ),
+        )
+        const pick = h(
+          'select',
+          {
+            'aria-label': `${w.agent}'s plan versions`,
+            onchange: (e) => {
+              state.workerPick = { ...state.workerPick, [w.agent]: Number(e.target.value) }
+              render()
+            },
+          },
+          options,
+        )
+        return h(
+          'div',
+          { class: 'worker' },
+          h(
+            'div',
+            { class: 'row' },
+            h('b', {}, w.agent),
+            chip(`task ${p.task}`),
+            p.eta && chip(`eta ${p.eta}`),
+          ),
+          pick,
+          h(
+            'ul',
+            { class: 'steps' },
+            p.steps.map((s) => h('li', { class: s.status }, `${STEP_MARK[s.status] || '?'} ${s.do}`)),
+          ),
+          p.blockers.length > 0 && h('div', { class: 'gap' }, `blockers: ${p.blockers.join('; ')}`),
+          p.reason && h('div', { class: 'chg' }, h('b', {}, 'Why re-planned: '), p.reason),
+          h('h3', {}, 'Changes since the previous plan'),
+          stepsDiff(p.diff),
+        )
+      }
+
+      function renderWorkers(model) {
+        const head = h('h2', {}, `Worker plans (${model.workers.length})`)
+        if (!model.workers.length)
+          return replace(
+            $('workers'),
+            head,
+            h('div', { class: 'empty-note' }, 'No worker has written a plan yet.'),
+          )
+        replace($('workers'), head, h('div', { class: 'workers' }, model.workers.map(workerPanel)))
+      }
+
+      // ---- timeline ----------------------------------------------------------------------------------
+      function renderTimeline(model) {
+        const kinds = [...new Set(model.timeline.map((e) => e.kind))]
+        const filters = kinds.map((k) =>
+          h(
+            'button',
+            {
+              type: 'button',
+              'aria-pressed': !state.hidden.has(k),
+              onclick: () => {
+                state.hidden.has(k) ? state.hidden.delete(k) : state.hidden.add(k)
+                render()
+              },
+            },
+            KIND_LABEL[k] || k,
+          ),
+        )
+        const shown = model.timeline.filter((e) => !state.hidden.has(e.kind)).reverse()
+        const rows = shown.map((e) =>
+          h(
+            'div',
+            { class: 'entry' },
+            h(
+              'button',
+              { type: 'button', title: 'Show the plans as of this moment', onclick: () => setAsOf(e.t) },
+              fmt(e.t),
+            ),
+            h('span', { class: 'chip' }, KIND_LABEL[e.kind] || e.kind),
+            h('div', {}, h('b', {}, e.title), e.detail && h('div', { class: 'muted' }, e.detail)),
+          ),
+        )
+        replace(
+          $('timeline'),
+          h(
+            'h2',
+            {},
+            `Timeline (${model.timeline.length})`,
+            model.timelineDropped > 0 &&
+              h('span', { class: 'muted' }, ` · ${model.timelineDropped} older entries not shown`),
+          ),
+          h('div', { class: 'row' }, filters),
+          rows.length
+            ? h('div', { class: 'timeline' }, rows)
+            : h('div', { class: 'empty-note' }, 'Nothing yet.'),
+        )
+      }
+
+      // ---- page frame --------------------------------------------------------------------------------
+      function renderFrame(model) {
+        const slider = $('slider')
+        slider.max = String(model.endT)
+        slider.value = String(state.asOf === null ? model.endT : state.asOf)
+        $('run').textContent = `${model.runId}${model.scenario ? ` · ${model.scenario}` : ''}`
+        const status = $('status')
+        status.textContent = model.live
+          ? state.connected
+            ? 'live'
+            : 'live (not connected)'
+          : `ended: ${model.endReason}`
+        status.className = `chip ${model.live ? 'good' : ''}`
+        $('asof').textContent =
+          state.asOf === null
+            ? `following the log, ${fmt(model.endT)}`
+            : `as of ${fmt(state.asOf)} of ${fmt(model.endT)}`
+        $('live').className = state.asOf === null ? 'on' : ''
+        const warn = $('warnings')
+        warn.hidden = model.warnings.count === 0
+        warn.textContent = `${model.warnings.count} skipped`
+        warn.title = model.warnings.samples.join('\n')
+        document.title = `Plan view - ${model.runId}`
+      }
+
+      function render() {
+        const model = state.model
+        if (!model) return
+        renderFrame(model)
+        renderStrategy(model)
+        renderBoard(model)
+        renderWorkers(model)
+        renderTimeline(model)
+      }
+
+      // ---- data --------------------------------------------------------------------------------------
+      let replayTimer = null
+
+      async function fetchModel() {
+        const query = state.asOf === null ? '' : `?t=${state.asOf}`
+        const reply = await fetch(`${BASE}/api${query}`, { cache: 'no-store' })
+        if (!reply.ok) throw new Error(`HTTP ${reply.status}`)
+        state.model = await reply.json()
+        render()
+      }
+
+      function setAsOf(ms) {
+        state.asOf = ms
+        if (state.model) renderFrame(state.model)
+        clearTimeout(replayTimer)
+        replayTimer = setTimeout(() => {
+          fetchModel().catch(showError)
+        }, REPLAY_DELAY_MS)
+      }
+
+      function showError(err) {
+        const status = $('status')
+        status.textContent = `error: ${err.message}`
+        status.className = 'chip bad'
+      }
+
+      $('slider').addEventListener('input', (e) => {
+        const value = Number(e.target.value)
+        setAsOf(value >= Number(e.target.max) && state.model && state.model.live ? null : value)
+      })
+      $('live').addEventListener('click', () => setAsOf(null))
+
+      function follow() {
+        const source = new EventSource(`${BASE}/events`)
+        source.onopen = () => {
+          state.connected = true
+          if (state.model) renderFrame(state.model)
+        }
+        source.onerror = () => {
+          state.connected = false
+          if (state.model) renderFrame(state.model)
+        }
+        source.onmessage = (message) => {
+          const live = JSON.parse(message.data)
+          if (state.asOf === null) {
+            state.model = live
+            render()
+          } else if (state.model) {
+            // Replaying: keep the page where it is, only let the slider grow.
+            state.model = { ...state.model, endT: live.endT, live: live.live, endReason: live.endReason }
+            renderFrame(state.model)
+          }
+        }
+      }
+
+      fetchModel()
+        .then(() => {
+          if (state.model && state.model.live) follow()
+        })
+        .catch(showError)
+    </script>
+  </body>
+</html>
