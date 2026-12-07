@@ -1,6 +1,8 @@
 // Schemas for LLM replies. Each prompt in src/agents/prompts has one; a reply that fails is retried.
 import { z } from 'zod'
 import { DIRECTIONS, HUT_SECTIONS, WORKER_ACTIONS } from './hut.js'
+import { MISSION_ANSWERS } from './missions.js'
+import { MAX_PLAN_STEPS } from './plans.js'
 import type { Direction, HutSection, WorkerActionType } from './hut.js'
 
 const MAX_ACTION_COUNT = 16
@@ -144,3 +146,31 @@ export function commanderReviewSchema(team: readonly string[]) {
       }),
     )
 }
+
+// Worker mind 2.0 (task A3): its answer to a mission, lookups it wants, and the steps it plans.
+const WORKER_TEXT = 300
+const MAX_WORKER_LOOKUPS = 3
+
+const PlannedStepSchema = z.object({
+  do: z.string().min(1).max(WORKER_TEXT),
+  skill: z.string().min(1).max(64),
+  args: z.record(z.string(), z.unknown()).default({}),
+})
+
+export const WorkerMindReplySchema = z.object({
+  thought: z
+    .string()
+    .max(WORKER_TEXT * 2)
+    .default(''),
+  say: z.string().max(WORKER_TEXT).default(''),
+  answer: z.enum(MISSION_ANSWERS).nullable().default(null),
+  reason: z.string().max(WORKER_TEXT).nullable().default(null),
+  lookups: z
+    .array(z.object({ tool: z.string().min(1).max(64), args: z.unknown() }))
+    .max(MAX_WORKER_LOOKUPS)
+    .default([]),
+  steps: z.array(PlannedStepSchema).max(MAX_PLAN_STEPS).default([]),
+})
+
+export type WorkerMindReply = z.infer<typeof WorkerMindReplySchema>
+export type PlannedStep = z.infer<typeof PlannedStepSchema>

@@ -51,7 +51,11 @@ export function createSkillRegistry<Ctx>() {
     return skill
   }
 
-  return Object.freeze({ register, get: (name: string) => skills.get(name) })
+  return Object.freeze({
+    register,
+    get: (name: string) => skills.get(name),
+    list: (): readonly RegisteredSkill<Ctx, unknown>[] => [...skills.values()],
+  })
 }
 
 /** Registry used by the body and its skill areas. */
