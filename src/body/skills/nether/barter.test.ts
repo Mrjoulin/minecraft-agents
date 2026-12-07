@@ -185,7 +185,7 @@ describe('barter', () => {
     expect(fixture.activateEntity).not.toHaveBeenCalled()
   })
 
-  it('owns and releases its route to the dropped item on abort', async () => {
+  it('uses safe Nether movement for the dropped item and releases it on abort', async () => {
     const fixture = setup()
     fixture.pathfinder.goto.mockImplementation((goal: object) => {
       fixture.pathfinder.goal = goal
@@ -201,9 +201,12 @@ describe('barter', () => {
     const pending = fixture.run()
     await vi.advanceTimersByTimeAsync(ADMIRE_MS + 1_000)
     expect(fixture.pathfinder.goto).toHaveBeenCalledOnce()
+    expect(fixture.pathfinder.movements).toMatchObject({ canDig: false, allowParkour: false })
     fixture.controller.abort()
     await expect(pending).resolves.toMatchObject({ ok: false, code: 'CANCELLED' })
     expect(fixture.pathfinder.setGoal).toHaveBeenCalledExactlyOnceWith(null)
+    expect(fixture.pathfinder.movements).toBe(fixture.originalMovement)
+    expect(fixture.bot.listenerCount('physicsTick')).toBe(0)
   })
 
   it('waits for airborne loot and retries its latest ground position without paying again', async () => {

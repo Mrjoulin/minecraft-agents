@@ -206,25 +206,52 @@ async function waitForPayment(ctx: Ctx, before: number, signal: AbortSignal): Pr
   return false
 }
 
-async function reachDrop(ctx: Ctx, drop: Entity, range: number, signal: AbortSignal): Promise<string | null> {
+async function reachDrop(
+  bot: Bot,
+  drop: Entity,
+  range: number,
+  signal: AbortSignal,
+): Promise<TradeFailure | null> {
+  signal.throwIfAborted()
+  const finder = bot.pathfinder
+  const currentGoal = () => finder.goal
+  if (currentGoal()) return failed('NO_PATH', 'Another movement goal is already active', 0)
+  const unsafeFooting = new Error('Unsafe footing for barter loot pickup')
+  if (unsafeNetherFooting(bot)) return failed('DANGER', unsafeFooting.message, 0)
   const { x, y, z } = drop.position
   const goal = new pathfinder.goals.GoalNear(x, y, z, range)
-  // The installed pathfinder exposes this getter, although its declaration omits it.
-  const finder = ctx.bot.pathfinder as Bot['pathfinder'] & { readonly goal: typeof goal | null }
-  const deadline = new AbortController()
+  const previous = finder.movements
+  const safe = netherMovements(bot)
+  const interrupt = new AbortController()
+  const inspect = () => {
+    if (unsafeNetherFooting(bot)) interrupt.abort(unsafeFooting)
+  }
   const timer = setTimeout(() => {
-    deadline.abort()
+    interrupt.abort(new Error(`Path timed out after ${PICKUP_PATH_MS} ms`))
   }, PICKUP_PATH_MS)
   try {
-    await abortable(AbortSignal.any([signal, deadline.signal]), () => finder.goto(goal))
+    finder.setMovements(safe)
+    bot.on('physicsTick', inspect)
+    await abortable(AbortSignal.any([signal, interrupt.signal]), () => {
+      if (currentGoal() || finder.movements !== safe) throw new Error('Movement changed before loot pickup')
+      return finder.goto(goal)
+    })
+    inspect()
+    interrupt.signal.throwIfAborted()
     return null
   } catch (error) {
     if (signal.aborted) throw error
-    const reason = deadline.signal.aborted ? `Path timed out after ${PICKUP_PATH_MS} ms` : errorMessage(error)
-    return `Could not reach barter loot at (${x}, ${y}, ${z}) with range ${range}: ${reason}`
+    if (error === unsafeFooting) return failed('DANGER', unsafeFooting.message, 0)
+    return failed(
+      'NO_PATH',
+      `Could not reach barter loot at (${x}, ${y}, ${z}) with range ${range}: ${errorMessage(error)}`,
+      0,
+    )
   } finally {
     clearTimeout(timer)
-    if (finder.goal === goal) finder.setGoal(null)
+    bot.removeListener('physicsTick', inspect)
+    if (currentGoal() === goal) finder.setGoal(null)
+    if (finder.movements === safe) finder.setMovements(previous)
   }
 }
 
@@ -236,19 +263,19 @@ async function collectReturn(
 ): Promise<SkillResult<Receipt>> {
   const hasReceipt = () => observer.received.size > 0
   let attempt = 0
-  let pathFailure: string | null = null
+  let pathFailure: TradeFailure | null = null
   while (!hasReceipt()) {
     signal.throwIfAborted()
     const drop = observer.nearestDrop()
     if (!drop) {
-      if (pathFailure) return failed('NO_PATH', pathFailure, 0)
+      if (pathFailure) return pathFailure
       if (!piglin.isValid) return failed('TARGET_GONE', 'Piglin left before dropping a return', 0)
       await abortable(signal, () => ctx.clock.sleep(POLL_MS))
       continue
     }
     const range = PICKUP_PATH_RANGES[attempt]
     if (range === undefined) {
-      if (pathFailure) return failed('NO_PATH', pathFailure, 0)
+      if (pathFailure) return pathFailure
       return failed('TIMEOUT', `No pickup observed for barter loot at ${drop.position.toString()}`, 0)
     }
     // The drop spawns above the ground and may land in a different block or be picked up automatically.
@@ -256,10 +283,11 @@ async function collectReturn(
     if (hasReceipt()) break
     const settled = observer.nearestDrop()
     if (!settled) continue
-    pathFailure = await reachDrop(ctx, settled, range, signal)
+    pathFailure = await reachDrop(ctx.bot, settled, range, signal)
     attempt += 1
     // A pickup packet can arrive while the pathfinder is finishing.
     if (hasReceipt()) break
+    if (pathFailure && !pathFailure.ok && pathFailure.code === 'DANGER') return pathFailure
     await abortable(signal, () => ctx.clock.sleep(PICKUP_SETTLE_MS))
   }
   return succeeded({ spent: 1, items: Object.freeze(Object.fromEntries(observer.received)) }, 0)
