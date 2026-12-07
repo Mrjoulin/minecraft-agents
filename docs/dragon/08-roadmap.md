@@ -21,8 +21,10 @@ Loads use S = 0.5, M = 1 and L = 2 person-weeks; 12 weeks per person leaves 2–
 S0 spikes are led by lane 3, but lanes 2 and 4 take one spike each in week 1 so more of the team
 learns the tooling early.
 
-P0–P3, K1 and S0 are done. The briefs for the remaining tasks, one per lane, with folder ownership,
-stubs and merge rules, are in [docs/team/](../team/README.md).
+Progress and the re-plan after the first merge review (2026-12-07) are in
+[docs/STATUS.md](../STATUS.md): lane 1 and most of lane 5 are done ahead of the sprint plan, lane 3 has
+most of its skills merged, and lanes 2 and 4 are now on the critical path. The briefs for each lane,
+with folder ownership, stubs and merge rules, are in [docs/team/](../team/README.md).
 
 ## 8.2 Sprint plan
 

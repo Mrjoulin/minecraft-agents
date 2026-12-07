@@ -12,8 +12,9 @@ order. All five start on the same day.
 | 4    | [Minds and coordination](lane-4-minds.md)            | Artem    | A2, K4, A1, A3, A5, A6, E2  |
 | 5    | [Planning and results](lane-5-planning-results.md)   | Yaroslav | K2, K3, S4, A4, E3, E4, E5  |
 
-Already done (PRs #6–#11): P0, P1 contracts, P2 RCON, P3 LLM gateway, K1 fact tools, S0 spikes,
-game mechanics notes. The lanes match [roadmap §8.1](../dragon/08-roadmap.md#81-lanes-and-people).
+**Where things stand:** [docs/STATUS.md](../STATUS.md) lists what each lane has finished, what
+is merged but not yet measured, what has not started, and the updated plan. The issue list is the
+live to-do list; filter it by your lane's label.
 
 Why lanes and not "everyone builds a whole system": five copies of commander, workers and skills
 cannot be merged. Lanes can run at the same time because tasks depend on the shared types in
