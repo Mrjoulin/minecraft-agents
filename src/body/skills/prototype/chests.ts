@@ -6,15 +6,17 @@ const DEPOSIT_ATTEMPTS = 3
 const NEAR_CHEST_BLOCKS = 3.5
 const REACH_CHEST_BLOCKS = 4.5
 
+const distanceToChest = (ctx: BodyContext, chestPos: Position) =>
+  ctx.bot.entity.position.distanceTo(toVec3(chestPos))
+
 async function openChest(ctx: BodyContext, chestPos: Position) {
   ctx.signal?.throwIfAborted()
+  // Mineflayer waits for the server to open a window. An out-of-reach use never opens one.
+  if (distanceToChest(ctx, chestPos) > REACH_CHEST_BLOCKS) return null
   const block = ctx.bot.blockAt(toVec3(chestPos))
   if (block?.name !== 'chest') return null
   return ctx.bot.openContainer(block)
 }
-
-const distanceToChest = (ctx: BodyContext, chestPos: Position) =>
-  ctx.bot.entity.position.distanceTo(toVec3(chestPos))
 
 export async function depositToChest(
   ctx: BodyContext,
@@ -29,7 +31,6 @@ export async function depositToChest(
   ) {
     await goNear(ctx, chestPos, 2)
   }
-  if (distanceToChest(ctx, chestPos) > REACH_CHEST_BLOCKS) return 0
   const chest = await openChest(ctx, chestPos)
   if (!chest) return 0
   let deposited = 0
@@ -56,7 +57,6 @@ export async function withdrawFromChest(
 ): Promise<number> {
   if (count <= 0) return 0
   await goNear(ctx, chestPos, 2)
-  if (distanceToChest(ctx, chestPos) > REACH_CHEST_BLOCKS) return 0
   const chest = await openChest(ctx, chestPos)
   if (!chest) return 0
   let taken = 0
