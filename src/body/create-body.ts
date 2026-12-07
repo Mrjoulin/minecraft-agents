@@ -1,8 +1,16 @@
 // Builds the Body an agent's mind receives. The raw bot stays with the wiring code (viewer, Game Master).
 import type { Bot } from 'mineflayer'
-import { failed, type Body, type RecordEvent, type SkillResult } from '../contracts/index.js'
+import {
+  failed,
+  type Body,
+  type RecordEvent,
+  type SkillHooks,
+  type SkillInfo,
+  type SkillResult,
+} from '../contracts/index.js'
 import type { Clock } from '../runtime/index.js'
 import { connectBot, type ServerAddress } from './connection.js'
+import { argsSchemaOf } from './args-schema.js'
 import { countItems, toPosition, type BodyContext } from './context.js'
 import { createSkillExecutor, type SkillRunOptions } from './executor.js'
 import { createSkillRegistry, type RegisteredSkill } from './skill-registry.js'
@@ -31,11 +39,19 @@ import { registerFoodSkills } from './skills/food/index.js'
 import { registerNavigationSkills } from './skills/navigation/index.js'
 import { registerMiningSkills } from './skills/mining/index.js'
 
+/** What a persona hook factory may look at: the finished body and the names of nearby entities. */
+export interface HookWorld {
+  readonly body: Body
+  readonly entityName: (id: number) => string | null
+}
+
 export interface BodyDeps {
   readonly server: ServerAddress
   readonly record: RecordEvent
   readonly clock: Clock
   readonly endCrystalAccess?: EndCrystalAccess
+  /** Builds this body's persona hooks once the body exists; omitted means no persona. */
+  readonly hooks?: (world: HookWorld) => SkillHooks | null
 }
 
 export interface BotBody {
@@ -44,14 +60,15 @@ export interface BotBody {
   readonly ready: Promise<Bot>
   /** Tells a scenario adapter whether a named skill can be invoked. */
   readonly hasSkill: (name: string) => boolean
+  /** Every registered skill with its description and argument schema (`skillPortOf` turns it into a SkillPort). */
+  readonly listSkills: () => readonly SkillInfo[]
+  /** Expected duration of a call in seconds, or null when the skill or arguments are unknown or it has none. */
+  readonly estimateSkill: (name: string, args: unknown) => { readonly seconds: number } | null
   executeSkill(name: string, args: unknown, options?: SkillRunOptions): Promise<SkillResult<unknown>>
 }
 
-function createBodySkills(
-  ctx: BodyContext,
-  name: string,
-  deps: Pick<BodyDeps, 'server' | 'endCrystalAccess'>,
-) {
+/** Registers every skill area on a fresh registry; returns it with the prototype skills the Body uses. */
+function registerAllSkills(ctx: BodyContext, deps: Pick<BodyDeps, 'server' | 'endCrystalAccess'>) {
   const registry = createSkillRegistry<BodyContext>()
   const prototype = registerPrototypeSkills(registry)
   registry.register(eatSkill)
@@ -67,16 +84,40 @@ function createBodySkills(
   registerFoodSkills(registry)
   registerNavigationSkills(registry)
   registerMiningSkills(registry)
+  return { registry, prototype }
+}
+
+function createBodySkills(
+  ctx: BodyContext,
+  name: string,
+  deps: Pick<BodyDeps, 'server' | 'endCrystalAccess'>,
+  hooks: () => SkillHooks | null,
+) {
+  const { registry, prototype } = registerAllSkills(ctx, deps)
   const executor = createSkillExecutor({
     agent: name,
     clock: ctx.clock,
     record: ctx.record,
     context: (reportProgress) => ({ ...ctx, reportProgress }),
+    hooks,
   })
 
   async function executeSkill(name: string, args: unknown, options?: SkillRunOptions) {
     const skill = registry.get(name)
     return skill ? executor.run(skill, args, options) : failed('INTERNAL', `Unknown skill: ${name}`, 0)
+  }
+
+  function listSkills(): readonly SkillInfo[] {
+    return registry.list().map((skill) => ({
+      name: skill.name,
+      description: skill.description,
+      args: argsSchemaOf(skill.args),
+    }))
+  }
+
+  function estimateSkill(name: string, args: unknown): { readonly seconds: number } | null {
+    const prepared = registry.get(name)?.prepare(args)
+    return prepared?.success ? (prepared.data.estimate?.(ctx) ?? null) : null
   }
 
   async function runLegacy<Out>(skill: RegisteredSkill<BodyContext, Out>, args: unknown, fallback: Out) {
@@ -86,7 +127,14 @@ function createBodySkills(
     return fallback
   }
 
-  return { prototype, executeSkill, runLegacy, hasSkill: (name: string) => registry.get(name) !== undefined }
+  return {
+    prototype,
+    executeSkill,
+    runLegacy,
+    listSkills,
+    estimateSkill,
+    hasSkill: (name: string) => registry.get(name) !== undefined,
+  }
 }
 
 function bodyFor(
@@ -145,6 +193,7 @@ export function createBotBody(name: string, deps: BodyDeps): BotBody {
   const { server, record, clock } = deps
   const { bot, ready } = connectBot(name, server)
   let lastError = 'unknown'
+  let hooks: SkillHooks | null = null
   const ctx: BodyContext = Object.freeze({
     bot,
     record,
@@ -152,13 +201,25 @@ export function createBotBody(name: string, deps: BodyDeps): BotBody {
     onPathError: (message: string) => {
       lastError = message
     },
+    // Read on every skill start: the hooks need the body, which is built after the context.
+    get hooks() {
+      return hooks
+    },
   })
-  const skills = createBodySkills(ctx, name, deps)
+  const skills = createBodySkills(ctx, name, deps, () => hooks)
+  const body = bodyFor(ctx, skills, name, () => lastError)
+  hooks =
+    deps.hooks?.({
+      body,
+      entityName: (id) => (bot.entities as Partial<Record<number, { name?: string }>>)[id]?.name ?? null,
+    }) ?? null
   return Object.freeze({
-    body: bodyFor(ctx, skills, name, () => lastError),
+    body,
     bot,
     ready,
     hasSkill: skills.hasSkill,
+    listSkills: skills.listSkills,
+    estimateSkill: skills.estimateSkill,
     executeSkill: skills.executeSkill,
   })
 }
