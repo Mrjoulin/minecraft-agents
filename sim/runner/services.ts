@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { systemClock } from '../../src/runtime/index.js'
 import { connectBotAgents } from './agents.js'
 import { cloneFolder } from './clone-folder.js'
-import { unavailableSkillInvokerFactory } from './skill-invoker.js'
+import { connectedSkillInvokerFactory } from './skill-invoker.js'
 import { startServerProcess } from './server-process.js'
 import type { AgentStateStore, Measurer, RunServices, TeamLauncher } from './types.js'
 
@@ -40,6 +40,6 @@ export function createDefaultServices(): RunServices {
     teamLauncher: unavailableTeamLauncher,
     measurer: silentMeasurer,
     agentState: noAgentState,
-    createSkillInvoker: unavailableSkillInvokerFactory,
+    createSkillInvoker: connectedSkillInvokerFactory,
   })
 }
