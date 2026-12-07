@@ -9,8 +9,8 @@ import {
 } from '../../../contracts/index.js'
 import { errorMessage } from '../../../runtime/index.js'
 import type { BodyContext } from '../../context.js'
-import { barterMovements, unsafeBarterFooting } from './barter-movement.js'
 import { observeBarter } from './barter-observation.js'
+import { netherMovements, unsafeNetherFooting } from './nether-movement.js'
 
 const ArgsSchema = z.object({ piglinId: z.number().int().positive() })
 const TRADE_RANGE = 3
@@ -134,21 +134,21 @@ async function approachPiglin(
   signal: AbortSignal,
 ): Promise<TradeFailure | null> {
   if (!hasSightline(bot, piglin)) return failed('NO_PATH', 'Piglin is obscured', 0)
-  if (unsafeBarterFooting(bot)) return failed('DANGER', 'Unsafe footing for piglin approach', 0)
+  if (unsafeNetherFooting(bot)) return failed('DANGER', 'Unsafe footing for piglin approach', 0)
   const finder = bot.pathfinder
   const currentGoal = () => finder.goal
   if (currentGoal()) return failed('NO_PATH', 'Another movement goal is already active', 0)
   const { x, y, z } = piglin.position
   const goal = new pathfinder.goals.GoalNear(x, y, z, APPROACH_RANGE)
   const previous = finder.movements
-  const safe = barterMovements(bot)
+  const safe = netherMovements(bot)
   const interrupt = new AbortController()
   const state: { issue: TradeFailure | null } = { issue: null }
   const inspect = () => {
     if (interrupt.signal.aborted) return
     state.issue =
       targetIssue(bot, args, piglin) ??
-      (unsafeBarterFooting(bot) ? failed('DANGER', 'Unsafe footing during piglin approach', 0) : null)
+      (unsafeNetherFooting(bot) ? failed('DANGER', 'Unsafe footing during piglin approach', 0) : null)
     if (state.issue) interrupt.abort()
   }
   const timer = setTimeout(() => {

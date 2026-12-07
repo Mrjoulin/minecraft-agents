@@ -1,7 +1,8 @@
+import minecraftData from 'minecraft-data'
 import { Vec3 } from 'vec3'
 import { describe, expect, it, vi } from 'vitest'
 import type { Block, BodyContext } from '../../context.js'
-import { findFortress, type FortressSearchContext } from './find-fortress.js'
+import { findFortress, findFortressSkill, type FortressSearchContext } from './find-fortress.js'
 
 type Bot = BodyContext['bot']
 
@@ -50,6 +51,52 @@ function context(blocks: readonly Block[] = []) {
 }
 
 describe('find_fortress', () => {
+  it('scouts west through the real body adapter and restores its owned pathfinder state', async () => {
+    const wall = brickWall().map(({ name, position }) =>
+      block(name, -25 - position.x, position.y, position.z),
+    )
+    const { bot } = context(wall)
+    bot.entity.yaw = Math.PI / 2
+    const original = { canDig: true }
+    const finder = {
+      goal: null as object | null,
+      movements: original,
+      setGoal(next: object | null) {
+        finder.goal = next
+      },
+      setMovements(next: typeof original) {
+        finder.movements = next
+      },
+      goto: vi.fn((goal: { x: number; y: number; z: number }) => {
+        expect(finder.movements).toMatchObject({ canDig: false, allowParkour: false, scafoldingBlocks: [] })
+        finder.goal = goal
+        bot.entity.position.set(goal.x, goal.y, goal.z)
+        return Promise.resolve()
+      }),
+    }
+    const body = {
+      ...bot,
+      registry: minecraftData('1.21.4'),
+      pathfinder: finder,
+      blockAt: (position: Vec3) =>
+        bot.blockAt(position) ?? block('netherrack', position.x, position.y, position.z),
+    }
+    const ctx: BodyContext = {
+      bot: body as unknown as Bot,
+      clock: { now: () => 10, sleep: vi.fn() },
+      record: vi.fn(),
+      onPathError: vi.fn(),
+    }
+
+    await expect(findFortressSkill.run(ctx, {}, new AbortController().signal)).resolves.toMatchObject({
+      ok: true,
+      out: { position: { x: -25, y: 64, z: 4 } },
+    })
+    expect(finder.goto).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ x: -8, y: 64, z: 0 }))
+    expect(finder.goal).toBeNull()
+    expect(finder.movements).toBe(original)
+  })
+
   it('reports the nearest regular brick and supporting evidence in a visible structure', async () => {
     const { ctx, moveTo } = context([
       block('nether_bricks', 0, 64, 2),

@@ -3,7 +3,14 @@ import { failed, succeeded, type SkillSpec, type SkillResult } from '../../../co
 import { errorMessage, offset, type Clock, type Position } from '../../../runtime/index.js'
 import type { BodyContext } from '../../context.js'
 import { observeFortress, type FortressClue, type FortressObserver } from './fortress-observation.js'
+import { createFortressMovement } from './nether-movement.js'
 
+const CARDINALS = {
+  north: { x: 0, z: -1 },
+  south: { x: 0, z: 1 },
+  east: { x: 1, z: 0 },
+  west: { x: -1, z: 0 },
+} as const
 const ArgsSchema = z.strictObject({ direction: z.enum(['north', 'south']).optional() })
 const MAX_SCOUT_STEPS = 3
 const SCOUT_STEP_BLOCKS = 8
@@ -63,11 +70,13 @@ async function scoutStep(
   }
 }
 
-function scoutDirection({ direction }: Args, yaw: number): number {
-  if (direction === 'north') return -1
-  if (direction === 'south') return 1
-  // Mineflayer's yaw uses facing north as zero.
-  return Math.cos(yaw) >= 0 ? -1 : 1
+function scoutDirection({ direction }: Args, yaw: number) {
+  if (direction) return CARDINALS[direction]
+  // Mineflayer's horizontal view direction is (-sin(yaw), -cos(yaw)).
+  const x = -Math.sin(yaw)
+  const z = -Math.cos(yaw)
+  if (Math.abs(x) > Math.abs(z)) return x < 0 ? CARDINALS.west : CARDINALS.east
+  return z < 0 ? CARDINALS.north : CARDINALS.south
 }
 
 async function search(
@@ -88,10 +97,19 @@ async function search(
     if (clue) return succeeded(clue, 0)
     if (blocked) return failed('NO_PATH', 'No safe path to the next scouting point', 0)
     if (step === MAX_SCOUT_STEPS) break
-    const target = offset(origin, 0, 0, direction * (step + 1) * SCOUT_STEP_BLOCKS)
+    const travel = (step + 1) * SCOUT_STEP_BLOCKS
+    const target = offset(origin, direction.x * travel, 0, direction.z * travel)
     blocked = !(await scoutStep(movement, target, signal))
   }
   return failed('TARGET_GONE', 'No fortress clue in the local views searched', 0)
+}
+
+function needsNether({ bot }: Pick<FortressSearchContext, 'bot'>) {
+  return bot.game.dimension === NETHER ? [] : [{ need: 'Nether' }]
+}
+
+function estimate() {
+  return { seconds: (MAX_SCOUT_STEPS * STEP_TIMEOUT_MS) / MS_PER_SECOND }
 }
 
 /** Scans for visible fortress clues and makes a bounded local reconnaissance walk. */
@@ -99,8 +117,8 @@ export const findFortress: SkillSpec<FortressSearchContext, Args, FortressClue> 
   name: 'find_fortress',
   description: 'Look for visible signs of a Nether fortress near you.',
   args: ArgsSchema,
-  preconditions: ({ bot }) => (bot.game.dimension === NETHER ? [] : [{ need: 'Nether' }]),
-  estimate: () => ({ seconds: (MAX_SCOUT_STEPS * STEP_TIMEOUT_MS) / MS_PER_SECOND }),
+  preconditions: needsNether,
+  estimate,
   async run(ctx, args, signal) {
     const started = ctx.clock.now()
     const took = () => ctx.clock.now() - started
@@ -112,4 +130,13 @@ export const findFortress: SkillSpec<FortressSearchContext, Args, FortressClue> 
       return failed(error instanceof ScoutTimeout ? 'TIMEOUT' : 'INTERNAL', errorMessage(error), took())
     }
   },
+}
+
+/** Body registration for the same scout with local Mineflayer movement. */
+export const findFortressSkill: SkillSpec<BodyContext, Args, FortressClue> = {
+  ...findFortress,
+  preconditions: needsNether,
+  estimate,
+  run: ({ bot, clock }, args, signal) =>
+    findFortress.run({ bot, clock, movement: createFortressMovement(bot) }, args, signal),
 }
