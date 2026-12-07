@@ -70,7 +70,8 @@ export function createMemoryStore(options: MemoryStoreOptions): MemoryStore {
   const { file, clock, decay = DEFAULT_DECAY, retention = DEFAULT_RETENTION } = options
   const agent = agentNameOf(file, options.agent)
   const db = openDatabase(file)
-  const now = () => clock.now()
+  // Rows store whole milliseconds; simulated clocks (SimBody) can return fractions.
+  const now = () => Math.round(clock.now())
   const points = createWorldPointRepo(db, now)
   const episodes = createEpisodeRepo(db, now, retention)
   const social = createSocialRepo(db, now, retention)

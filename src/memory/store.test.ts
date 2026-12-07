@@ -303,3 +303,18 @@ describe('persistence and isolation', () => {
     expect(a.agent).toBe('memory')
   })
 })
+
+describe('simulated clocks', () => {
+  it('stores whole milliseconds when the clock returns fractions', () => {
+    const store = createMemoryStore({
+      file: ':memory:',
+      clock: { now: () => 1234.567, sleep: () => Promise.resolve() },
+    })
+    opened.push(store)
+    store.episodes.append({ kind: 'note', summary: 'at a fractional time' })
+    store.social.log({ agent: 'Odo', kind: 'heard', text: 'hi' })
+    store.points.remember({ name: 'camp', kind: 'camp', x: 0, y: 64, z: 0 })
+    expect(store.episodes.query()[0]?.at).toBe(1235)
+    expect(store.snapshot().text).toMatch(/at a fractional time/)
+  })
+})
