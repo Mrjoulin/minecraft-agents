@@ -8,6 +8,7 @@ import {
 } from '../../../contracts/index.js'
 import { errorMessage, position, type Position } from '../../../runtime/index.js'
 import { toPosition, type BodyContext } from '../../context.js'
+import { isUsingHeldItem } from '../ranged/index.js'
 import {
   avoidsDragonBreath,
   chooseBreathRetreat,
@@ -267,6 +268,8 @@ async function advanceEncounter(
     if (destination) return outsideDanger((active) => approach(encounter, { from, to: destination }, active))
     if (supported(from)) return
   } else if (supported(from)) {
+    // A meal can finish before the server publishes the cleared hand-use metadata.
+    if (isUsingHeldItem(ctx.bot)) return
     return outsideDanger((active) => actions.attack(ctx, { dragonId: target.id }, active))
   }
   return failed('DANGER', 'No verified End footing for the selected action', 0)

@@ -1,8 +1,9 @@
 // Skill scenario (S12, first half): destroy every end crystal from the arrival platform with the End kit.
-import type { ScenarioPredicate } from '../../../../src/contracts/index.js'
+import type { Body, ScenarioPredicate } from '../../../../src/contracts/index.js'
 import type { ServerConsole } from '../../../../src/gm/index.js'
 import type { SkillScenarioContext } from '../../../runner/index.js'
 import { markerReached, markPassed, nearestEntityId, skillScenario } from '../../../suite/index.js'
+import { position, type Position } from '../../../../src/runtime/index.js'
 
 const BREAKER = 'Breaker'
 const END = 'minecraft:the_end'
@@ -11,6 +12,10 @@ const CRYSTAL = 'end_crystal'
 const DRAGON = 'ender_dragon'
 const MAX_CALLS = 12
 const SIGHT_BLOCKS = 120
+const MAX_VIEW_MOVES = 8
+const VIEW_STEP_RANGES = [8, 6, 4, 2] as const
+const VIEW_STEP_OFFSETS = [0, -2, 2] as const
+const MAX_VIEW_STEP_RISE = 8
 const CHUNK_SIZE = 16
 const ARENA_RADIUS = 3 * CHUNK_SIZE
 const ARENA_MAX = ARENA_RADIUS - 1
@@ -18,6 +23,11 @@ const ARENA_LOAD_MS = 5_000
 const ARENA_POLL_MS = 100
 const GAME_TIME_REPLY = /^The time is \d+$/
 const END_RULES = { mobs: true, daylightCycle: false, time: 'day' } as const
+const MAX_ROUTE_COLUMNS = 64
+const AIR = /^(?:air|cave_air|void_air)$/
+const END_STONE = /^end_stone$/
+const COBBLESTONE = /^cobblestone$/
+const PLATFORM_OR_BRIDGE = /^(?:obsidian|cobblestone)$/
 
 type EndTarget = typeof CRYSTAL | typeof DRAGON
 
@@ -27,7 +37,7 @@ export const endMarkerReached: ScenarioPredicate = (view) => view.team.deaths ==
 export default skillScenario({
   id: 'destroy-crystals',
   phase: 'm8',
-  skills: ['destroy_crystal', 'pillar_up', 'shoot'],
+  skills: ['go_to', 'bridge', 'destroy_crystal', 'pillar_up', 'shoot'],
   agents: [{ name: BREAKER, at: 'end-arrival', kit: 'end-team' }],
   rules: END_RULES,
   fixtures: [loadEndArena],
@@ -132,6 +142,164 @@ async function assertEndAbsence(rcon: ServerConsole, target: EndTarget): Promise
   }
 }
 
+interface Crossing {
+  readonly edge: Position
+  readonly landing: Position
+  readonly length: number
+}
+
+function cell(at: Position): Position {
+  return position(Math.floor(at.x), Math.floor(at.y), Math.floor(at.z))
+}
+
+function below(at: Position): Position {
+  return position(at.x, at.y - 1, at.z)
+}
+
+function coordinates(at: Position): string {
+  return `${at.x} ${at.y} ${at.z}`
+}
+
+function confirmHeadroom(body: Body, at: Position): void {
+  if (!body.isBuilt(at, AIR) || !body.isBuilt(position(at.x, at.y + 1, at.z), AIR))
+    throw new Error(`No locally verified headroom for the End crossing at ${coordinates(at)}`)
+}
+
+function findCrossing(body: Body, start: Position): Crossing {
+  confirmHeadroom(body, start)
+  if (body.isBuilt(below(start), END_STONE)) return { edge: start, landing: start, length: 0 }
+  if (!body.isBuilt(below(start), PLATFORM_OR_BRIDGE))
+    throw new Error(`No locally verified arrival platform under ${coordinates(start)}`)
+
+  let edge = start
+  let length = 0
+  // The vanilla arrival platform is east of the island. Bridge only the observed level air span.
+  for (let distance = 1; distance <= MAX_ROUTE_COLUMNS; distance++) {
+    const feet = position(start.x - distance, start.y, start.z)
+    confirmHeadroom(body, feet)
+    const floor = below(feet)
+    if (body.isBuilt(floor, END_STONE)) return { edge, landing: feet, length }
+    if (body.isBuilt(floor, AIR)) length++
+    else if (length === 0 && body.isBuilt(floor, PLATFORM_OR_BRIDGE)) edge = feet
+    else throw new Error(`Cannot verify an air-only bridge span at ${coordinates(floor)}`)
+  }
+  throw new Error(`No locally observed level End stone landing west of ${coordinates(start)}`)
+}
+
+function isAt(body: Body, expected: Position): boolean {
+  const at = body.position()
+  if (!at) return false
+  const feet = cell(at)
+  return feet.x === expected.x && feet.y === expected.y && feet.z === expected.z
+}
+
+async function walkTo(
+  ctx: SkillScenarioContext,
+  agent: string,
+  body: Body,
+  target: Position,
+): Promise<boolean> {
+  if (isAt(body, target)) return true
+  const result = await ctx.invokeSkill(agent, 'go_to', { position: target, range: 0 })
+  if (ctx.signal.aborted) return false
+  if (!result.ok)
+    throw new Error(`End arrival walk to ${coordinates(target)} failed with ${result.code}. ${result.detail}`)
+  if (!isAt(body, target)) throw new Error(`Could not verify End arrival walk to ${coordinates(target)}`)
+  return true
+}
+
+async function buildCrossing(
+  ctx: SkillScenarioContext,
+  agent: string,
+  body: Body,
+  { edge, length }: Crossing,
+): Promise<boolean> {
+  const cancelled = () => ctx.signal.aborted
+  if (!(await walkTo(ctx, agent, body, edge)) || cancelled()) return false
+  const result = await ctx.invokeSkill(agent, 'bridge', { direction: 'west', lengthBlocks: length })
+  if (cancelled()) return false
+  if (!result.ok)
+    throw new Error(`End arrival bridge of ${length} blocks failed with ${result.code}. ${result.detail}`)
+  const end = position(edge.x - length, edge.y, edge.z)
+  if (!isAt(body, end) || !body.isBuilt(below(end), COBBLESTONE))
+    throw new Error(`Could not verify the west end of the arrival bridge at ${coordinates(end)}`)
+  return true
+}
+
+/** Crosses the observed arrival platform gap through the registered body skills. */
+async function crossEndArrival(ctx: SkillScenarioContext, agent: string, body: Body): Promise<boolean> {
+  if (ctx.signal.aborted) return false
+  const start = body.position()
+  if (!start) throw new Error('No locally observed position at the End arrival')
+  const crossing = findCrossing(body, cell(start))
+  const { landing, length } = crossing
+  if (length > 0) {
+    const blocks = body.count(COBBLESTONE)
+    if (blocks < length)
+      throw new Error(`End arrival bridge needs ${length} cobblestone and the bot carries ${blocks}`)
+    ctx.record('gm', { text: `End arrival crossing: ${length} blocks to ${coordinates(landing)}.` })
+    if (!(await buildCrossing(ctx, agent, body, crossing))) return false
+  }
+  if (!(await walkTo(ctx, agent, body, landing))) return false
+  if (!body.isBuilt(below(landing), END_STONE))
+    throw new Error(`Could not verify End stone beneath the landing at ${coordinates(landing)}`)
+  return true
+}
+
+function findEndStoneStance(body: Body, x: number, z: number, fromY: number): Position | undefined {
+  for (let y = fromY + MAX_VIEW_STEP_RISE; y >= fromY - 1; y--) {
+    const feet = position(x, y, z)
+    if (
+      body.isBuilt(below(feet), END_STONE) &&
+      body.isBuilt(feet, AIR) &&
+      body.isBuilt(position(x, y + 1, z), AIR)
+    )
+      return feet
+  }
+}
+
+function findInwardStance(body: Body, from: Position): Position | undefined {
+  const { x, y, z } = cell(from)
+  const centerX = x + 0.5
+  const centerZ = z + 0.5
+  const distance = Math.hypot(centerX, centerZ)
+  const inwardX = -centerX / distance
+  const inwardZ = -centerZ / distance
+  for (const range of VIEW_STEP_RANGES) {
+    if (range > distance) continue
+    for (const offset of VIEW_STEP_OFFSETS) {
+      const nextX = Math.floor(centerX + inwardX * range - inwardZ * offset)
+      const nextZ = Math.floor(centerZ + inwardZ * range + inwardX * offset)
+      if (Math.hypot(nextX + 0.5, nextZ + 0.5) >= distance) continue
+      const stance = findEndStoneStance(body, nextX, nextZ, y)
+      if (stance) return stance
+    }
+  }
+}
+
+async function moveInwardForView(
+  ctx: SkillScenarioContext,
+  agent: string,
+  body: Body,
+  reason: string,
+): Promise<boolean> {
+  const from = body.position()
+  if (!from) throw new Error('No observed position for the End crystal search')
+  const stance = findInwardStance(body, from)
+  if (!stance)
+    throw new Error(`${reason}. No locally observed inward End stone stance from ${coordinates(cell(from))}`)
+  ctx.record('gm', { text: `${reason}. Searching for a crystal view from ${coordinates(stance)}.` })
+  const result = await ctx.invokeSkill(agent, 'go_to', { position: stance, range: 0 })
+  if (ctx.signal.aborted) return false
+  if (!result.ok)
+    throw new Error(
+      `End crystal search walk to ${coordinates(stance)} failed with ${result.code}. ${result.detail}`,
+    )
+  if (!isAt(body, stance) || !body.isBuilt(below(stance), END_STONE))
+    throw new Error(`Could not verify arrival at the End crystal search stance ${coordinates(stance)}`)
+  return true
+}
+
 export async function clearEncounterCrystals(ctx: SkillScenarioContext, agent: string): Promise<boolean> {
   const { agents, invokeSkill, rcon, signal } = ctx
   if (!(await checkEndParticipant(ctx, agent))) return false
@@ -139,12 +307,26 @@ export async function clearEncounterCrystals(ctx: SkillScenarioContext, agent: s
   if (!body) return false
   let remaining = await waitForEncounterStart(ctx)
   if (remaining === 0 || !(await checkEndParticipant(ctx, agent))) return false
-  for (let call = 0; call < MAX_CALLS && remaining > 0 && !signal.aborted; call++) {
-    const crystalId = nearestEntityId(body, [CRYSTAL], SIGHT_BLOCKS)
-    if (crystalId === null) return false
-    await invokeSkill(agent, 'destroy_crystal', { crystalId })
+  if (!(await crossEndArrival(ctx, agent, body)) || !(await checkEndParticipant(ctx, agent))) return false
+  let viewMoves = 0
+  let blockedView: string | undefined
+  for (let call = 0; call < MAX_CALLS && remaining > 0 && !signal.aborted;) {
+    const crystalId = blockedView ? null : nearestEntityId(body, [CRYSTAL], SIGHT_BLOCKS)
+    if (crystalId === null) {
+      const reason = blockedView ?? 'No visible crystal'
+      if (viewMoves >= MAX_VIEW_MOVES)
+        throw new Error(`${reason}. Used ${viewMoves} inward moves with ${remaining} crystals left`)
+      if (!(await moveInwardForView(ctx, agent, body, reason)) || !(await checkEndParticipant(ctx, agent)))
+        return false
+      viewMoves++
+      blockedView = undefined
+      continue
+    }
+    call++
+    const result = await invokeSkill(agent, 'destroy_crystal', { crystalId })
     if (!(await checkEndParticipant(ctx, agent))) return false
     remaining = await endEntityCount(rcon, CRYSTAL)
+    if (!result.ok && result.code === 'NO_PATH') blockedView = `Crystal ${crystalId} reports ${result.detail}`
   }
   if (remaining > 0 || signal.aborted) return false
   await assertEndAbsence(rcon, CRYSTAL)

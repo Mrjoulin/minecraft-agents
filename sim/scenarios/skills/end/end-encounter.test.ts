@@ -71,8 +71,11 @@ function setup({ name }: Case) {
     name: 'end_crystal',
     position: position(12, 72, 0),
   }))
-  // Only nearestEntity is read from the body by the End scenario actors.
-  const body = { nearestEntity } as unknown as Body
+  const bodyPosition = vi.fn<Body['position']>(() => position(12.5, 65, 0.5))
+  const isBuilt = vi.fn<Body['isBuilt']>(
+    (at, pattern) => pattern?.test(at.y === 64 ? 'end_stone' : 'air') ?? false,
+  )
+  const body = { nearestEntity, isBuilt, position: bodyPosition, count: () => 128 } as unknown as Body
   const controller = new AbortController()
   let time = 0
   const sleep = vi.fn((ms: number) => {
@@ -89,7 +92,7 @@ function setup({ name }: Case) {
     invokeSkill,
   }
   const awarded = () => query.mock.calls.some(([command]) => command === `give ${name} minecraft:barrier 1`)
-  return { awarded, controller, ctx, invokeSkill, nearestEntity, query, sleep, state }
+  return { awarded, bodyPosition, controller, ctx, invokeSkill, isBuilt, nearestEntity, query, sleep, state }
 }
 
 describe.each(CASES)('$scenario.id encounter checks', (definition) => {
@@ -192,6 +195,39 @@ describe.each(CASES)('$scenario.id encounter checks', (definition) => {
   })
 })
 
+it('crosses only the observed void from the original End arrival before fighting', async () => {
+  const fixture = setup(CASES[1])
+  let feet = position(100.5, 49, 0.5)
+  let bridged = false
+  fixture.bodyPosition.mockImplementation(() => feet)
+  fixture.isBuilt.mockImplementation(({ x, y }, pattern) => {
+    const floor = x >= 98 ? 'obsidian' : x <= 74 ? 'end_stone' : bridged ? 'cobblestone' : 'air'
+    return pattern?.test(y === 48 ? floor : 'air') ?? false
+  })
+  const invoke = fixture.invokeSkill.getMockImplementation()
+  if (!invoke) throw new Error('Missing fixture skill invoker')
+  fixture.invokeSkill.mockImplementation((name, skill, args) => {
+    if (skill === 'go_to') feet = position(bridged ? 74.5 : 98.5, 49, 0.5)
+    else if (skill === 'bridge') {
+      bridged = true
+      feet = position(75.5, 49, 0.5)
+      return Promise.resolve({ ok: true, out: { placed: 23, end: feet }, took: 0 })
+    } else return invoke(name, skill, args)
+    return Promise.resolve({ ok: true, out: true, took: 0 })
+  })
+
+  await fightDragon(fixture.ctx)
+
+  expect(fixture.invokeSkill.mock.calls).toEqual([
+    ['Slayer', 'go_to', { position: position(98, 49, 0), range: 0 }],
+    ['Slayer', 'bridge', { direction: 'west', lengthBlocks: 23 }],
+    ['Slayer', 'go_to', { position: position(74, 49, 0), range: 0 }],
+    ['Slayer', 'destroy_crystal', { crystalId: CRYSTAL_ID }],
+    ['Slayer', 'fight_dragon'],
+  ])
+  expect(fixture.awarded()).toBe(true)
+})
+
 it('waits for the loaded End arena and its restored dragon before starting the encounter', async () => {
   const fixture = setup(CASES[1])
   fixture.state.arenaLoaded = false
@@ -220,9 +256,54 @@ it('waits for the loaded End arena and its restored dragon before starting the e
 it('does not begin the dragon fight while crystals remain', async () => {
   const fixture = setup(CASES[1])
   fixture.nearestEntity.mockReturnValue(null)
-  await fightDragon(fixture.ctx)
+  fixture.isBuilt.mockImplementation(({ x, y, z }, pattern) =>
+    x === 12 && z === 0 ? (pattern?.test(y === 64 ? 'end_stone' : 'air') ?? false) : false,
+  )
+  await expect(fightDragon(fixture.ctx)).rejects.toThrow(/no locally observed inward/i)
   expect(fixture.invokeSkill).not.toHaveBeenCalled()
   expect(fixture.awarded()).toBe(false)
+})
+
+it('moves onto verified island terrain when crystal sight or access is blocked', async () => {
+  const fixture = setup(CASES[1])
+  let feet = position(74.5, 49, 0.5)
+  fixture.bodyPosition.mockImplementation(() => feet)
+  fixture.isBuilt.mockImplementation(({ x, y, z }, pattern) => {
+    if (z !== 0 || (x !== 74 && x !== 66 && x !== 58)) return false
+    return pattern?.test(y === (x === 74 ? 48 : 56) ? 'end_stone' : 'air') ?? false
+  })
+  fixture.nearestEntity.mockReturnValueOnce(null)
+  fixture.invokeSkill
+    .mockImplementationOnce(() => {
+      feet = position(66.5, 57, 0.5)
+      return Promise.resolve({ ok: true, out: { position: feet, reached: true }, took: 0 })
+    })
+    .mockResolvedValueOnce({
+      ok: false,
+      code: 'NO_PATH',
+      detail: 'No reachable crystal firing stance',
+      took: 3,
+    })
+    .mockImplementationOnce(() => {
+      feet = position(58.5, 57, 0.5)
+      fixture.nearestEntity.mockReturnValue({
+        id: CRYSTAL_ID + 1,
+        name: 'end_crystal',
+        position: position(12, 72, 0),
+      })
+      return Promise.resolve({ ok: true, out: { position: feet, reached: true }, took: 0 })
+    })
+
+  await fightDragon(fixture.ctx)
+
+  expect(fixture.invokeSkill.mock.calls).toEqual([
+    ['Slayer', 'go_to', { position: position(66, 57, 0), range: 0 }],
+    ['Slayer', 'destroy_crystal', { crystalId: CRYSTAL_ID }],
+    ['Slayer', 'go_to', { position: position(58, 57, 0), range: 0 }],
+    ['Slayer', 'destroy_crystal', { crystalId: CRYSTAL_ID + 1 }],
+    ['Slayer', 'fight_dragon'],
+  ])
+  expect(fixture.awarded()).toBe(true)
 })
 
 it('does not award completion if the dragon entity remains after the fight call', async () => {

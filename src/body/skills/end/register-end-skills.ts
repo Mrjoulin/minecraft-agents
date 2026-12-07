@@ -6,6 +6,7 @@ import { aimBow, shootOnce } from '../ranged/index.js'
 import { eatSkill, isMealAvailable } from '../survival/index.js'
 import { createDragonAttackSkill } from './attack-dragon.js'
 import { protectCrystalFromBreath } from './breath-safe-crystal.js'
+import { createEndCrystalAccess } from './crystal-access.js'
 import { createDestroyCrystalSkill } from './destroy-crystal.js'
 import { projectPerchedDragonHead } from './dragon-head.js'
 import { readDragonPhase } from './dragon-phase.js'
@@ -19,7 +20,7 @@ const NATIVE_HEAD_VERSION = '1.21.4'
 
 type Entity = BodyContext['bot']['entity']
 
-/** An optional body adapter for S5 movement and access to the selected crystal. */
+/** An optional body adapter for movement and access to the selected crystal. */
 export type EndCrystalAccess = (
   ctx: BodyContext,
   target: Entity,
@@ -59,9 +60,10 @@ export function registerEndSkills(
       return failed('NO_PATH', 'The safe bow trajectory changed during the draw', result.took)
     return result
   }
+  const access = accessCrystal ?? createEndCrystalAccess(hasSafeAim)
   const destroyCrystal = createDestroyCrystalSkill(
     shoot,
-    accessCrystal && ((target, signal) => accessCrystal(ctx, target, signal)),
+    (target, signal) => access(ctx, target, signal),
     hasSafeAim,
   )
   // The actual bot version is populated after the connection starts.

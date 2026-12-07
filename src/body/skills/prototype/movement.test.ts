@@ -24,7 +24,7 @@ function makeMovementContext() {
   const controller = new AbortController()
   const ctx = {
     // The test double exposes the pathfinder methods used by movement.
-    bot: { username: 'Tester', pathfinder } as unknown as Bot,
+    bot: { username: 'Tester', game: { dimension: 'overworld' }, pathfinder } as unknown as Bot,
     clock: systemClock,
     record: vi.fn(),
     onPathError: vi.fn(),
