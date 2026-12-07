@@ -147,7 +147,9 @@ it.each(['unknown footing', 'airborne', 'wrong dimension', 'unknown cage'] as co
     if (condition === 'airborne') fixture.bot.entity.onGround = false
     if (condition === 'wrong dimension') fixture.bot.game.dimension = 'overworld'
     if (condition === 'unknown cage') fixture.state.cage = null
-    await expect(fixture.run()).resolves.toMatchObject({
+    const pending = fixture.run()
+    await vi.advanceTimersByTimeAsync(2_000)
+    await expect(pending).resolves.toMatchObject({
       ok: false,
       code: condition === 'unknown cage' ? 'NO_PATH' : 'DANGER',
     })

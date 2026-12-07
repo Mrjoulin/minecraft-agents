@@ -19,6 +19,7 @@ const EXPLOSION_PACKET_RANGE_BLOCKS = 64
 const CRYSTAL_BLAST_RANGE_BLOCKS = 12
 const FLIGHT_WAIT_MS = 8_000
 const ACCESS_OBSERVATION_MS = 1_000
+const FOOTING_WAIT_MS = 1_000
 const TOTAL_BUDGET_MS = 40_000
 const POLL_MS = 50
 const MS_PER_SECOND = 1_000
@@ -77,12 +78,13 @@ function canObserveDetonation(bot: Bot, target: Entity): boolean {
 }
 
 function endFooting(bot: Bot) {
+  if (!bot.entity.onGround) return 'unknown'
   const feet = bot.entity.position
   return inspectEndFooting(bot, feet, feet)
 }
 
 function canAccessCrystal(bot: Bot): boolean {
-  return bot.game.dimension === 'the_end' && bot.entity.onGround && endFooting(bot) === 'supported'
+  return bot.game.dimension === 'the_end' && endFooting(bot) === 'supported'
 }
 
 function preconditions(
@@ -96,7 +98,9 @@ function preconditions(
   const clearance = opening(bot, target)
   const inRange = canObserveDetonation(bot, target)
   if (hasAccess && clearance !== 'unknown' && (clearance !== 'open' || !inRange)) {
-    return canAccessCrystal(bot) ? [] : [{ need: 'verified End footing for crystal access' }]
+    return bot.game.dimension === 'the_end' && endFooting(bot) !== 'unsupported'
+      ? []
+      : [{ need: 'verified End footing for crystal access' }]
   }
   if (!inRange) return [{ need: 'position within the detonation observation range' }]
   return clearance === 'open' ? [] : [{ need: 'observed open access to the selected crystal' }]
@@ -136,6 +140,23 @@ function lostCrystal(): SkillResult<never> {
   return failed('TARGET_GONE', 'Selected crystal is no longer visible in the End', 0)
 }
 
+async function waitForEndFooting(
+  { bot, clock }: Ctx,
+  target: Entity,
+  signal: AbortSignal,
+): Promise<SkillResult<never> | undefined> {
+  const deadline = clock.now() + FOOTING_WAIT_MS
+  for (;;) {
+    signal.throwIfAborted()
+    if (!stillInEnd(bot, target)) return lostCrystal()
+    const footing = endFooting(bot)
+    if (footing === 'supported') return
+    if (footing === 'unsupported') return failed('DANGER', 'No full-block End footing under the bot', 0)
+    if (clock.now() >= deadline) return failed('DANGER', 'End footing under the bot is unverified', 0)
+    await interruptible(signal, () => clock.sleep(POLL_MS))
+  }
+}
+
 async function invokeAccess(
   bot: Bot,
   target: Entity,
@@ -155,6 +176,7 @@ async function invokeAccess(
   const noLongerObserved = () => lost.signal.aborted || !stillInEnd(bot, target)
   try {
     active.throwIfAborted()
+    if (noLongerObserved()) return lostCrystal()
     // The delegate owns movement and interactions until its cancellation cleanup completes.
     const result = await access(target, active)
     signal.throwIfAborted()
@@ -175,7 +197,12 @@ async function prepareCrystalAccess(
   { access, opening }: { readonly access: CrystalAction; readonly opening: InspectOpening },
   signal: AbortSignal,
 ): Promise<SkillResult<unknown>> {
-  if (!canAccessCrystal(bot)) return failed('DANGER', 'Crystal access requires verified End footing', 0)
+  if (bot.game.dimension !== 'the_end')
+    return failed('DANGER', 'Crystal access requires verified End footing', 0)
+  if (!canAccessCrystal(bot)) {
+    const unsafe = await waitForEndFooting({ bot, clock }, target, signal)
+    if (unsafe) return unsafe
+  }
 
   const result = await invokeAccess(bot, target, access, signal)
   if (!result.ok) return result
@@ -219,20 +246,25 @@ async function attemptShots(
   { shoot, opening }: { readonly shoot: CrystalShot; readonly opening: InspectOpening },
   signal: AbortSignal,
 ): Promise<SkillResult<Destruction>> {
+  const { bot } = ctx
+  const dimension = bot.game.dimension
   const watched = watchCrystalDetonation(ctx.bot, target, ctx.clock)
   const canRelease = releaseGuard(ctx.bot, target, opening, signal)
   try {
     for (let shot = 1; shot <= MAX_SHOTS; shot++) {
       signal.throwIfAborted()
-      if (watched.state() !== 'visible')
+      const unsafe =
+        dimension === 'the_end' && !canAccessCrystal(bot)
+          ? await waitForEndFooting(ctx, target, signal)
+          : undefined
+      if (unsafe) return unsafe
+      signal.throwIfAborted()
+      if (bot.game.dimension !== dimension || watched.state() !== 'visible')
         return failed('TARGET_GONE', 'Selected crystal is no longer visible', 0)
-      if (!canObserveDetonation(ctx.bot, target))
+      if (!canObserveDetonation(bot, target))
         return failed('NO_PATH', 'The detonation cannot be observed from the current position', 0)
-      const clearance = opening(ctx.bot, target)
+      const clearance = opening(bot, target)
       if (clearance !== 'open') return blockedOpening(clearance)
-      const footing = ctx.bot.game.dimension === 'the_end' ? endFooting(ctx.bot) : 'supported'
-      if (footing === 'unknown') return failed('DANGER', 'End footing under the bot is unverified', 0)
-      if (footing === 'unsupported') return failed('DANGER', 'No full-block End footing under the bot', 0)
       // Keep ownership until the injected shot has released its inputs after abort.
       const launch = await shoot(target, signal, canRelease)
       signal.throwIfAborted()
@@ -281,8 +313,6 @@ export function createDestroyCrystalSkill(
           active.throwIfAborted()
           if (!ready.ok) return { ...ready, took: elapsed() }
           if (!stillInEnd(ctx.bot, target)) return { ...lostCrystal(), took: elapsed() }
-          if (!canAccessCrystal(ctx.bot))
-            return failed('DANGER', 'Crystal access ended without verified End footing', elapsed())
         }
         const result = await attemptShots(ctx, target, { shoot, opening }, active)
         return { ...result, took: elapsed() }

@@ -34,7 +34,7 @@ function setup() {
     blockAt,
     _client: client,
     game: { dimension: 'the_end' },
-    entity: { position: new Vec3(0.5, 65, 0.5) },
+    entity: { position: new Vec3(0.5, 65, 0.5), onGround: true },
   })
   // The fake covers only the body observations the crystal skill reads.
   const ctx = { bot: bot as unknown as Bot, clock: systemClock }
@@ -212,6 +212,28 @@ describe('destroy_crystal', () => {
     await vi.advanceTimersByTimeAsync(UPPER_TEST_BUDGET_MS)
     await expect(pending).resolves.toMatchObject({ ok: false, code: 'DANGER' })
     expect(fixture.shoot).not.toHaveBeenCalled()
+  })
+
+  it('waits for verified ground after a brief knockback before taking a shot', async () => {
+    const fixture = setup()
+    fixture.bot.entity.onGround = false
+    fixture.bot.entity.position.y += 0.3
+    fixture.shoot.mockImplementation((_target, _signal, canRelease) => {
+      expect(canRelease()).toBe(true)
+      fixture.explosion(TARGET_POS)
+      fixture.disappear(fixture.target)
+      return Promise.resolve(succeeded(undefined, 0))
+    })
+    const pending = fixture.run()
+    await vi.advanceTimersByTimeAsync(250)
+    expect(fixture.shoot).not.toHaveBeenCalled()
+
+    fixture.bot.entity.position.y = 65
+    fixture.bot.entity.onGround = true
+    await vi.advanceTimersByTimeAsync(250)
+
+    await expect(pending).resolves.toMatchObject({ ok: true, out: { crystalId: TARGET_ID, shotsFired: 1 } })
+    expect(fixture.shoot).toHaveBeenCalledOnce()
   })
 
   it('checks the End footing again between attempts', async () => {
