@@ -19,8 +19,9 @@ function context() {
   }
   blocks.set(at(new Vec3(0, 63, 0)), solid)
   const bot = Object.assign(new EventEmitter(), {
-    entity: { position: new Vec3(0.5, 64, 0.5), eyeHeight: 1.62, onGround: true },
+    entity: { id: 2, position: new Vec3(0.5, 64, 0.5), eyeHeight: 1.62, onGround: true },
     entities: { [ID]: target },
+    _client: new EventEmitter(),
     game: { dimension: 'the_nether' },
     blockAt: (pos: Vec3) => blocks.get(at(pos)) ?? { name: 'air', shapes: [] },
     world: { raycast: vi.fn().mockReturnValue(null) },
@@ -63,6 +64,48 @@ describe('kill_enderman', () => {
       expect(bot.listenerCount('entityDead')).toBe(0)
       expect(bot.listenerCount('move')).toBe(0)
       expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('recovers a pearl observed at the selected death and verifies its pickup', async () => {
+    vi.useFakeTimers()
+    try {
+      const { ctx, target, bot, strike } = context()
+      const drop = {
+        id: 27,
+        name: 'item',
+        isValid: true,
+        position: new Vec3(2.5, 64, 0.5),
+        getDroppedItem: () => ({ name: 'ender_pearl', count: 1 }),
+      }
+      strike.mockImplementationOnce(() => {
+        bot.emit('entityDead', target)
+        Object.assign(bot.entities, { [drop.id]: drop })
+        bot.emit('itemDrop', drop)
+        return Promise.resolve(succeeded({ struck: true }, 0))
+      })
+      const moveTo = vi.fn(() => {
+        bot._client.emit('collect', { collectedEntityId: drop.id, collectorEntityId: 7, pickupItemCount: 1 })
+        bot._client.emit('collect', { collectedEntityId: drop.id, collectorEntityId: 2, pickupItemCount: 1 })
+        return Promise.resolve(true)
+      })
+      const stop = vi.fn()
+      const pending = killEnderman.run(
+        { ...ctx, pearlRecovery: { moveTo, stop } },
+        args,
+        new AbortController().signal,
+      )
+      await vi.advanceTimersByTimeAsync(3000)
+      await expect(pending).resolves.toMatchObject({
+        ok: true,
+        out: { endermanId: ID, loot: { observedPearls: 1, recoveredPearls: 1 } },
+      })
+      expect(moveTo).toHaveBeenCalledExactlyOnceWith({ x: 2.5, y: 64, z: 0.5 }, expect.any(AbortSignal))
+      expect(stop).toHaveBeenCalledOnce()
+      expect(bot.listenerCount('itemDrop')).toBe(0)
+      expect(bot._client.listenerCount('collect')).toBe(0)
     } finally {
       vi.useRealTimers()
     }

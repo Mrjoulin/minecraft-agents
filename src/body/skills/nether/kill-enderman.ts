@@ -10,22 +10,36 @@ import {
   type Enderman,
   type EndermanBot,
 } from './enderman-cover.js'
+import { observeEndermanPearls } from './enderman-loot.js'
 
 const ArgsSchema = z.strictObject({ endermanId: z.number().int().nonnegative() })
 const STRIKE_GAP_MS = 700
 const WAIT_FOR_REACH_MS = 100
 const FIGHT_LIMIT_MS = 12_000
+const DROP_SETTLE_MS = 1_300
+const PICKUP_SETTLE_MS = 500
+const RECOVERY_LIMIT_MS = 4_500
 const MS_PER_SECOND = 1000
 
 type Args = z.infer<typeof ArgsSchema>
-type Defeat = { readonly endermanId: number; readonly position: Position }
+type PearlObservation = ReturnType<typeof observeEndermanPearls>
+type Defeat = {
+  readonly endermanId: number
+  readonly position: Position
+  readonly loot?: ReturnType<PearlObservation['receipt']>
+}
+interface PearlRecovery {
+  moveTo(position: Position, signal: AbortSignal): Promise<boolean>
+  stop(): void
+}
 type Strike = (target: Enderman, signal: AbortSignal) => Promise<SkillResult<unknown>>
 
 /** Runs a single strike in place. The delegate must not turn, move or pursue the target. */
 export interface KillEndermanContext {
-  readonly bot: EndermanBot
+  readonly bot: EndermanBot & Pick<BodyContext['bot'], '_client'>
   readonly clock: Pick<Clock, 'now'>
   readonly strike: Strike
+  readonly pearlRecovery?: PearlRecovery
 }
 
 /** The live Java adapter sends one Mineflayer attack without owning any movement or look controls. */
@@ -163,7 +177,7 @@ async function engage(
   return failed('CANCELLED', 'Enderman engagement interrupted', 0)
 }
 
-async function runKillEnderman(
+async function fightEnderman(
   ctx: KillEndermanContext,
   { endermanId }: Args,
   signal: AbortSignal,
@@ -202,7 +216,51 @@ async function runKillEnderman(
   }
 }
 
-/** Defeats the selected enderman from verified cover and returns the observed death location for loot recovery. */
+async function recoverPearl(
+  movement: PearlRecovery,
+  loot: PearlObservation,
+  signal: AbortSignal,
+): Promise<ReturnType<PearlObservation['receipt']>> {
+  const limit = AbortSignal.timeout(RECOVERY_LIMIT_MS)
+  const active = AbortSignal.any([signal, limit])
+  let moving = false
+  try {
+    await pause(DROP_SETTLE_MS, active)
+    const drop = loot.nextDrop()
+    if (!drop) return loot.receipt()
+    moving = true
+    const reached = await untilAborted(() => movement.moveTo(toPosition(drop.position), active), active)
+    if (reached && loot.nextDrop() === drop) await pause(PICKUP_SETTLE_MS, active)
+  } catch (error) {
+    if (!limit.aborted || signal.aborted) throw error
+  } finally {
+    if (moving) movement.stop()
+  }
+  return loot.receipt()
+}
+
+async function runKillEnderman(ctx: KillEndermanContext, args: Args, signal: AbortSignal) {
+  const movement = ctx.pearlRecovery
+  const target = movement && nearbyEnderman(ctx.bot, args.endermanId)
+  const cancelled = () => signal.aborted
+  if (!movement || !target || cancelled()) return fightEnderman(ctx, args, signal)
+  const started = ctx.clock.now()
+  const took = () => Math.max(0, ctx.clock.now() - started)
+  const loot = observeEndermanPearls(ctx.bot, target, ctx.clock)
+  try {
+    const result = await fightEnderman(ctx, args, signal)
+    if (!result.ok) return result
+    const receipt = await recoverPearl(movement, loot, signal)
+    return succeeded({ ...result.out, loot: receipt }, took())
+  } catch (error) {
+    if (cancelled()) return failed('CANCELLED', 'Ender pearl recovery cancelled', took())
+    return failed('INTERNAL', errorMessage(error), took())
+  } finally {
+    loot.close()
+  }
+}
+
+/** Defeats one enderman from cover and optionally recovers locally observed pearl drops. */
 export const killEnderman: SkillSpec<KillEndermanContext, Args, Defeat> = {
   name: 'kill_enderman',
   description: 'Attack the selected enderman from a two-block-high shelter.',
@@ -213,6 +271,8 @@ export const killEnderman: SkillSpec<KillEndermanContext, Args, Defeat> = {
     if (!nearbyEnderman(bot, endermanId)) missing.push({ need: 'selected nearby enderman' })
     return missing
   },
-  estimate: () => ({ seconds: FIGHT_LIMIT_MS / MS_PER_SECOND }),
+  estimate: ({ pearlRecovery }) => ({
+    seconds: (FIGHT_LIMIT_MS + (pearlRecovery ? RECOVERY_LIMIT_MS : 0)) / MS_PER_SECOND,
+  }),
   run: runKillEnderman,
 }
