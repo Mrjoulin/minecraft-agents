@@ -23,4 +23,31 @@ describe('body skill registration', () => {
       detail: 'Unknown skill: skill_containing_a_typo',
     })
   })
+
+  it('executes named End skills through the body skill registry', async () => {
+    const bot = Object.assign(new EventEmitter(), {
+      entities: {},
+      game: { dimension: 'the_end' },
+    }) as BotBody['bot']
+    const record = vi.fn()
+    vi.mocked(connectBot).mockReturnValue({ bot, ready: Promise.resolve(bot) })
+    const handle = createBotBody('EndRegistryProbe', {
+      server: { host: '127.0.0.1', port: 25565, version: '1.21.4' },
+      clock: systemClock,
+      record,
+    })
+
+    for (const name of ['destroy_crystal', 'attack_dragon', 'fight_dragon']) {
+      expect(handle.hasSkill(name)).toBe(true)
+    }
+    await expect(handle.executeSkill('fight_dragon', {})).resolves.toMatchObject({
+      ok: false,
+      code: 'NO_MATERIAL',
+      detail: 'Missing: visible dragon in the End',
+    })
+    expect(record).toHaveBeenCalledWith(
+      'skill.end',
+      expect.objectContaining({ skill: 'fight_dragon', code: 'NO_MATERIAL' }),
+    )
+  })
 })
