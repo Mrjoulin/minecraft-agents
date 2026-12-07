@@ -306,6 +306,10 @@ Facts that already shaped the plan:
   passed 6 of 12). `craftInInventory` (`src/body/inventory-craft.ts`) waits for the server at each
   step; use it for crafts without a table.
 - Placement occupancy checks must exclude `bot.entity` itself (the door bug).
+- On Java 1.21.4, door placement can return while the bot's block cache still lacks the upper half.
+  Verify both halves over RCON in live checks, or wait for the upper block update before checking.
+- Mineflayer sets `bot.username` during login. Use the configured name for `Body.name` and
+  telemetry created before login.
 - In `record()`, spread `data` first so a field named `kind` cannot overwrite the event kind
   (`src/telemetry/run-log.ts`).
 - Give the LLM enough `maxTokens` for JSON replies; truncated JSON was a common failure.
