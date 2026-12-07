@@ -2,6 +2,7 @@
 export { createBotBody, type BodyDeps, type BotBody } from './create-body.js'
 export { type ServerAddress } from './connection.js'
 export { startViewer } from './viewer.js'
+export { createRetreatSkill, fight, type RetreatMovement } from './skills/combat/index.js'
 export {
   attachSurvivalReflexes,
   fleeSkill,
