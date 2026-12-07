@@ -59,14 +59,14 @@ function register<Args, Out>(registry: Registry, { perform, failure, ...spec }: 
   })
 }
 
-function registerMovement(registry: Registry) {
+function registerMovement(registry: Registry, travel: typeof goNear) {
   return {
     goNear: register(registry, {
       name: 'go_to',
       description: 'Walk to within range of a position',
       args: z.object({ position: PositionSchema, range: z.number().optional(), timeoutMs: TimeoutSchema }),
       estimate: (_, { timeoutMs }) => ({ seconds: (timeoutMs ?? SKILL_TIMEOUT_MS) / MS_PER_SECOND }),
-      perform: (ctx, { position, range, timeoutMs }) => goNear(ctx, position, range, timeoutMs),
+      perform: (ctx, { position, range, timeoutMs }) => travel(ctx, position, range, timeoutMs),
       failure: (reached) => (reached ? undefined : failed('NO_PATH', 'Could not reach position', 0)),
     }),
     approachPlayer: register(registry, {
@@ -167,9 +167,9 @@ function registerConstruction(registry: Registry) {
 }
 
 /** Registers the existing body operations without changing the prototype entry points. */
-export function registerPrototypeSkills(registry: Registry) {
+export function registerPrototypeSkills(registry: Registry, travel = goNear) {
   return {
-    ...registerMovement(registry),
+    ...registerMovement(registry, travel),
     ...registerInventory(registry),
     ...registerConstruction(registry),
   }

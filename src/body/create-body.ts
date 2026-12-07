@@ -7,10 +7,11 @@ import { countItems, toPosition, type BodyContext } from './context.js'
 import { createSkillExecutor, type SkillRunOptions } from './executor.js'
 import { createSkillRegistry, type RegisteredSkill } from './skill-registry.js'
 import { createRetreatSkill, fight } from './skills/combat/index.js'
-import { registerEndSkills, type EndCrystalAccess } from './skills/end/index.js'
+import { protectEndTravel, registerEndSkills, type EndCrystalAccess } from './skills/end/index.js'
 import { registerNetherSkills } from './skills/nether/index.js'
 import {
   followPlayer,
+  goNear,
   holdNear,
   isBuilt,
   isDark,
@@ -53,7 +54,7 @@ function createBodySkills(
   deps: Pick<BodyDeps, 'server' | 'endCrystalAccess'>,
 ) {
   const registry = createSkillRegistry<BodyContext>()
-  const prototype = registerPrototypeSkills(registry)
+  const prototype = registerPrototypeSkills(registry, protectEndTravel(goNear))
   registry.register(eatSkill)
   registry.register(equipBestSkill)
   registry.register(fleeSkill)

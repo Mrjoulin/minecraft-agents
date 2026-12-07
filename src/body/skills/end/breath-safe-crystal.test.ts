@@ -3,9 +3,10 @@ import { Vec3 } from 'vec3'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { failed, succeeded, type SkillResult, type SkillSpec } from '../../../contracts/index.js'
-import { systemClock } from '../../../runtime/index.js'
+import { position, systemClock } from '../../../runtime/index.js'
 import type { BodyContext } from '../../context.js'
 import { protectCrystalFromBreath } from './breath-safe-crystal.js'
+import { protectEndTravel } from './index.js'
 
 type Bot = BodyContext['bot']
 type Control = Parameters<Bot['setControlState']>[0]
@@ -40,14 +41,17 @@ function setup() {
     entities,
     game: { dimension: 'the_end' },
     registry: { entitiesByName: {} },
-    pathfinder: { goal: null },
+    pathfinder: { goal: null as object | null },
     getControlState: (key: Control) => inputs.has(key),
     setControlState: vi.fn((key: Control, held: boolean) => {
       if (held) inputs.add(key)
       else inputs.delete(key)
     }),
     look: vi.fn(() => Promise.resolve()),
-    blockAt: ({ y }: Vec3) => ({ name: y === player.position.y - 1 ? 'end_stone' : 'air' }),
+    blockAt: ({ y }: Vec3) =>
+      y === player.position.y - 1
+        ? { name: 'end_stone', shapes: [[0, 0, 0, 1, 1, 1]] }
+        : { name: 'air', shapes: [] },
   })
   const cancelDraw = vi.fn()
   const run = vi.fn<SkillSpec<Ctx, CrystalArgs, null>['run']>().mockResolvedValue(succeeded(null, 0))
@@ -106,6 +110,56 @@ it('releases the draw before dodging a fireball and verifies new footing after d
   expect(f.inspectFooting).toHaveBeenCalledWith(f.bot, landing, landing)
   await expect(result).resolves.toMatchObject({ ok: true })
   expect(f.run.mock.calls.map(([, invocation]) => invocation)).toEqual([args, args])
+  expect(f.bot.listenerCount('entityMoved')).toBe(0)
+  expect(f.bot.listenerCount('physicsTick')).toBe(0)
+})
+
+it('waits for interrupted End travel to release its goal and resumes within the original time budget', async () => {
+  const f = setup()
+  const ctx: BodyContext = {
+    // The fake covers the observable stance and controls used by local hazard avoidance.
+    bot: f.bot as unknown as Bot,
+    clock: systemClock,
+    record: vi.fn(),
+    onPathError: vi.fn(),
+  }
+  const cancelled = vi.fn()
+  const travel = vi.fn<Parameters<typeof protectEndTravel>[0]>().mockResolvedValue(true)
+  travel.mockImplementationOnce(({ signal }) => {
+    f.bot.pathfinder.goal = {}
+    return new Promise<boolean>((resolve) => {
+      signal?.addEventListener(
+        'abort',
+        () => {
+          cancelled()
+          setTimeout(() => {
+            f.bot.pathfinder.goal = null
+            resolve(false)
+          }, 100)
+        },
+        { once: true },
+      )
+    })
+  })
+  const destination = position(25, FLOOR_Y, 0.5)
+  const pending = protectEndTravel(travel)(ctx, destination, 2, 1_000)
+  f.entities[PROJECTILE_ID] = f.projectile
+  f.bot.emit('entityMoved', f.projectile)
+  await vi.advanceTimersByTimeAsync(50)
+  expect(cancelled).toHaveBeenCalledOnce()
+  expect(f.bot.setControlState).not.toHaveBeenCalled()
+
+  await vi.advanceTimersByTimeAsync(50)
+  expect(f.inputs.has('forward')).toBe(true)
+  f.player.position.z += 0.25
+  f.projectile.isValid = false
+  f.bot.emit('physicsTick')
+  await expect(pending).resolves.toBe(true)
+  expect(f.inputs.has('forward')).toBe(false)
+  expect(travel.mock.calls.map(([, at, range, remaining]) => [at, range, remaining])).toEqual([
+    [destination, 2, 1_000],
+    [destination, 2, 900],
+  ])
   expect(f.bot.listenerCount('entityMoved')).toBe(0)
   expect(f.bot.listenerCount('physicsTick')).toBe(0)
 })

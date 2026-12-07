@@ -37,7 +37,8 @@ interface RetreatActions {
 const COAST_POLL_MS = 50
 const COAST_TIMEOUT_MS = 1_000
 
-function dangerAt(bot: Bot): boolean {
+/** Observes whether the current End stance is threatened by a cloud or fireball. */
+export function dangerAt(bot: Bot): boolean {
   return (
     inDragonBreath(bot.entity.position, observeDragonBreath(bot)) || observeIncomingFireballs(bot).length > 0
   )
@@ -66,7 +67,7 @@ async function avoidDragonHazards(
   const { bot, clock } = ctx
   for (;;) {
     if (!(await settleAfterInterruption(ctx, inspectFooting, signal)))
-      return failed('DANGER', 'Could not verify End footing after danger interrupted the crystal attack', 0)
+      return failed('DANGER', 'Could not verify End footing after the dragon hazard', 0)
     const from = toPosition(bot.entity.position)
     const clouds = observeDragonBreath(bot)
     const retreat = inDragonBreath(from, clouds)
@@ -94,6 +95,12 @@ async function avoidDragonHazards(
   }
 }
 
+/** Uses the same checked escape steps for any End action after it has released movement. */
+export function createDragonHazardAvoidance(inspectFooting: InspectFooting) {
+  const walk = createEndWalkStep(inspectFooting)
+  return (ctx: GuardContext, signal: AbortSignal) => avoidDragonHazards(ctx, { walk, inspectFooting }, signal)
+}
+
 function sameCrystal(bot: Bot, target: Entity): boolean {
   return bot.game.dimension === 'the_end' && target.isValid && bot.entities[target.id] === target
 }
@@ -101,7 +108,10 @@ function sameCrystal(bot: Bot, target: Entity): boolean {
 async function protectedCrystalAction<Out>(
   ctx: GuardContext,
   target: Entity,
-  action: RetreatActions & { readonly run: (signal: AbortSignal) => Promise<SkillResult<Out>> },
+  action: {
+    readonly avoid: ReturnType<typeof createDragonHazardAvoidance>
+    readonly run: (signal: AbortSignal) => Promise<SkillResult<Out>>
+  },
   signal: AbortSignal,
 ): Promise<SkillResult<Out>> {
   let interrupted = false
@@ -111,7 +121,7 @@ async function protectedCrystalAction<Out>(
     const needsAvoidance = interrupted || dangerAt(ctx.bot)
     if (needsAvoidance) {
       ctx.reportProgress?.({ action: 'respond to observed dragon hazard', crystalId: target.id })
-      const issue = await avoidDragonHazards(ctx, action, signal)
+      const issue = await action.avoid(ctx, signal)
       signal.throwIfAborted()
       if (issue) return issue
       if (completed?.ok) return completed
@@ -137,7 +147,7 @@ export function protectCrystalFromBreath<Ctx extends GuardContext, Out>(
   skill: SkillSpec<Ctx, CrystalArgs, Out>,
   inspectFooting: InspectFooting,
 ): SkillSpec<Ctx, CrystalArgs, Out> {
-  const walk = createEndWalkStep(inspectFooting)
+  const avoid = createDragonHazardAvoidance(inspectFooting)
   return {
     ...skill,
     preconditions(ctx, args) {
@@ -153,7 +163,7 @@ export function protectCrystalFromBreath<Ctx extends GuardContext, Out>(
         return await protectedCrystalAction(
           ctx,
           target,
-          { run: (active) => skill.run(ctx, args, active), walk, inspectFooting },
+          { run: (active) => skill.run(ctx, args, active), avoid },
           signal,
         )
       } catch (error) {

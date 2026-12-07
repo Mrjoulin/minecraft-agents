@@ -192,7 +192,7 @@ describe('shoot skill', () => {
     expect(test.deactivateItem).toHaveBeenCalledOnce()
   })
 
-  it('uses Hawkeye to find a higher arc over an obstacle', async () => {
+  it('finds a bounded high arc over a blocked low shot at a stationary target', async () => {
     vi.useFakeTimers()
     const test = fixture()
     const wall = new Vec3(15, 69, 0)
@@ -203,12 +203,12 @@ describe('shoot skill', () => {
     })
     const pending = shootSkill.run(test.ctx, TARGET, test.controller.signal)
     await vi.runAllTimersAsync()
-
     const result = await pending
     if (!result.ok) throw new Error(result.detail)
     expect(result.out).toEqual({ released: true })
     expect(test.look.mock.calls.at(-1)?.[1]).toBeGreaterThan(Math.PI / 4)
     expect(test.deactivateItem).toHaveBeenCalledOnce()
+    expect(test.ctx.bot.hawkEye).toBeUndefined()
   })
 
   it('adjusts aim if a target moves while the bow is drawn', async () => {
