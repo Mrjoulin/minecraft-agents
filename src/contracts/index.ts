@@ -50,6 +50,8 @@ export type {
 } from './body.js'
 export {
   VOLUMES,
+  SpeechPayloadSchema,
+  type SpeechPayload,
   type Volume,
   type HearingRadii,
   type SpeechMessage,
