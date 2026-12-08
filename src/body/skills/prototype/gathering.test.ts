@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { EventData } from '../../../contracts/index.js'
 import { systemClock } from '../../../runtime/index.js'
 import type { BodyContext } from '../../context.js'
-import { collectLogs } from './gathering.js'
+import { collectLogs, collectShortfall } from './gathering.js'
 
 function makeGatheringContext() {
   const blockPosition = new Vec3(0, 65, 1)
@@ -86,5 +86,51 @@ describe('prototype log gathering', () => {
       kit.finishCancelling()
       await collecting
     }
+  })
+})
+
+describe('collectLogs with an unreachable tree', () => {
+  it('goes for the next log instead of retrying one that had no path', async () => {
+    const near = new Vec3(0, 65, 1)
+    const far = new Vec3(0, 65, 9)
+    let logs = 0
+    const tried: Vec3[] = []
+    const collect = vi.fn((block: { position: Vec3 }) => {
+      tried.push(block.position)
+      if (block.position.equals(near)) return Promise.reject(new Error('No path to the goal!'))
+      logs += 1
+      return Promise.resolve()
+    })
+    const ctx = {
+      bot: {
+        username: 'Tester',
+        blockAt: (p: Vec3) => ({ position: p }),
+        collectBlock: { collect, cancelTask: () => Promise.resolve() },
+        entity: { position: new Vec3(0, 65, 0) },
+        // Nearest first, as Mineflayer returns them.
+        findBlocks: () => [near, far],
+        inventory: { items: () => [{ name: 'oak_log', count: logs }] },
+        pathfinder: { setGoal: vi.fn() },
+        stopDigging: vi.fn(),
+      } as unknown as Bot,
+      clock: systemClock,
+      record: vi.fn(),
+      onPathError: vi.fn(),
+    } satisfies BodyContext
+
+    await expect(collectLogs(ctx, 2)).resolves.toBe(2)
+    expect(tried.filter((p) => p.equals(near))).toHaveLength(1)
+  })
+})
+
+describe('collectShortfall', () => {
+  it('is a failure when a caller without a stop callback gets fewer logs than asked', () => {
+    expect(collectShortfall(0, 4, false)).toBe('found no reachable logs (asked for 4)')
+    expect(collectShortfall(2, 4, false)).toBe('collected 2 of 4 logs; no more reachable logs')
+  })
+  it('is no failure when enough logs came in or the caller stopped the run on purpose', () => {
+    expect(collectShortfall(4, 4, false)).toBeNull()
+    expect(collectShortfall(5, 4, false)).toBeNull()
+    expect(collectShortfall(1, 4, true)).toBeNull()
   })
 })

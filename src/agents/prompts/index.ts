@@ -9,4 +9,10 @@ export {
   type StrategySituation,
   type ObserveSituation,
 } from './commander-prompts.js'
-export { workerMindSystemPrompt, workerMindPrompt, type WorkerMindSituation } from './worker-mind-prompts.js'
+export {
+  workerMindSystemPrompt,
+  workerMindPrompt,
+  meetTrigger,
+  saidTrigger,
+  type WorkerMindSituation,
+} from './worker-mind-prompts.js'

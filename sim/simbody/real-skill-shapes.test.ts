@@ -27,6 +27,8 @@ const REAL_SHAPES: readonly (readonly [skill: keyof typeof SIM_SKILLS, args: unk
   ['kill_blaze', { blazeId: 0 }],
   ['find_fortress', {}],
   ['find_fortress', { direction: 'north' }],
+  ['build_portal_obsidian', {}],
+  ['use_portal', {}],
 ]
 
 const OLD_SHAPES: readonly (readonly [skill: keyof typeof SIM_SKILLS, args: unknown])[] = [
@@ -49,6 +51,8 @@ const OLD_SHAPES: readonly (readonly [skill: keyof typeof SIM_SKILLS, args: unkn
   ['kill_blaze', { blazeId: '1004' }],
   ['eat', { extra: true }],
   ['find_fortress', { direction: 'up' }],
+  ['build_portal_obsidian', { count: 1 }],
+  ['use_portal', { portal: 'camp' }],
 ]
 
 describe('real skill shapes', () => {

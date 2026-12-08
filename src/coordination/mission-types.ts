@@ -1,5 +1,6 @@
 // Types of the mission protocol: what lands in an inbox, what a send returns, what a courier carries.
 import type {
+  MeetRequest,
   MissionPacket,
   MissionResponse,
   Rendezvous,
@@ -34,6 +35,14 @@ export type Delivery =
       readonly rendezvous: Rendezvous
       readonly meta: Meta
     }
+  | MeetDelivery
+
+export type MeetDelivery = {
+  readonly type: 'meet'
+  readonly from: string
+  readonly meet: MeetRequest
+  readonly meta: Meta
+}
 
 export interface Meta {
   readonly at: number
@@ -60,6 +69,11 @@ export interface SendOptions {
   /** Spoken line; a default is written from the content when omitted. Pass text that cleared the guard. */
   readonly text?: string
   readonly volume?: 'whisper' | 'talk'
+}
+
+export interface MeetOptions {
+  /** Spoken line; a default is written from the request when omitted. Pass text that cleared the guard. */
+  readonly text?: string
 }
 
 export interface ReportOptions {

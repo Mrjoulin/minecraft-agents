@@ -14,6 +14,8 @@ import type { ChainConfig, ChainResult, Stage, StagePlayResult, StageResult } fr
 /** What a stage player receives: where it sits in the chain and what happened before it. */
 export interface StageHandoff {
   readonly index: number
+  /** True for the last stage of the chain: nothing starts from its end state, so it needs no checkpoint. */
+  readonly isLast: boolean
   readonly previous: readonly StageResult[]
 }
 
@@ -56,18 +58,26 @@ function toResult(stage: Stage, play: StagePlayResult, ok: boolean, tookMs: numb
     gameMs: play.gameMs,
     tookMs,
     note: play.note,
+    runId: play.runId ?? null,
+    checkpoint: play.checkpoint ?? null,
   }
 }
 
 async function playStage(
   deps: ChainRunnerDeps,
-  args: { stage: Stage; index: number; previous: readonly StageResult[]; signal?: AbortSignal },
+  args: {
+    stage: Stage
+    index: number
+    isLast: boolean
+    previous: readonly StageResult[]
+    signal?: AbortSignal
+  },
 ): Promise<{ result: StageResult; keepGoing: boolean }> {
   const { player, record, clock } = deps
-  const { stage, index, previous, signal } = args
+  const { stage, index, isLast, previous, signal } = args
   record('status', { chain: deps.config.id, stage: stage.id, phase: 'start' })
   const startedAt = clock.now()
-  const play = await player.play(stage, { index, previous }, signal)
+  const play = await player.play(stage, { index, isLast, previous }, signal)
   const ok = stageOk(play, deps.config.autonomy)
   if (play.assisted)
     checked(record, 'gm.assist', { text: `stage ${stage.id}: ${play.note}`, milestone: stage.id })
@@ -79,7 +89,18 @@ async function playStage(
 
 /** A failed or aborted stage keeps the night reportable: the result records why it stopped. */
 function failedStage(stage: Stage, tookMs: number, note: string): StageResult {
-  return { id: stage.id, title: stage.title, ok: false, assisted: false, deaths: 0, gameMs: 0, tookMs, note }
+  return {
+    id: stage.id,
+    title: stage.title,
+    ok: false,
+    assisted: false,
+    deaths: 0,
+    gameMs: 0,
+    tookMs,
+    note,
+    runId: null,
+    checkpoint: null,
+  }
 }
 
 export function createChainRunner(deps: ChainRunnerDeps): ChainRunner {
@@ -97,6 +118,7 @@ export function createChainRunner(deps: ChainRunnerDeps): ChainRunner {
           ;({ result } = await playStage(deps, {
             stage,
             index,
+            isLast: index === deps.config.stages.length - 1,
             previous: Object.freeze([...stages]),
             signal: controller.signal,
           }))

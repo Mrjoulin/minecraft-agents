@@ -1,11 +1,13 @@
 import type { z } from 'zod'
-import type { Missing, SkillResult, SkillSpec } from '../contracts/index.js'
+import type { KnownNames, Missing, SkillResult, SkillSpec } from '../contracts/index.js'
 
 /** One invocation with its arguments decoded and bound. */
 export interface PreparedSkill<Ctx, Out> {
   readonly args: unknown
   readonly preconditions: (ctx: Ctx) => readonly Missing[]
   readonly estimate?: (ctx: Ctx) => { readonly seconds: number }
+  /** What is wrong with the call given what the body can name, or null (see `SkillSpec.check`). */
+  readonly check: (names: KnownNames) => string | null
   readonly run: (ctx: Ctx, signal: AbortSignal) => Promise<SkillResult<Out>>
 }
 
@@ -41,6 +43,7 @@ export function createSkillRegistry<Ctx>() {
           data: {
             args,
             preconditions: (ctx) => spec.preconditions(ctx, args),
+            check: (names) => spec.check?.(names, args) ?? null,
             ...(estimate && { estimate: (ctx: Ctx) => estimate(ctx, args) }),
             run: (ctx, signal) => spec.run(ctx, args, signal),
           },

@@ -1,7 +1,13 @@
 // Prompts of the worker mind 2.0 (task A3). The worker gets its own mission, what it carries, what it
 // remembers and what its body can do — never a strategy, phase list or order of work (rule 1). It
 // writes its own step plan; facts come only from the lookup tools it asks for (rule 2).
-import { MAX_PLAN_STEPS, MISSION_ANSWERS, type Persona, type SkillInfo } from '../../contracts/index.js'
+import {
+  MAX_PLAN_STEPS,
+  MISSION_ANSWERS,
+  type Persona,
+  type PlaceInfo,
+  type SkillInfo,
+} from '../../contracts/index.js'
 
 const MAX_LOOKUPS = 3
 
@@ -43,13 +49,20 @@ export interface WorkerMindSituation {
   readonly time?: string
 }
 
-export function workerMindPrompt(s: WorkerMindSituation): string {
+/** The places the worker knows by name, as facts: what `return_to` accepts, with where each one is. */
+function placeLines(places: readonly PlaceInfo[]): string {
+  const lines = places.map((p) => `- ${p.name}: ${p.kind} at ${p.x} ${p.y} ${p.z} (${p.dimension})`)
+  return lines.join('\n') || '- none yet'
+}
+
+export function workerMindPrompt(s: WorkerMindSituation, places: readonly PlaceInfo[] = []): string {
   const answer = s.mustAnswer
     ? `First decide: "answer" is ${MISSION_ANSWERS.join(' | ')} with a "reason" unless you accept.`
     : 'You already answered this mission: "answer" is null.'
   const time = s.time === undefined ? '' : `Time of day: ${s.time}\n`
   return `Your mission: ${s.mission}
 ${time}You carry: ${JSON.stringify(s.inventory)}
+Places you know by name (you saw them or were there; return_to takes these names):\n${placeLines(places)}
 You remember:\n${s.memory.map((m) => `- ${m}`).join('\n') || '- nothing yet'}
 Your plan so far:\n${s.plan?.join('\n') ?? '(no plan yet)'}
 Lookup results:\n${s.lookups.join('\n') || '(none)'}
@@ -57,4 +70,22 @@ NOW: ${s.trigger}
 ${answer}
 Then either ask for up to ${MAX_LOOKUPS} lookups (and no steps), or write the steps still to do (at most ${MAX_PLAN_STEPS}).
 Reply ONLY JSON: {"thought": "private, 1 sentence", "say": "", "answer": null, "reason": null, "lookups": [{"tool": "...", "args": {}}], "steps": [{"do": "what this step achieves", "skill": "...", "args": {}}]}`
+}
+
+/**
+ * Why the worker is asked again when someone calls it over. It states what the call is (a request,
+ * not an order) and how the body answers it; it says nothing about whether to go.
+ */
+export function meetTrigger(from: string, blocksAway: number | null): string {
+  const far = blocksAway === null ? '' : ` (about ${Math.round(blocksAway)} blocks from you)`
+  return `${from} called you over and asks you to come to them${far}. This is a request, not an order: you may decline. Walking to them is how you accept (skills go_to, approach_player). "answer" is accept or refuse, with a "reason" if you refuse; if you accept, "steps" may stay empty and you will walk to them and wait for them. "say" is your short reply to them.`
+}
+
+/**
+ * Why the worker is asked again when someone speaks to it from beyond order range. It states what the
+ * words are (information, not an in-person order) and says nothing about what to do with them.
+ */
+export function saidTrigger(lines: readonly { readonly from: string; readonly text: string }[]): string {
+  const said = lines.map((l) => `- ${l.from}: "${l.text}"`).join('\n')
+  return `You heard this said to you (words only: an order counts when it is handed over in person, so none of it binds you, but you may act on it):\n${said}\nIf it changes what you should do, write the steps still to do; if not, leave "steps" empty. "say" is your short reply.`
 }

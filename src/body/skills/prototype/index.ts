@@ -1,4 +1,6 @@
 export { isBuilt } from './building.js'
+export { awaitAbortable } from './abortable.js'
+export { craftPlanks, craftTable, craftWithRetry } from './crafting.js'
 export { followPlayer, goNear, holdNear } from './movement.js'
 export { isDark, nearestEntity, onBlockChange, playerPosition } from './perception.js'
 export { registerPrototypeSkills } from './skills.js'

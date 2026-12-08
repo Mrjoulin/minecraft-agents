@@ -1,22 +1,16 @@
 // Game Master side: which of the milestones M0-M8 (docs/dragon/01-goal-and-game-plan.md §1.3) a state
 // has reached. Agents never see this; it is separate from everything a skill context exposes.
 import type { EventData, EventKind } from '../../src/contracts/index.js'
-import { FRAMES_TOTAL, PREPARED_FOOD } from './constants.js'
+import { MILESTONE_CODES, MILESTONE_TARGETS } from '../../src/gm/index.js'
+import { FRAMES_TOTAL } from './constants.js'
 import { countOf, placedCount, type Inventory, type SimState } from './state.js'
 
-export const MILESTONE_IDS = ['M0', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8'] as const
+/** `M0` to `M8`, defined with the real measurement. */
+export const MILESTONE_IDS = MILESTONE_CODES
 
 export type MilestoneId = (typeof MILESTONE_IDS)[number]
 
-const STONE_TOOLS = ['stone_pickaxe', 'stone_axe', 'stone_sword'] as const
-const PREPARED_FOOD_TARGET = 20
-const IRON_PICKAXES = 2
-const BUCKETS = 2
-const BEDS = 4
-const BLAZE_RODS = 7
-const ENDER_PEARLS = 14
-/** Per-agent iron gear: sword, shield and a chestplate (the whole team is the End team in SimBody). */
-const IRON_KIT = ['iron_sword', 'shield', 'iron_chestplate'] as const
+const T = MILESTONE_TARGETS
 
 type Check = (state: SimState) => boolean
 
@@ -34,7 +28,7 @@ const everObtained =
     countOf(state.ledger, item) >= n
 
 const preparedFood = (state: SimState): number =>
-  PREPARED_FOOD.reduce((sum, item) => sum + countOf(state.ledger, item), 0)
+  T.preparedFood.reduce((sum, item) => sum + countOf(state.ledger, item), 0)
 
 /** One check per milestone; the numbers are the exit conditions of the plan. Counted items use the ledger. */
 const CHECKS: Readonly<Record<MilestoneId, Check>> = {
@@ -43,16 +37,16 @@ const CHECKS: Readonly<Record<MilestoneId, Check>> = {
     placedCount(s, 'chest') > 0 &&
     placedCount(s, 'crafting_table') > 0 &&
     placedCount(s, 'furnace') > 0,
-  M1: (s) => everyAgentHas(STONE_TOOLS)(s) && preparedFood(s) >= PREPARED_FOOD_TARGET,
+  M1: (s) => everyAgentHas(T.stoneTools)(s) && preparedFood(s) >= T.foodItems,
   M2: (s) =>
-    everObtained('iron_pickaxe', IRON_PICKAXES)(s) &&
-    everyAgentHas(IRON_KIT)(s) &&
-    everObtained('bucket', BUCKETS)(s) &&
-    everObtained('white_bed', BEDS)(s),
+    everObtained('iron_pickaxe', T.ironPickaxes)(s) &&
+    everyAgentHas(T.ironKit)(s) &&
+    everObtained('bucket', T.buckets)(s) &&
+    everObtained('white_bed', T.beds)(s),
   M3: everObtained('diamond_pickaxe', 1),
   M4: (s) => s.flags.portalLit && s.flags.portalReturnTested,
-  M5: everObtained('blaze_rod', BLAZE_RODS),
-  M6: everObtained('ender_pearl', ENDER_PEARLS),
+  M5: everObtained('blaze_rod', T.blazeRods),
+  M6: everObtained('ender_pearl', T.enderPearls),
   M7: (s) => s.flags.portalRoomFound && s.flags.framesFilled >= FRAMES_TOTAL,
   M8: (s) => s.flags.crystalsLeft === 0 && s.flags.dragonHealth <= 0,
 }

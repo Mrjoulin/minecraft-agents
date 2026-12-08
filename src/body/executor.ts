@@ -1,4 +1,3 @@
-import { z } from 'zod'
 import {
   failed,
   type EventData,
@@ -6,7 +5,7 @@ import {
   type SkillHooks,
   type SkillResult,
 } from '../contracts/index.js'
-import { errorMessage, type Clock } from '../runtime/index.js'
+import { describeIssues, errorMessage, type Clock } from '../runtime/index.js'
 import type { PreparedSkill, RegisteredSkill } from './skill-registry.js'
 
 const DEFAULT_TIMEOUT_MS = 30_000
@@ -112,7 +111,11 @@ export function createSkillExecutor<Ctx>({ agent, clock, record, context, hooks 
         })
         result = await invoke(prepared.data, ctx, options)
       } else {
-        result = failed('INTERNAL', z.prettifyError(prepared.error), 0)
+        result = failed(
+          'INTERNAL',
+          `Invalid arguments for ${skill.name}:\n${describeIssues(prepared.error, input)}`,
+          0,
+        )
       }
     } catch (error) {
       if (!startedEvent) record('skill.start', { ...event, args: null })
