@@ -117,6 +117,16 @@ describe('a worker with no mission asks for work (A1)', () => {
     expect(core.asksForWork).toBe(1)
   })
 
+  it('escalates the ask to a shout when the first one cannot be heard (#183)', async () => {
+    const { core, now } = coreWith([])
+    const first = await next(core)
+    expect(first).toMatchObject({ kind: 'say', to: null, volume: 'talk' })
+    now.ms += 2 * DEFAULT_WORKER_MIND_OPTIONS.askWorkMs // past the first (60 s) backoff
+    const second = await next(core)
+    expect(second).toMatchObject({ kind: 'say', to: null, volume: 'shout' })
+    expect(core.asksForWork).toBe(2)
+  })
+
   it('retries at the base delay when the ask was not heard (#186)', async () => {
     const { core, now } = coreWith([])
     await next(core) // ask #1 at t=0

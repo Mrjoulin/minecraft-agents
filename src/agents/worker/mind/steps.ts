@@ -1,5 +1,11 @@
 // What the worker mind does on each decision (task A3), as small functions over its working state.
-import type { MissionPacket, PlannedStep, StatusReport, WorkerMindReply } from '../../../contracts/index.js'
+import type {
+  MissionPacket,
+  PlannedStep,
+  StatusReport,
+  Volume,
+  WorkerMindReply,
+} from '../../../contracts/index.js'
 import { blockedTrigger, standingTrigger } from '../../prompts/index.js'
 import type { AgentView, Decision } from '../../runtime/index.js'
 import {
@@ -280,8 +286,9 @@ function startStep(core: MindCore): Decision | null {
 
 /**
  * A worker with no mission asks for one: a throttled spoken ask (no LLM call — this is coordination,
- * not strategy). The wait doubles after each ask, up to `askWorkMaxMs` — but only when the ask was
+ * not strategy). The wait doubles after each ask, up to `askWorkMaxMs`, but only when the ask was
  * heard (#186): an ask nobody heard retries at the base delay instead of going silent for minutes.
+ * The volume escalates (#183): the first ask is `talk`, a retry is a `shout`, so it still carries.
  */
 function askForWork(core: MindCore): Decision {
   const { deps, options } = core
@@ -296,7 +303,8 @@ function askForWork(core: MindCore): Decision {
   core.askedForWorkAt = deps.clock.now()
   core.asksForWork += 1
   deps.memory?.note('note', 'I have no mission; I asked for work')
-  return { kind: 'say', text: ASK_FOR_WORK_TEXT, to: null }
+  const volume: Volume = core.asksForWork === 1 ? 'talk' : 'shout'
+  return { kind: 'say', text: ASK_FOR_WORK_TEXT, to: null, volume }
 }
 
 /**

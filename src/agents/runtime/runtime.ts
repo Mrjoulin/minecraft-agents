@@ -80,7 +80,7 @@ function applyDecision(core: Core, decision: Decision): void {
     }
     case 'say': {
       // Delivery is recorded so the mind can tell an unheard ask from a heard-and-ignored one (#186).
-      const heard = core.deps.say?.(decision.text, decision.to ?? null) ?? false
+      const heard = core.deps.say?.(decision.text, decision.to ?? null, decision.volume) ?? false
       core.state = { ...core.state, lastSaid: { heard, at: now } }
       return
     }

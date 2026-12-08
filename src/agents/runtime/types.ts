@@ -1,6 +1,6 @@
 // Types of the agent runtime (task A1, docs/dragon/02-architecture.md §2.2): a mind decides, the
 // runtime queues and executes its decisions through a SkillPort while the mind already thinks ahead.
-import type { RecordEvent, SkillPort, SkillResult } from '../../contracts/index.js'
+import type { RecordEvent, SkillPort, SkillResult, Volume } from '../../contracts/index.js'
 import type { Clock } from '../../runtime/index.js'
 
 /** What a mind can decide. `interrupt` drops the running skill and the queue for this action. */
@@ -12,7 +12,9 @@ export type Decision =
       readonly why: string
       readonly interrupt?: boolean
     }
-  | { readonly kind: 'say'; readonly text: string; readonly to?: string | null }
+  // `volume` raises how far the line carries (A1 follow-up, #183): an ask that nobody heard is
+  // retried louder instead of vanishing. Absent: the bus default (`talk`).
+  | { readonly kind: 'say'; readonly text: string; readonly to?: string | null; readonly volume?: Volume }
   | { readonly kind: 'wait'; readonly ms: number; readonly why: string }
   | { readonly kind: 'done'; readonly why: string }
 
@@ -88,9 +90,9 @@ export interface RuntimeDeps {
   readonly clock: Clock
   readonly record: RecordEvent
   /**
-   * Speaks for the agent (through the speech bus and its guard) and reports whether the line
-   * reached anyone (#186); absent: `say` decisions are dropped and count as unheard.
+   * Speaks for the agent (through the speech bus and its guard) at `volume` and reports whether the
+   * line reached anyone (#186); absent: `say` decisions are dropped and count as unheard.
    */
-  readonly say?: (text: string, to: string | null) => boolean
+  readonly say?: (text: string, to: string | null, volume?: Volume) => boolean
   readonly options?: Partial<RuntimeOptions>
 }

@@ -10,7 +10,7 @@ import {
   type MemoryPort,
 } from '../../src/agents/index.js'
 import { skillPortOf, type BotBody } from '../../src/body/index.js'
-import type { Persona, RecordEvent, SpeechBus, SpeechMessage } from '../../src/contracts/index.js'
+import type { Persona, RecordEvent, SpeechBus, SpeechMessage, Volume } from '../../src/contracts/index.js'
 import type { MissionBus } from '../../src/coordination/index.js'
 import { createFacts, createMaterials } from '../../src/knowledge/index.js'
 import type { LlmClient } from '../../src/llm/index.js'
@@ -67,10 +67,10 @@ export function createWorkerUnit(deps: WorkerUnitDeps): WorkerUnit {
   const { name, persona, handle, record, clock } = deps
   const memory = createMemoryStore({ file: IN_MEMORY, clock, agent: name })
   const guard = persona ? createGuard(persona) : null
-  const say = (text: string, to: string | null) => {
+  const say = (text: string, to: string | null, volume?: Volume) => {
     const checked = guard?.(text)
     if (checked?.leaked) record('guard', { agent: name, matched: checked.matched })
-    const message = deps.speech.say(name, checked?.text ?? text, { to })
+    const message = deps.speech.say(name, checked?.text ?? text, { to, volume })
     // The runtime records delivery so the mind can tell an unheard ask from a heard one (#186).
     return message.heardBy.length > 0
   }
