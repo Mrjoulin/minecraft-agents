@@ -7,6 +7,7 @@ import {
   type RunEvent,
   type SkillPort,
   type SkillResult,
+  type Volume,
 } from '../../contracts/index.js'
 import { createTestClock, type TestClock } from './__fixtures__/test-clock.js'
 import { idleShare } from './idle-share.js'
@@ -279,5 +280,25 @@ describe('agent runtime', () => {
     await clock.run(runtime.run())
     expect(calls).toBe(4)
     expect(clock.now()).toBeGreaterThan(0)
+  })
+
+  it('carries the volume of a say decision to deps.say (#183)', async () => {
+    const clock = createTestClock()
+    const spoken: Array<[string, string | null, Volume | undefined]> = []
+    const runtime = createAgentRuntime({
+      agent: 'Odo',
+      mind: createScriptedMind([
+        { kind: 'say', text: 'I have no task right now.', to: null, volume: 'shout' },
+      ]),
+      skills: fakeSkills(clock, () => undefined, {}),
+      clock,
+      record: (kind, data = {}) => ({ ...data, t: clock.now(), kind }),
+      say: (text, to, volume) => {
+        spoken.push([text, to, volume])
+      },
+      options: { tickMs: 500 },
+    })
+    await clock.run(runtime.run())
+    expect(spoken).toEqual([['I have no task right now.', null, 'shout']])
   })
 })
