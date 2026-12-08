@@ -89,6 +89,28 @@ export const SKILL_SMOKE_CHAIN: ChainConfig = {
   ],
 }
 
+/**
+ * The speedrun chain: the same measured stages under the speedrun goal's own budget — the budgets
+ * add up to 60 in-game minutes, the time a full run has. The diamonds stage (m3) is left out: the
+ * fast route lights the portal with buckets, so diamonds are not on its path, and the runner has no
+ * stage skipping (it plays every stage it is given, and a stage budget must be positive), so a
+ * 0-budget stage would fail the chain instead of being skipped.
+ */
+export const SPEEDRUN_CHAIN: ChainConfig = {
+  id: 'speedrun-l2',
+  autonomy: 'L2',
+  stages: [
+    { id: 'm0', title: 'Camp', timeoutGameMin: 4 },
+    { id: 'm1', title: 'Stone age', timeoutGameMin: 5 },
+    { id: 'm2', title: 'Iron age', timeoutGameMin: 8 },
+    { id: 'm4', title: 'Nether entry', timeoutGameMin: 6 },
+    { id: 'm5', title: 'Blaze rods', timeoutGameMin: 7 },
+    { id: 'm6', title: 'Ender pearls', timeoutGameMin: 9 },
+    { id: 'm7', title: 'Stronghold', timeoutGameMin: 7 },
+    { id: 'm8', title: 'The End', timeoutGameMin: 14 },
+  ],
+}
+
 /** The dragon chain: camp to dead dragon, one stage per measured milestone (the L2 nightly run). */
 export const DRAGON_CHAIN: ChainConfig = {
   id: 'dragon-l2',

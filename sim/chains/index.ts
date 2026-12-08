@@ -2,6 +2,7 @@
 export {
   DRAGON_CHAIN,
   SKILL_SMOKE_CHAIN,
+  SPEEDRUN_CHAIN,
   STAGE_SCENARIOS,
   AutonomySchema,
   ChainConfigSchema,

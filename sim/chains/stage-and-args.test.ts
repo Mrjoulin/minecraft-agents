@@ -82,7 +82,15 @@ describe('player args', () => {
   it('defaults to the assist player in stub mode on any free ports', () => {
     expect(parsePlayerArgs([])).toEqual({
       ok: true,
-      args: { player: 'assist', llm: 'stub', ports: null, flavour: null, stages: null, budgetGameMin: null },
+      args: {
+        player: 'assist',
+        llm: 'stub',
+        ports: null,
+        flavour: null,
+        variant: null,
+        stages: null,
+        budgetGameMin: null,
+      },
       rest: [],
     })
   })
@@ -131,6 +139,18 @@ describe('player args', () => {
     const parsed = parsePlayerArgs(argv)
     expect(parsed.ok).toBe(false)
     if (!parsed.ok) expect(parsed.message).toContain(fragment)
+  })
+
+  it('passes a registered variant through', () => {
+    const parsed = parsePlayerArgs(['--variant', 'speedrun-briefing'])
+    expect(parsed).toMatchObject({ ok: true, args: { variant: 'speedrun-briefing' } })
+  })
+
+  it('rejects an unknown variant and names the registered ones', () => {
+    const parsed = parsePlayerArgs(['--variant', 'psychic'])
+    expect(parsed.ok).toBe(false)
+    if (!parsed.ok) expect(parsed.message).toContain('speedrun-briefing')
+    expect(parsePlayerArgs(['--variant']).ok).toBe(false)
   })
 })
 

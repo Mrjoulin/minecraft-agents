@@ -10,10 +10,12 @@ import {
   ChainConfigSchema,
   ChainResultSchema,
   DRAGON_CHAIN,
+  SPEEDRUN_CHAIN,
   aggregateChains,
   createAssistPlayer,
   createChainRunner,
   renderChainSummary,
+  takeChainFlag,
   type ChainConfig,
   type ChainResult,
   type StagePlayer,
@@ -254,6 +256,21 @@ describe('schemas', () => {
       'm7',
       'm8',
     ])
+  })
+
+  it('keeps SPEEDRUN_CHAIN inside one game hour: no diamonds (the bucket route skips them)', () => {
+    const parsed = ChainConfigSchema.parse(SPEEDRUN_CHAIN)
+    // The fast route lights the portal with buckets, so the diamonds stage is not on its path.
+    expect(parsed.stages.map((s) => s.id)).toEqual(['m0', 'm1', 'm2', 'm4', 'm5', 'm6', 'm7', 'm8'])
+    const budget = parsed.stages.reduce((sum, s) => sum + s.timeoutGameMin, 0)
+    expect(budget).toBe(60)
+    expect(budget).toBeLessThanOrEqual(60)
+  })
+
+  it('is chosen by id like the other chains', () => {
+    const chosen = takeChainFlag(['--chain', 'speedrun-l2'])
+    expect(chosen.ok).toBe(true)
+    if (chosen.ok) expect(chosen.chain.id).toBe('speedrun-l2')
   })
 
   it('rejects an unknown stage id and an empty chain', () => {
