@@ -200,13 +200,15 @@ export interface TeamLauncher {
 export interface MeasureInput {
   /** Milestone ids from `scenario.measure`. */
   readonly measure: readonly string[]
+  /** Ids already reached in this run, so a measurer can skip reading for them. */
+  readonly reached: ReadonlySet<string>
   readonly agents: readonly string[]
   readonly console: ServerConsole
   readonly gameMs: number
   readonly signal: AbortSignal
 }
 
-/** Reads the game state and reports newly reached milestones; lane 5 builds the real one. */
+/** Reads the game state and reports newly reached milestones (`createGameMeasurer` is the real one). */
 export interface Measurer {
   readonly poll: (input: MeasureInput) => Promise<readonly MilestoneReached[]>
 }

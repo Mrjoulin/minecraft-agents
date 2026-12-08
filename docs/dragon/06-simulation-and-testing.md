@@ -92,6 +92,15 @@ export default defineScenario({
 The team decides by itself whether to hunt blazes, barter, or do both at once. The Game Master
 only watches whether the measured milestones are reached.
 
+In a scenario run the runner's measurer (`sim/runner/measurer.ts`, logic in `src/gm/measure/`) polls the
+true game state over RCON and records each milestone of `measure` once, with its game time. It reads only
+what the still-pending milestones need: inventories (`data get entity`), dimensions, advancements
+(`enter_the_nether`, `enter_the_end`, `kill_dragon`), per-agent placed-block counters (scoreboard
+`minecraft.used`, created at the first poll, so only blocks placed after it count) and the End crystals
+(only while an agent is in the End). Counted items include what they were crafted into (powder and eyes
+count as rods, eyes as pearls), so a milestone does not fall away between two polls. Not read yet: chest
+contents, and whether a stronghold portal's frames are filled (the milestone holds once an agent is in the
+End or has been there).
 **Deaths.** In Minecraft a death is a respawn, not the end of a run, so team milestone scenarios
 (`milestoneScenario` in `sim/suite/milestone-scenario.ts`) count deaths as a metric and fail only
 past a budget: the run fails when the team's total deaths reach `DEATHS_THAT_FAIL` (10). One agent

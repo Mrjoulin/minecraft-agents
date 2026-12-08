@@ -1,5 +1,6 @@
 // Turns the server's text replies into numbers. Replies come from the server over RCON, so every
 // parser accepts anything and falls back to a neutral value instead of throwing.
+import { parseItemList } from '../../src/gm/index.js'
 
 const CLEAR_FOUND = /Found (\d+) matching item/
 const SCORE_VALUE = /has (-?\d+)/
@@ -29,48 +30,7 @@ export function isCommandSyntaxError(reply: string): boolean {
   return COMMAND_ERRORS.test(reply)
 }
 
-const ITEM_ID = /id: "minecraft:([a-z0-9_]+)"/
-const ITEM_COUNT = /count: (\d+)/
-
-/** Drops everything nested deeper than the first level of braces, e.g. an item's `components`. */
-function stripNested(compound: string): string {
-  let depth = 0
-  let out = ''
-  for (const ch of compound) {
-    if (ch === '{') depth += 1
-    if (depth <= 1) out += ch
-    if (ch === '}') depth -= 1
-  }
-  return out
-}
-
-/** Top-level `{...}` entries of an NBT list such as `[{count: 4, id: "minecraft:oak_log"}, ...]`. */
-function listCompounds(list: string): string[] {
-  const compounds: string[] = []
-  let depth = 0
-  let start = -1
-  for (let i = 0; i < list.length; i++) {
-    if (list[i] === '{') {
-      if (depth === 0) start = i
-      depth += 1
-    } else if (list[i] === '}') {
-      depth -= 1
-      if (depth === 0 && start >= 0) compounds.push(list.slice(start, i + 1))
-    }
-  }
-  return compounds
-}
-
 /** `data get entity <player> Inventory` into item name to total count; anything unreadable gives {}. */
 export function parseInventory(reply: string): Record<string, number> {
-  const open = reply.indexOf('[')
-  if (open < 0) return {}
-  const counts: Record<string, number> = {}
-  for (const compound of listCompounds(reply.slice(open))) {
-    const flat = stripNested(compound)
-    const id = ITEM_ID.exec(flat)?.[1]
-    const count = Number(ITEM_COUNT.exec(flat)?.[1] ?? 1)
-    if (id) counts[id] = (counts[id] ?? 0) + count
-  }
-  return counts
+  return parseItemList(reply) ?? {}
 }

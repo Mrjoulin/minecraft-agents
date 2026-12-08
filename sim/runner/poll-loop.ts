@@ -67,14 +67,15 @@ async function recordNewDeaths(deps: PollDeps, state: LoopState): Promise<number
 }
 
 async function recordMilestones(deps: PollDeps, gameMs: number): Promise<void> {
+  const known = deps.tracker.reached()
   const reached = await deps.measurer.poll({
     measure: deps.scenario.measure,
+    reached: known,
     agents: deps.names,
     console: deps.console,
     gameMs,
     signal: deps.signal,
   })
-  const known = deps.tracker.reached()
   for (const m of reached) if (!known.has(m.id)) deps.record('milestone', { id: m.id, gameMs: m.gameMs })
 }
 
