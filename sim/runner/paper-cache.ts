@@ -25,7 +25,8 @@ export async function linkPaperCache(
   for (const name of PAPER_CACHE_FOLDERS) {
     const source = path.join(templateServerDir, name)
     if (!(await isFolder(source))) continue
-    await fs.symlink(source, path.join(serverFolder, name), 'dir')
+    // Junctions are the only directory links a Windows user can create without Developer Mode or admin; the type is ignored elsewhere.
+    await fs.symlink(source, path.join(serverFolder, name), process.platform === 'win32' ? 'junction' : 'dir')
     linked.push(name)
   }
   return linked
