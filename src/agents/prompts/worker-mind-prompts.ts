@@ -82,6 +82,18 @@ export function meetTrigger(from: string, blocksAway: number | null): string {
 }
 
 /**
+ * Why the worker is asked again when someone says they are coming and asks it to wait. It states what
+ * the request is (not an order), how far away the speaker is and how long the wait would be, and what
+ * accepting and declining each mean for the body; it says nothing about whether to wait.
+ */
+export function waitTrigger(from: string, blocksAway: number | null, holdMs: number): string {
+  const far = blocksAway === null ? '' : ` (about ${Math.round(blocksAway)} blocks from you)`
+  const seconds = Math.max(1, Math.round(holdMs / 1000))
+  const wait = seconds === 1 ? 'a second' : `${seconds} seconds`
+  return `${from} is coming to you${far} and asks you to wait where you are for up to ${wait}. This is a request, not an order: you may decline. Standing where you are is how you accept; if you decline you carry on with what you are doing. "answer" is accept or refuse, with a "reason" if you refuse. "say" is your short reply to them.`
+}
+
+/**
  * Why the worker is asked again when someone speaks to it from beyond order range. It states what the
  * words are (information, not an in-person order) and says nothing about what to do with them.
  */

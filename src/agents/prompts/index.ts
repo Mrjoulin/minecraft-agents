@@ -13,6 +13,7 @@ export {
   workerMindSystemPrompt,
   workerMindPrompt,
   meetTrigger,
+  waitTrigger,
   saidTrigger,
   type WorkerMindSituation,
 } from './worker-mind-prompts.js'
