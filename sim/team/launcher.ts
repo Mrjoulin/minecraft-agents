@@ -148,7 +148,12 @@ async function launchTeam(o: TeamLauncherOptions, ctx: TeamLaunchContext): Promi
   const { scenario, clock } = ctx
   const all = [...(commanderHandle ? [commanderHandle] : []), ...workerHandles]
   const { speech, missions } = buses(o, ctx, new Map(all.map((h) => [h.body.name, h])))
-  const llm = createLlmClient({ settings: { ...o.llm, mode: scenario.llm }, record, clock, stub: o.stub })
+  const llm = createLlmClient({
+    settings: { ...o.llm, mode: scenario.llm, cassette: ctx.cassette },
+    record,
+    clock,
+    stub: o.stub,
+  })
   const mcVersion = ctx.server.version
   const units = workerHandles.map((handle) => {
     const name = handle.body.name
