@@ -7,9 +7,9 @@ const { pathfinder, Movements } = pathfinderPkg
 
 const THINK_TIMEOUT_MS = 4000
 const PATH_SEARCH_RADIUS = 64
-// A wet crossing costs more per block than dry land, so planned paths keep to the shore when one
-// exists, without banning crossings; a bot that ends up in deep water swims out on its own.
-const LIQUID_PATH_COST = 4
+// A wet crossing costs far more per block than dry land, so planned paths walk around lakes when a
+// dry route exists, without banning crossings; a bot that ends up in deep water swims out on its own.
+const LIQUID_PATH_COST = 8
 const PROTECTED_BLOCKS = /(_planks|_door|^crafting_table|^campfire|^chest)$/
 
 export interface ServerAddress {

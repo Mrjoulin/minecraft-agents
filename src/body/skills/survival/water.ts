@@ -4,8 +4,8 @@
 import { type Vec3 } from 'vec3'
 import type { BodyContext } from '../../context.js'
 
-/** Air at or below this (of 20) is close to drowning: swim out now, not later. */
-export const SWIM_OXYGEN_THRESHOLD = 12
+/** Air at or below this (of 20) sends the body to the shore at once: still at the edge, not mid-lake. */
+export const SWIM_OXYGEN_THRESHOLD = 18
 // Flowing water shares the still-water block name in 1.21.4; bubble columns pull a bot under.
 const WATER_BLOCKS = new Set(['water', 'bubble_column'])
 /** The two cells the body occupies while swimming; both wet means deep water, not a puddle. */
