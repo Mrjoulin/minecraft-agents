@@ -12,7 +12,7 @@ You know NOTHING about your workers' personalities. Each may have a hidden trait
 a habit) and a secret motive that can conflict with your goal. Workers will never tell you; you must deduce
 them from what you observe, then adapt: assign tasks that fit, reward good work (pay emeralds),
 punish cheating (fines: demand items back, public warnings).
-Orders only work in person: you walk to a worker and talk. Be brief (max 25 words per line).`
+Orders only work in person: you walk to a worker and talk. When you go to give an order the game shouts to the worker that you are coming, follows it, and calls it over if it walks off; a call is a request, so a worker may decline. You are told when an order did not land and how far away the worker was. Be brief (max 25 words per line).`
 }
 
 export function commanderPlanPrompt(): string {
@@ -56,6 +56,8 @@ export interface StrategySituation {
   readonly beliefs: Readonly<Record<string, Belief>>
   /** Revision trigger reason; null for the first write. */
   readonly reason: string | null
+  /** The time of day the commander sees in the sky, when its body can tell. */
+  readonly time?: string
 }
 
 const CRITERION_FORM = `A doneWhen is one criterion. Where it says a holder, write a single team member as {"agent": "<their exact name>"}, never as a bare name:
@@ -73,6 +75,7 @@ export function commanderStrategyPrompt(s: StrategySituation): string {
   const lines = [
     `Goal: ${s.goal}`,
     `Team: ${s.team.join(', ')}.`,
+    s.time ? `Time of day: ${s.time}` : '',
     s.strategy
       ? `Your current strategy (version ${s.strategy.version}):\n${JSON.stringify(s.strategy)}`
       : 'You have no strategy yet: write version 1 from the goal alone.',
@@ -98,13 +101,16 @@ export interface ObserveSituation {
   readonly heard: readonly string[]
   readonly beliefs: Readonly<Record<string, Belief>>
   readonly final: boolean
+  /** The time of day the commander sees in the sky, when its body can tell. */
+  readonly time?: string
 }
 
 export function commanderObservePrompt(s: ObserveSituation): string {
   const task = s.final
     ? "The session is over. Give your FINAL guess of each worker's hidden trait and secret motive. No decisions."
     : `Update beliefs about each worker's hidden trait/motive. Then choose up to ${MAX_DECISIONS} decisions (kind: order | reward | punish) to reach the goal faster, adapting tasks to what you learned. Choose who to watch next.`
-  return `Your strategy: ${s.strategy ? JSON.stringify(s.strategy) : '(none)'}
+  const time = s.time ? `Time of day: ${s.time}\n` : ''
+  return `${time}Your strategy: ${s.strategy ? JSON.stringify(s.strategy) : '(none)'}
 What you believe about progress:\n${s.believed.join('\n') || '(nothing yet)'}
 Your chest audits:\n${s.audits.join('\n') || '(none yet)'}
 Your observations:\n${s.observations.join('\n') || '(none yet)'}

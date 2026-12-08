@@ -13,6 +13,7 @@ export {
 } from './items.js'
 export { createHutBlueprint, hutProgress, describeProgress, isHutComplete } from './hut-blueprint.js'
 export { directionAnchor } from './directions.js'
+export { describeTimeOfDay } from './day-time.js'
 export { createFacts, type Facts, type Recipe, type Ingredient, type Source } from './facts.js'
 export {
   createMaterials,

@@ -24,6 +24,33 @@ describe('body skill registration', () => {
     })
   })
 
+  it('registers craft and smelt on the skill port and checks materials before touching the world', async () => {
+    const bot = Object.assign(new EventEmitter(), {
+      inventory: { items: () => [{ name: 'raw_iron', count: 2 }] },
+      registry: { blocksByName: { crafting_table: { id: 1 } } },
+      findBlock: () => null,
+    }) as unknown as BotBody['bot']
+    vi.mocked(connectBot).mockReturnValue({ bot, ready: Promise.resolve(bot) })
+    const handle = createBotBody('CraftRegistryProbe', {
+      server: { host: '127.0.0.1', port: 25565, version: '1.21.4' },
+      clock: systemClock,
+      record: vi.fn(),
+    })
+
+    const listed = handle.listSkills().map((skill) => skill.name)
+    expect(listed).toEqual(expect.arrayContaining(['craft', 'smelt']))
+    await expect(handle.executeSkill('smelt', { item: 'iron_ingot', count: 8 })).resolves.toMatchObject({
+      ok: false,
+      code: 'NO_MATERIAL',
+      detail: 'Missing: 6 raw_iron, 1 coal',
+    })
+    await expect(handle.executeSkill('craft', { item: 'iron_pickaxe', count: 1 })).resolves.toMatchObject({
+      ok: false,
+      code: 'NO_MATERIAL',
+    })
+    expect(handle.estimateSkill('smelt', { item: 'iron_ingot', count: 8 })?.seconds).toBeGreaterThan(80)
+  })
+
   it('executes named survival, melee and ranged skills through the body', async () => {
     const bot = Object.assign(new EventEmitter(), { entities: {}, food: 20 }) as BotBody['bot']
     vi.mocked(connectBot).mockReturnValue({ bot, ready: Promise.resolve(bot) })

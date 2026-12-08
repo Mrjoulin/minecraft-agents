@@ -3,7 +3,14 @@ export { createSpeechBus, computeHearers, type SpeechBusOptions } from './speech
 export { createMissionBus, deliveryOf, eventOf, type MissionBus, type MissionBusDeps } from './mission-bus.js'
 export { attendance } from './rendezvous.js'
 export type { HandOff } from './couriers.js'
-export { missionLine, answerLine, reportLine, rendezvousLine, payloadLine } from './mission-lines.js'
+export {
+  missionLine,
+  meetLine,
+  answerLine,
+  reportLine,
+  rendezvousLine,
+  payloadLine,
+} from './mission-lines.js'
 export type {
   Attendance,
   AnnounceOptions,
@@ -12,6 +19,8 @@ export type {
   CourierTransform,
   Delivery,
   HandOffResult,
+  MeetDelivery,
+  MeetOptions,
   Meta,
   PositionLookup,
   ReportOptions,

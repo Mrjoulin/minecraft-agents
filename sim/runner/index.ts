@@ -33,6 +33,7 @@ export type {
   RunLimits,
   RunReport,
   LoadedScenario,
+  ScenarioLoad,
   RunServices,
   SkillScenarioContext,
   SkillAct,
