@@ -11,7 +11,10 @@ const { goals } = pathfinderPkg
 const SEARCH_RADIUS = 32
 const SHEAR_RANGE = 3
 const SHEAR_WAIT_MS = 400
-const MAX_SHEEP_ATTEMPTS = 4
+const MAX_SHEEP_ATTEMPTS = 8
+/** How long to look for the first sheep: summoned animals may not be in the entity list yet. */
+const SIGHT_WAIT_MS = 3_000
+const SIGHT_POLL_MS = 250
 
 type Entity = Bot['entity']
 
@@ -24,14 +27,23 @@ export interface ShearOut {
   readonly wool: number
 }
 
-function nearestSheep(ctx: BodyContext): Entity | null {
+function nearestSheep(ctx: BodyContext, exclude: ReadonlySet<number>): Entity | null {
   const here = ctx.bot.entity.position
   return (
     Object.values(ctx.bot.entities)
-      .filter((entity) => entity.name === 'sheep')
+      .filter((entity) => entity.name === 'sheep' && !exclude.has(entity.id))
       .filter((entity) => entity.position.distanceTo(here) <= SEARCH_RADIUS)
       .sort((left, right) => left.position.distanceTo(here) - right.position.distanceTo(here))[0] ?? null
   )
+}
+
+async function sightSheep(ctx: BodyContext, exclude: ReadonlySet<number>): Promise<Entity | null> {
+  const deadline = ctx.clock.now() + SIGHT_WAIT_MS
+  for (;;) {
+    const sheep = nearestSheep(ctx, exclude)
+    if (sheep || ctx.clock.now() >= deadline || ctx.signal?.aborted) return sheep
+    await ctx.clock.sleep(SIGHT_POLL_MS)
+  }
 }
 
 async function shearOne(ctx: BodyContext, sheep: Entity): Promise<boolean> {
@@ -71,12 +83,13 @@ export async function shearSheep(ctx: BodyContext, args: ShearArgs): Promise<Ski
     return failed('NO_TOOL', 'Could not equip shears', took())
   }
   const before = countItems(ctx.bot, woolPattern())
+  const missed = new Set<number>()
   let attempts = 0
   while (countItems(ctx.bot, woolPattern()) - before < args.count && attempts < MAX_SHEEP_ATTEMPTS) {
     if (ctx.signal?.aborted) return failed('CANCELLED', 'shear cancelled', took())
-    const sheep = nearestSheep(ctx)
+    const sheep = attempts === 0 ? await sightSheep(ctx, missed) : nearestSheep(ctx, missed)
     if (!sheep) break
-    await shearOne(ctx, sheep)
+    if (!(await shearOne(ctx, sheep))) missed.add(sheep.id)
     attempts += 1
   }
   const wool = countItems(ctx.bot, woolPattern()) - before

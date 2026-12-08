@@ -9,6 +9,19 @@ const TWO_DAYS_MINUTES = 48
 const PAUSE_MS = 5_000
 const NATURAL_DAY = { mobs: true, daylightCycle: true, time: 'day' } as const
 
+/** A small mature wheat field west of the leader, with one water source in the middle. */
+function farmFixtures(leader: string): string[] {
+  const commands = [`execute at ${leader} run fill ~-6 ~-1 ~-3 ~-4 ~-1 ~3 minecraft:farmland`]
+  for (const x of [-6, -5, -4]) {
+    for (let z = -3; z <= 3; z++) {
+      if (x === -5 && z === 0) continue
+      commands.push(`execute at ${leader} run setblock ~${x} ~ ~${z} minecraft:wheat[age=7]`)
+    }
+  }
+  commands.push(`execute at ${leader} run setblock ~-5 ~-1 ~0 minecraft:water`)
+  return commands
+}
+
 export default skillScenario({
   id: 'team-fed-2-days',
   phase: 'm1',
@@ -17,6 +30,7 @@ export default skillScenario({
   rules: NATURAL_DAY,
   fixtures: [
     ...campFixtures(LEADER),
+    ...farmFixtures(LEADER),
     ...summonRow(LEADER, { entity: 'cow', count: 4, distance: 8 }),
     ...summonRow(LEADER, { entity: 'pig', count: 4, distance: 12 }),
     ...summonRow(LEADER, { entity: 'sheep', count: 4, distance: 16 }),
