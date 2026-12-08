@@ -1,6 +1,6 @@
 // Pure helpers for briefings and believed progress: the rendezvous route, the criterion wording
 // workers hear, and the audit-based believed-done check (never measured progress).
-import type { Criterion, MissionPacket, Task } from '../../contracts/index.js'
+import type { Criterion, MissionPacket, Strategy, Task } from '../../contracts/index.js'
 import { distance, type Position } from '../../runtime/index.js'
 
 /** Nearest-neighbor route over at most a handful of meeting stops (the small TSP of §2.4). */
@@ -60,7 +60,7 @@ export function believedDone(c: Criterion, chest: Readonly<Record<string, number
   return false
 }
 
-export function teamHasItems(c: Criterion): readonly string[] {
+function teamHasItems(c: Criterion): readonly string[] {
   if (c.op === 'has') return c.who === 'team' ? [c.item] : []
   if (c.op === 'all' || c.op === 'any') return c.of.flatMap(teamHasItems)
   return []
@@ -80,4 +80,26 @@ export function missionPacketOf(task: Task, strategyVersion: number): MissionPac
     reward: null,
     standing: false,
   }
+}
+
+/** What a chest audit counts: the team-held items that the tasks and milestones name (form, not strategy). */
+export function auditItems(tasks: readonly Task[], strategy: Strategy | null): readonly string[] {
+  const named = tasks
+    .flatMap((t) => teamHasItems(t.doneWhen))
+    .concat((strategy?.milestones ?? []).flatMap((m) => teamHasItems(m.doneWhen)))
+  return [...new Set(named)]
+}
+
+/** One line per milestone: its status and what the last chest audit counted for it. */
+export function believedLines(
+  strategy: Strategy | null,
+  chest: Readonly<Record<string, number>>,
+): readonly string[] {
+  return (strategy?.milestones ?? []).map((m) => {
+    const audit = teamHasItems(m.doneWhen)
+      .map((item) => `${item} ${chest[item] ?? 0}`)
+      .join(', ')
+    const done = believedDone(m.doneWhen, chest)
+    return `${m.id} (${m.status})${done ? ' believed done' : ''}: ${m.text}${audit ? ` — chest: ${audit}` : ''}`
+  })
 }

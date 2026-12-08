@@ -1,4 +1,5 @@
 // Runs one scenario: `npm run sim -- run <scenario id or path> [options]`. Wiring only; the logic is in sim/runner.
+import path from 'node:path'
 import { loadConfig, readProcessEnv } from '../config/index.js'
 import {
   defaultRunPaths,
@@ -64,6 +65,7 @@ const report = await runScenario(
     mcVersion: config.mc.version,
     server,
     ...(args.llm ? { llm: args.llm } : {}),
+    ...(args.cassette ? { cassette: path.resolve(args.cassette) } : {}),
     keepServer: args.keepServer,
     checkpointAtEnd: args.checkpointAtEnd,
     signal: abort.signal,

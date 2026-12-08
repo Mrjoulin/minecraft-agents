@@ -32,6 +32,8 @@ function fakeSkills(
   return {
     list: () => Object.keys(plan).map((name) => ({ name, description: name, args: {} })),
     has: (name) => name in plan,
+    places: () => [],
+    check: (name) => (name in plan ? { ok: true } : { ok: false, problem: `no skill called ${name}` }),
     estimate: (name) => (plan[name] ? { seconds: (plan[name].estimateMs ?? plan[name].ms) / 1000 } : null),
     async run(name, _args, { signal } = {}): Promise<SkillResult<unknown>> {
       const spec = plan[name]
@@ -126,6 +128,21 @@ describe('agent runtime', () => {
       ['mine', 'CANCELLED'],
       ['flee', null],
     ])
+  })
+
+  it('wakes the mind on an alert and cancels the running skill, so an urgent event is not stuck behind it', async () => {
+    const plan = { mine: { ms: 60_000 }, wait_here: { ms: 1_000 } }
+    const { clock, events, views, runtime } = harness(plan, [act('mine'), act('wait_here')], 1_000)
+    void clock.sleep(10_000).then(() => {
+      runtime.alert('Commander calls you over')
+    })
+    await clock.run(runtime.run())
+    const ends = events.filter((e) => e.kind === 'skill.end')
+    expect(ends.map((e) => [e['skill'], e['code']])).toEqual([
+      ['mine', 'CANCELLED'],
+      ['wait_here', null],
+    ])
+    expect(views.some((v) => v.alert === 'Commander calls you over')).toBe(true)
   })
 
   it('reports a stuck skill, cancels it and tells the mind', async () => {

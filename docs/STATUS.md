@@ -11,21 +11,21 @@ commander and its workers on a real server. The commander writes its own strateg
 missions in person. Workers plan their own steps and act through registered skills with their hidden
 personas in effect; they remember and report back, and the run is measured and reported. The first
 live-model team runs (M2, iron age) worked end to end and showed the next problems: workers stall on
-missing skills (crafting had no Mineflayer adapter, now `craft` and `smelt`, #93) and stalled on orders without a mission
+missing skills (crafting has no Mineflayer adapter yet, #93) and stalled on orders without a mission
 packet (fixed in #125). Lane 2 still has the Nether portal and the stronghold to write. The End fight
 has destroyed all ten crystals in live runs but has not yet killed the dragon in one go. No
 milestone is reached by a team on its own yet.
 
 ## Numbers
 
-| What                          | Value                                                                                                                                                                              |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run check` on `main`     | passes, 1,311 unit tests; GitHub Actions green on every merge                                                                                                                      |
-| Scenarios                     | 39 (9 milestone M0–M8, 30 skill); suites smoke / milestones / skills / nightly                                                                                                     |
-| Smoke suite on `main`         | **7 of 11 pass** (craft-planks, collect-logs-8, go-to-80-blocks, mine-cobblestone-16, zombies-1v3, bow-near-targets, eat-when-hungry); 3 wait for #93 (`craft`, `smelt`), 1 for S9 |
-| Team runs                     | milestone and task scenarios start a real team (`sim/team`, #123): `npm run sim -- run <scenario> --llm stub\|replay\|record\|live`                                                |
-| Server start (template world) | vanilla 3.8–4.0 s, Paper 5.4–6.6 s; ~0.5–0.75 GB per server; 6 in parallel on a 24 GB laptop                                                                                       |
-| Open pull requests            | none, except the pre-P0 #3 and #4                                                                                                                                                  |
+| What                          | Value                                                                                                                                                                                                                             |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run check` on `main`     | passes, 1,311 unit tests; GitHub Actions green on every merge                                                                                                                                                                     |
+| Scenarios                     | 39 (9 milestone M0–M8, 30 skill); suites smoke / milestones / skills / nightly                                                                                                                                                    |
+| Smoke suite on `main`         | **7 of 11 pass** (craft-planks, collect-logs-8, go-to-80-blocks, mine-cobblestone-16, zombies-1v3, bow-near-targets, eat-when-hungry); 3 wait for #93 (`craft`, `smelt`); the S9 portal scenario passes 10 of 10 on the S9 branch |
+| Team runs                     | milestone and task scenarios start a real team (`sim/team`, #123): `npm run sim -- run <scenario> --llm stub\|replay\|record\|live`                                                                                               |
+| Server start (template world) | vanilla 3.8–4.0 s, Paper 5.4–6.6 s; ~0.5–0.75 GB per server; 6 in parallel on a 24 GB laptop                                                                                                                                      |
+| Open pull requests            | none, except the pre-P0 #3 and #4                                                                                                                                                                                                 |
 
 ## Merged since the merge review
 
@@ -99,18 +99,18 @@ behaviour-based beliefs working.
 
 ## What exists, by part
 
-| Part                                            | State                                                                                                                                      |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Contracts (`src/contracts`)                     | Skills, skill port and hooks, events, plans, missions, scenarios, run folders                                                              |
-| Server control (`src/gm`), RCON                 | Done; Paper profile (not for the End fight)                                                                                                |
-| LLM gateway (`src/llm`)                         | live / record / replay / stub, budgets, rate limit; rejected replies retried with the reason                                               |
-| Fact tools, plans (`src/knowledge`, `planning`) | K1 lookups, K2 `materials` and plan form checks, K3 plan store and Game Master measurement                                                 |
-| Body (`src/body`)                               | S1 registry and executor with persona hooks; every merged skill registered, craft and smelt included (#93); S9 and S11 not written         |
-| Minds (`src/agents`)                            | A1 runtime, A3 worker mind, A4 commander (sends mission packets), A6 belief tracker                                                        |
-| Coordination, memory, personas                  | A2 mission bus over proximity speech; K4 memory on node:sqlite; A0/A5 persona hooks in every phase; non-disclosure guard on worker speech  |
-| Simulation (`sim/`)                             | Runner, orchestrator, team runs (`sim/team`), SimBody, 39 scenarios, seed templates, `sim report` (E2), chain and ablation tooling (E3/E4) |
-| Dashboards (`apps`)                             | Mission Control, Plan view, the per-run spectator view                                                                                     |
-| CI                                              | Checks on every push and PR; nightly workflow ready, no self-hosted runner yet (#96)                                                       |
+| Part                                            | State                                                                                                                                                                                                      |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Contracts (`src/contracts`)                     | Skills, skill port and hooks, events, plans, missions, scenarios, run folders                                                                                                                              |
+| Server control (`src/gm`), RCON                 | Done; Paper profile (not for the End fight)                                                                                                                                                                |
+| LLM gateway (`src/llm`)                         | live / record / replay / stub, budgets, rate limit; rejected replies retried with the reason                                                                                                               |
+| Fact tools, plans (`src/knowledge`, `planning`) | K1 lookups, K2 `materials` and plan form checks, K3 plan store and Game Master measurement                                                                                                                 |
+| Body (`src/body`)                               | S1 registry and executor with persona hooks; every merged skill registered except craft/smelt (#93); S9 `build_portal_obsidian` and `use_portal` on the S9 branch (no bucket casting yet); S11 not written |
+| Minds (`src/agents`)                            | A1 runtime, A3 worker mind, A4 commander (sends mission packets), A6 belief tracker                                                                                                                        |
+| Coordination, memory, personas                  | A2 mission bus over proximity speech; K4 memory on node:sqlite; A0/A5 persona hooks in every phase; non-disclosure guard on worker speech                                                                  |
+| Simulation (`sim/`)                             | Runner, orchestrator, team runs (`sim/team`), SimBody, 39 scenarios, seed templates, `sim report` (E2), chain and ablation tooling (E3/E4)                                                                 |
+| Dashboards (`apps`)                             | Mission Control, Plan view, the per-run spectator view                                                                                                                                                     |
+| CI                                              | Checks on every push and PR; nightly workflow ready, no self-hosted runner yet (#96)                                                                                                                       |
 
 ## Tasks by lane
 
@@ -119,7 +119,7 @@ behaviour-based beliefs working.
 | Lane                | Person                       | Tasks                                                                                       |
 | ------------------- | ---------------------------- | ------------------------------------------------------------------------------------------- |
 | 1 Platform          | Matthew                      | ✅ P0 P1 P2 P3 P5 P6 P7 P8 P10 E1 P2b · 🟡 P9 (#96) · next: #94 stage player                |
-| 2 World skills      | Eugene                       | ✅ P4 · 🟡 S3 S5 S8 (scenario rates; #124) · ⬜ S9 S11                                      |
+| 2 World skills      | Eugene                       | ✅ P4 · 🟡 S3 S5 S8 (scenario rates; #124) · 🟡 S9 (obsidian route, 20 of 20) · ⬜ S11      |
 | 3 Combat and End    | Zhenya                       | ✅ S0 S1 · 🟡 S2 S6 S7 S10 S12 (all crystals live; full kill 0 of 1)                        |
 | 4 Minds             | Matthew, Miryz21 (for Artem) | ✅ A0 A2 A5 K4 E2 · 🟡 A1 A3 (live runs started) · A6 (beliefs work; accuracy not a target) |
 | 5 Planning, results | Yaroslav                     | ✅ K1 K2 K3 · 🟡 S4 (#93) A4 (live: strategy and missions work) E3 E4 (#94) E5              |

@@ -83,8 +83,9 @@ export {
   type SkillResult,
   type SkillSpec,
   type Missing,
+  type KnownNames,
 } from './skills.js'
-export type { SkillInfo, SkillPort, SkillPortRunOptions } from './skill-port.js'
+export type { PlaceInfo, SkillCheck, SkillInfo, SkillPort, SkillPortRunOptions } from './skill-port.js'
 export {
   CriterionSchema,
   HolderSchema,
@@ -120,11 +121,17 @@ export {
   type Revision,
 } from './plans.js'
 export {
+  MeetRequestSchema,
+  MEET_KINDS,
+  DEFAULT_HOLD_MS,
+  HOLD_RANGE_MS,
   MissionPacketSchema,
   MissionResponseSchema,
   RendezvousSchema,
   RewardSchema,
   MISSION_ANSWERS,
+  type MeetKind,
+  type MeetRequest,
   type MissionPacket,
   type MissionResponse,
   type MissionAnswer,

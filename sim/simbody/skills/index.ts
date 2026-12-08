@@ -6,7 +6,7 @@ import { fight, shoot } from './combat.js'
 import { craft, smelt } from './crafting.js'
 import { destroyCrystal, fightDragon, openEndPortal, throwEye, triangulate } from './end.js'
 import { deposit, eat, equipBest, give, withdraw } from './items.js'
-import { explore, goTo, placeBlockSkill, returnTo, usePortal } from './movement.js'
+import { approachPlayer, explore, goTo, placeBlockSkill, returnTo, usePortal } from './movement.js'
 import {
   barter,
   buildPortalObsidian,
@@ -20,6 +20,7 @@ import { branchMine, collectLogs, farmCrops, fillBucket, hunt, mineBlock, shear 
 /** All skills of SimBody, keyed by the name an agent calls them with. */
 export const SIM_SKILLS = Object.freeze({
   go_to: goTo,
+  approach_player: approachPlayer,
   explore,
   return_to: returnTo,
   place_block: placeBlockSkill,
@@ -64,6 +65,7 @@ export type SimSkillArgs<N extends SimSkillName> =
 export function callableSkills(): Readonly<Record<SimSkillName, CallableSkill>> {
   return Object.freeze({
     go_to: toCallable(goTo),
+    approach_player: toCallable(approachPlayer),
     explore: toCallable(explore),
     return_to: toCallable(returnTo),
     place_block: toCallable(placeBlockSkill),

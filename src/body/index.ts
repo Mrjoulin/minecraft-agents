@@ -31,3 +31,4 @@ export {
 } from './skills/survival/index.js'
 export { skillPortOf } from './skill-port.js'
 export { argsSchemaOf } from './args-schema.js'
+export { createPlaceBook, type PlaceBook } from './places/index.js'

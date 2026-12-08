@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { MS_PER_SECOND, PORTAL_TRAVEL_SECONDS } from '../constants.js'
 import { defineSimSkill, done, refuse, stop, type Planned, type SimCtx } from '../kit.js'
 import { travelSeconds, type Place } from '../places.js'
+import type { Position } from '../../../src/runtime/index.js'
 import { PositionSchema, placeAt } from '../positions.js'
 import {
   discover,
@@ -111,6 +112,54 @@ export const goTo = defineSimSkill({
       return refuse('TIMEOUT', `${to.name} is further than ${args.timeoutMs} ms away`)
     }
     return travel
+  },
+})
+
+// The shape of the real `approach_player` (`src/body/skills/prototype/skills.ts`).
+const ApproachPlayerArgs = z.object({
+  name: z.string().min(1),
+  range: z.number().optional(),
+  timeoutMs: z.number().positive().optional(),
+  near: PositionSchema.optional(),
+})
+
+/**
+ * Where an agent can see `name` from: the same place (SimBody has no sight beyond a place), or the
+ * place that `near` hints at. The player must still be there when the walk ends, as with a real follow
+ * that loses its target.
+ */
+function approachDestination(view: View, name: string, near: Position | undefined): Place | null {
+  const target = view.state.agents[name]
+  if (!target) return null
+  if (target.place === view.place.name) return view.place
+  return near ? knownPlaceAt(view, { position: near }) : null
+}
+
+export const approachPlayer = defineSimSkill({
+  name: 'approach_player',
+  description: 'Walk to within range of a player; a player out of sight is looked for at `near`',
+  args: ApproachPlayerArgs,
+  failsWith: 'NO_PATH',
+  failDetail: 'could not reach the player',
+  preconditions: () => [],
+  plan(ctx, args) {
+    const view = viewOf(ctx)
+    const to = approachDestination(view, args.name, args.near)
+    if (!to) return refuse('NO_PATH', `${args.name} is out of sight`)
+    const travel = travelPlan(ctx, view, to, 'approach_player')
+    if ('refuse' in travel) return travel
+    if (args.timeoutMs !== undefined && travel.seconds * MS_PER_SECOND > args.timeoutMs) {
+      return refuse('TIMEOUT', `${to.name} is further than ${args.timeoutMs} ms away`)
+    }
+    const from = view.place
+    return {
+      seconds: travel.seconds,
+      commit(state) {
+        const found = state.agents[args.name]?.place === to.name
+        if (!found) return stop('NO_PATH', `${args.name} was gone when I got there`)
+        return done(arrive(state, ctx.agent, from, to), { place: to.name })
+      },
+    }
   },
 })
 

@@ -57,15 +57,16 @@ contract.
 
 ### Movement and world
 
-| Skill                               | First needed | Notes                                                             |
-| ----------------------------------- | ------------ | ----------------------------------------------------------------- |
-| `go_to(pos, range)`                 | all          | Have. Hardened pathfinder, stuck detection, chunk-unload handling |
-| `explore(direction, radius, until)` | M1+          | Spiral/line search until a predicate (block, entity, biome)       |
-| `return_to(poi)`                    | all          | Uses memory; survives dimension changes                           |
-| `pillar_up(n)`, `bridge(dir, n)`    | M2+, M8      | Needed for End pillars and Nether gaps                            |
-| `dig_down_safe(y)`                  | M2+          | Staircase down, checks for lava and caves below                   |
-| `place_block`, `place_torch`        | all          | Have (placement), torches for the nyctophobe and caves            |
-| `use_door`, `use_portal`            | M4+          | Enter/leave Nether, record linked portal coordinates              |
+| Skill                               | First needed | Notes                                                                                                                                                                                                                                                     |
+| ----------------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `go_to(pos, range)`                 | all          | Have. Hardened pathfinder, stuck detection, chunk-unload handling                                                                                                                                                                                         |
+| `explore(direction, radius, until)` | M1+          | Spiral/line search until a predicate (block, entity, biome)                                                                                                                                                                                               |
+| `return_to(poi)`                    | all          | Uses memory; survives dimension changes                                                                                                                                                                                                                   |
+| `mark_place(name)`                  | all          | Names the spot the body stands on; `return_to` then takes the name. Each body also knows `spawn` and the chests, tables, furnaces and portals it saw (`chest-1`, `furnace-2`), listed to the worker as facts; places heard in speech are not added (#138) |
+| `pillar_up(n)`, `bridge(dir, n)`    | M2+, M8      | Needed for End pillars and Nether gaps                                                                                                                                                                                                                    |
+| `dig_down_safe(y)`                  | M2+          | Staircase down, checks for lava and caves below                                                                                                                                                                                                           |
+| `place_block`, `place_torch`        | all          | Have (placement), torches for the nyctophobe and caves                                                                                                                                                                                                    |
+| `use_door`, `use_portal`            | M4+          | Enter/leave Nether, record linked portal coordinates                                                                                                                                                                                                      |
 
 ### Resources
 
@@ -99,6 +100,20 @@ contract.
 | `retreat(from)`      | all          | Danger chain; uses blocks and water                                 |
 | `kill_blaze()`       | M5           | Fight from cover; shield against fireballs                          |
 | `kill_enderman()`    | M6           | Fight under a 2-block-high roof; never look at endermen by accident |
+
+**Body reflexes.** A body created with `reflexes: true` (every member of a team run, the commander
+included) runs the S2 survival reflexes on the danger and needs chains and routes the agent's skill
+calls through the mission chain, so danger pre-empts them. Danger covers lava, deep drops and hostile
+mobs: within 5 blocks, or within 24 blocks for 4 s after the body was hurt (a skeleton shooting from
+range). The body hits back: `fight` with the best sword, or the `brawl` skill with an axe or bare hands
+when it has no sword, because a zombie is as fast as the bot and running from it only gives it free
+hits. It runs only from creepers and other mobs a blow does not answer, or at 8 health or less, and
+eats at 6 or less. A reaction that fails is not repeated for 2.5 s (the other one is tried instead:
+flee fails, so fight; fight fails, so flee), and two flights within 8 s that did not shake the mob off
+turn into a fight. While a reflex runs, background movement calls (`holdNear`, `followPlayer`,
+`stopMoving`) do nothing, so a commander's watch loop cannot cancel a flight. Skills that defend
+themselves (`fight`, `shoot`, `kill_*`, `survive_night`, ...) keep the body while they run, and the
+reflexes stay off in the End. This is body mechanics, not strategy: no agent is told about it.
 
 ### Nether, stronghold, End
 
