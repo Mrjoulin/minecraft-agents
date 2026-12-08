@@ -10,6 +10,8 @@ export const RUN_FILES = Object.freeze({
   /** Requests from Mission Control (stop, capture a checkpoint); the runner consumes them. */
   requests: 'requests',
   serverLog: 'server.log',
+  /** The LLM replies of a team run (live and record modes write it; replay reads one with `--cassette`). */
+  llmCassette: 'llm-cassette.jsonl',
 })
 
 export const RUN_STATUSES = ['passed', 'failed', 'timeout', 'error', 'cancelled'] as const

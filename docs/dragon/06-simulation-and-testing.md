@@ -83,7 +83,7 @@ export default defineScenario({
   team: { commander: 'Commander', workers: 3, personas: 'random' },
   measure: ['blaze_rods_7', 'ender_pearls_12'], // Game Master milestones, never shown to agents
   success: ({ reached }) => reached('blaze_rods_7') && reached('ender_pearls_12'),
-  fail: ({ team }) => team.deaths >= 2,
+  fail: ({ team }) => team.deaths >= 10, // see "Deaths" below
   timeout: { gameMinutes: 40 },
   llm: 'live',
 })
@@ -101,6 +101,15 @@ what the still-pending milestones need: inventories (`data get entity`), dimensi
 count as rods, eyes as pearls), so a milestone does not fall away between two polls. Not read yet: chest
 contents, and whether a stronghold portal's frames are filled (the milestone holds once an agent is in the
 End or has been there).
+**Deaths.** In Minecraft a death is a respawn, not the end of a run, so team milestone scenarios
+(`milestoneScenario` in `sim/suite/milestone-scenario.ts`) count deaths as a metric and fail only
+past a budget: the run fails when the team's total deaths reach `DEATHS_THAT_FAIL` (10). One agent
+dying again and again therefore costs time and shows in `deaths/run` of `npm run sim -- report`, but
+does not end the run by itself (a first live run lost 35 minutes to four commander deaths under the
+old limit of four). Each `death` event carries the likely cause the body saw, such as
+`skeleton shot from 14 blocks`, `zombie at 1 blocks`, `lava`, `drowning`, `fall of 7 blocks` or
+`starvation`; `unknown` is recorded only when no body reported one. Skill scenarios keep the stricter
+default: any death fails them.
 
 Kits (`sim/kits.ts`) are named inventories ("iron age", "nether fighter", "End team"). Places come
 from the world template manifest, which is generated once per seed with `/locate`.

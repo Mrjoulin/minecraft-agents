@@ -90,16 +90,32 @@ export async function goNear(
   }
 }
 
-/** Follows a (possibly moving) player until within `range` blocks or timeout. */
+export interface ApproachOptions {
+  /** Stop when this close to the player, in blocks. */
+  readonly range?: number
+  readonly ms?: number
+  /** Where to look for a player who is out of sight. */
+  readonly near?: Position
+}
+
+/** How close to `near` the bot walks when the player is out of sight, in blocks. */
+const NEAR_HINT_RANGE = 3
+
+/**
+ * Follows a (possibly moving) player until within `range` blocks or timeout. A player the bot cannot see
+ * is looked for at `near` (where they were last seen, or said they were): the bot walks there first and
+ * follows once they come into view; without a hint, or when they are still out of sight there, it fails.
+ */
 export async function approachPlayer(
   ctx: BodyContext,
   name: string,
-  range = 3,
-  ms = APPROACH_TIMEOUT_MS,
+  { range = 3, ms = APPROACH_TIMEOUT_MS, near }: ApproachOptions = {},
 ): Promise<boolean> {
+  if (ctx.signal?.aborted) return false
+  const deadline = ctx.clock.now() + ms
+  if (!findPlayerEntity(ctx, name) && near) await goNear(ctx, near, NEAR_HINT_RANGE, ms)
   const target = findPlayerEntity(ctx, name)
   if (!target || ctx.signal?.aborted) return false
-  const deadline = ctx.clock.now() + ms
   const goal = new goals.GoalFollow(target, Math.max(1, range - 1))
   const guard = guardGoal(ctx, goal)
   try {

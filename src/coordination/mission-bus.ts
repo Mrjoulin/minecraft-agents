@@ -4,6 +4,7 @@
 import type {
   EventData,
   EventKind,
+  MeetRequest,
   MissionPacket,
   MissionResponse,
   RecordEvent,
@@ -14,10 +15,10 @@ import type {
   StatusReport,
   Volume,
 } from '../contracts/index.js'
-import type { Clock } from '../runtime/index.js'
+import { errorMessage, type Clock } from '../runtime/index.js'
 import { createCourierPost, type CourierPost } from './couriers.js'
 import { parsePayload } from './mission-checks.js'
-import { createInboxes, type Inboxes } from './mission-inboxes.js'
+import { createInboxes, type DeliveryListener, type Inboxes } from './mission-inboxes.js'
 import { payloadLine } from './mission-lines.js'
 import { DEFAULT_INBOX_LIMIT, DEFAULT_POUCH_LIMIT } from './mission-queues.js'
 import type {
@@ -25,6 +26,7 @@ import type {
   AnnounceResult,
   CourierTransform,
   Delivery,
+  MeetOptions,
   PositionLookup,
   ReportOptions,
   SendOptions,
@@ -43,11 +45,18 @@ export interface MissionBusDeps {
 }
 
 /** Inboxes are filled only by the protocol itself, so `deliver` is not part of the public bus. */
-export interface MissionBus extends Omit<Inboxes, 'deliver'>, CourierPost {
+export interface MissionBus extends Omit<Inboxes, 'deliver' | 'listen'>, CourierPost {
   sendMission(from: string, to: string, packet: MissionPacket, options?: SendOptions): SendResult
   answer(from: string, to: string, response: MissionResponse, options?: SendOptions): SendResult
   report(from: string, to: string, report: StatusReport, options?: ReportOptions): SendResult
   announce(from: string, rendezvous: Rendezvous, options?: AnnounceOptions): AnnounceResult
+  /**
+   * Asks `to` to meet `from` in person: shouted (40 blocks), a request and not an order. It does not need
+   * the order radius; only an addressee that heard it receives it.
+   */
+  requestMeet(from: string, to: string, meet: MeetRequest, options?: MeetOptions): SendResult
+  /** Calls `listener` whenever something lands in the inbox of `name` (to wake an agent); returns the way to stop. */
+  onDelivery(name: string, listener: DeliveryListener): () => void
 }
 
 /** The delivery an addressee gets for a payload; `via` names the courier, if any. */
@@ -62,6 +71,8 @@ export function deliveryOf(payload: SpeechPayload, from: string, at: number, via
       return { type: 'report', from, report: payload.report, alarm: payload.alarm, meta }
     case 'rendezvous':
       return { type: 'rendezvous', from, rendezvous: payload.rendezvous, meta }
+    case 'meet':
+      return { type: 'meet', from, meet: payload.meet, meta }
   }
 }
 
@@ -88,6 +99,8 @@ export function eventOf(
       }
     case 'rendezvous':
       return { kind: 'briefing', data: { agent: author, rendezvous: payload.rendezvous } }
+    case 'meet':
+      return { kind: 'meet.request', data: { agent: author, to: to ?? author, meet: payload.meet } }
   }
 }
 
@@ -112,9 +125,9 @@ interface Accepted {
 function createSender(deps: MissionBusDeps, inboxes: Inboxes) {
   const { speech, positions } = deps
   const accept = ({ payload, author, to, message, via }: Accepted) => {
-    inboxes.deliver(to, deliveryOf(payload, author, message.at, via))
     const { kind, data } = eventOf(payload, author, to)
     deps.record(kind, via ? { ...data, via } : data)
+    inboxes.deliver(to, deliveryOf(payload, author, message.at, via))
   }
   const send = ({ from, to, payload: input, inPerson, volume, text }: SendRequest): SendResult => {
     const parsed = parsePayload(input, from, to)
@@ -176,6 +189,16 @@ export function createMissionBus(deps: MissionBusDeps): MissionBus {
         text,
       }),
     announce: createAnnouncer(deps, inboxes),
+    requestMeet: (from, to, meet, { text } = {}) =>
+      send({ from, to, payload: { type: 'meet', meet }, inPerson: false, volume: 'shout', text }),
+    onDelivery: (name, listener) =>
+      inboxes.listen(name, (delivery) => {
+        try {
+          listener(delivery)
+        } catch (err) {
+          deps.record('error', { agent: name, where: 'delivery listener', message: errorMessage(err) })
+        }
+      }),
     inbox: (name) => inboxes.inbox(name),
     take: (name) => inboxes.take(name),
     handOff: (request) => post.handOff(request),
