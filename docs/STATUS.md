@@ -1,20 +1,63 @@
 # System status
 
-Snapshot of 2026-12-07, evening (last merge #130). Update it after each sprint; the task list itself
+Snapshot of 2026-12-08 (last merge #132; open pull requests #133–#148 below). Update it after each sprint; the task list itself
 lives in the [GitHub issues](https://github.com/Mrjoulin/minecraft-agents/issues) and the
 [task graph](dragon/05-task-graph.md).
 
 ## In one paragraph
 
-Every lane's core is on `main`, and the whole system now runs as a team. A scenario starts a
-commander and its workers on a real server. The commander writes its own strategy and hands out
-missions in person. Workers plan their own steps and act through registered skills with their hidden
-personas in effect; they remember and report back, and the run is measured and reported. The first
-live-model team runs (M2, iron age) worked end to end and showed the next problems: workers stall on
-missing skills (crafting has no Mineflayer adapter yet, #93) and stalled on orders without a mission
-packet (fixed in #125). Lane 2 still has the Nether portal and the stronghold to write. The End fight
-has destroyed all ten crystals in live runs but has not yet killed the dragon in one go. No
-milestone is reached by a team on its own yet.
+A team now survives and works in a live game. On 2026-12-08 four live-model runs of `m1-stone-age`
+were played on a local server, each on all open pull requests combined; between them the runs'
+problems were fixed. Run 1 died at its first nightfall with every worker blocked; run 4 played the
+full 30 game minutes with **no deaths through a whole night**, six missions done and stone tools
+crafted, but no milestone: nobody hunted or cooked, and the commander never made its own tools.
+That is now the team's strategy, which is what the experiment measures. The fixes wait in pull
+requests #133–#148 (one per issue, below); crafting and the Nether portal now pass their skill
+scenarios 10/10 live, milestones are measured in runs (#141), and chains play real stages (#136).
+Still missing: S11 stronghold (in progress), bucket casting (#143), a full dragon kill.
+
+## Live team runs, 2026-12-08
+
+All four: `m1-stone-age`, live model (deepseek-v4.1-flash), commander and three persona workers,
+vanilla server, each with every open fix of the time merged; tapes in `runs/<id>/llm-cassette.jsonl`.
+
+| Run              | Result          | Game min | Deaths | Missions done | Idle share | What it showed (fixed in)                                                                                                                                                                   |
+| ---------------- | --------------- | -------- | ------ | ------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 `…221147-m2em` | failed (deaths) | 11.7     | 4      | 0             | —          | Spoken orders after the first never reached minds; workers blocked on missing crafting, invented places and `explore` targets; reflexes never attached (#140, #144, #145, #146, #135, #139) |
+| 2 `…011520-bpkw` | failed (deaths) | 13.4     | 10     | 1             | 53 %       | No deaths by day, then 10 in 2 night minutes: minds never saw the time; `craft bread` asked for a hay block (#147, #144)                                                                    |
+| 3 `…013438-a429` | failed (deaths) | 18.3     | 10     | 1             | 39 %       | Minds planned for night (a worker built a plank shelter ring); a table made far from camp ate the planks of the plan; `survive_night` hid its real need (#144, #148)                        |
+| 4 `…015804-jh19` | timeout         | 30.0     | **0**  | **6**         | 51 %       | Stone pickaxe, axe and sword for two workers, a stone pickaxe for the third, furnaces, coal; no food, no tools for the commander, so no M1                                                  |
+
+Persona deduction in run 1 (commander's own words, scored against the reveal): 1 of 3 traits, 1 of 3
+motives; it described Lina's fear of the dark from her refusals.
+
+## Open pull requests (2026-12-08)
+
+| PR   | Issue | What                                                                                                |
+| ---- | ----- | --------------------------------------------------------------------------------------------------- |
+| #133 | #129  | Live team runs record their LLM replies (`--cassette` to replay)                                    |
+| #134 | #124  | `collect_logs` fails when it falls short                                                            |
+| #135 | #127  | Actionable validation errors; plan-time skill and place checks (shared contract: `SkillPort.check`) |
+| #136 | #94   | Stage player: chains and ablations over real runs and checkpoints                                   |
+| #139 | #126  | Body reflexes for the whole team (fight by default, flee, back-off), death causes, death budget 10  |
+| #140 | #128  | Orders can land: meeting requests, follow-up, words heard from afar, report back-off                |
+| #141 | #137  | Real milestone measurer over RCON (M0–M8)                                                           |
+| #142 | #36   | S9: build and use an obsidian portal (10/10 live, two scenarios)                                    |
+| #144 | #93   | Craft and smelt adapter (40/40 live twice); planner fixes (storage blocks, table budget)            |
+| #145 | #138  | Each body's place table; `mark_place`; `return_to chest-1` (stacked on #135)                        |
+| #146 | —     | `collect_logs`/`mine_block` skip unreachable blocks; `explore` names its targets                    |
+| #147 | —     | Minds see the time of day (a fact, no advice)                                                       |
+| #148 | —     | `survive_night` names the blocks it lacks                                                           |
+
+Merged together they pass all 1,572 tests. Merging needs a few fixes in whichever PR lands last:
+import unions in `steps.ts` (#135, #140) and `create-body.ts` (#142, #144), the combined `connect`
+signature in `sim/team/launcher.ts` (#139, #145), the `skills` port in `ask.test.ts` (#135, #147),
+and three functions that pass 50 lines only when combined (`createWorkerMind`, `createBodySkills`,
+`createBotBody`). Shared contract changes (#135, #145's `place` event) need every lane's review.
+
+**Housekeeping:** on 2026-12-08 a worktree run copied a symlink to `world-backup` and its server
+wrote into the shared template; it was restored from an untouched clone. Clone templates into
+worktrees (`cp -c -R`), never symlink them.
 
 ## Numbers
 
@@ -25,7 +68,7 @@ milestone is reached by a team on its own yet.
 | Smoke suite on `main`         | **7 of 11 pass** (craft-planks, collect-logs-8, go-to-80-blocks, mine-cobblestone-16, zombies-1v3, bow-near-targets, eat-when-hungry); 3 wait for #93 (`craft`, `smelt`), 1 for S9 |
 | Team runs                     | milestone and task scenarios start a real team (`sim/team`, #123): `npm run sim -- run <scenario> --llm stub\|replay\|record\|live`                                                |
 | Server start (template world) | vanilla 3.8–4.0 s, Paper 5.4–6.6 s; ~0.5–0.75 GB per server; 6 in parallel on a 24 GB laptop                                                                                       |
-| Open pull requests            | none, except the pre-P0 #3 and #4                                                                                                                                                  |
+| Open pull requests            | #133–#148 (below); the pre-P0 #3 and #4                                                                                                                                            |
 
 ## Merged since the merge review
 
@@ -126,15 +169,15 @@ behaviour-based beliefs working.
 
 ## Updated plan
 
-1. **#93 craft/smelt adapter (Yaroslav)**, now the most important task: live team runs need crafting
-   for every early milestone, and it unblocks three smoke scenarios.
-2. **#124 `collect_logs` with 0 logs (Eugene)**, so that reported progress means something.
-3. **#94 stage player (Matthew)**: chained runs and ablations over real scenarios and checkpoints.
-4. **Live team runs on M1–M2**, recorded (`--llm record`) so they can be replayed while developing,
-   and measured with `npm run sim -- report` (idle share, revisions, report accuracy, deaths).
-5. **S9 portal and S11 stronghold (Eugene)**, **S12 full kill rate (Zhenya)**.
-6. **#96 nightly runner** on the lab machine, so smoke and chain reports arrive every morning.
-7. **E3 chains, E4 ablations, E5 report** once milestones are reached by teams.
+1. **Review and merge #133–#148** in issue order (#133, #134, #135 then #145, #136, #139, #140,
+   #141, #142, #144, #146, #147, #148), with the cross-PR fixes listed above in the last one; every
+   lane reviews the contract changes in #135 and #145.
+2. **Measure M1–M2 with live teams** on `main` after the merge: ≥ 10 recorded runs each
+   (`--llm record`), `npm run sim -- report` for idle share, deaths, tasks done, milestone times.
+3. **S11 stronghold (#37)** — in progress; **bucket casting (#143)**; **S12 full kill rate** (Zhenya).
+4. **E3 chains over M0→M2** with the stage player and the measurer, then **E4 ablations**.
+5. **#96 nightly runner** on the lab machine.
+6. **E5 report** once milestones are reached by teams.
 
 ## Open questions
 
