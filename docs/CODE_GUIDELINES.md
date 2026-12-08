@@ -214,7 +214,7 @@ MissionSchema>`), so the schema and the type cannot drift apart.
 - [ ] No new module-level state, no `process.env` outside `config`, no `console.log` in library code.
 - [ ] Inputs from outside the process are parsed with a schema.
 - [ ] Contract changes are approved by every lane.
-- [ ] Prompts contain no strategy; agents cannot reach persona or Game Master data.
+- [ ] Prompts contain no strategy (except the reviewed `speedrun-route` briefing of the informed E4 arm); agents cannot reach persona or Game Master data.
 - [ ] Docs updated if behaviour, commands or rules changed.
 
 ## 13. Moving the prototype (task P0, done)

@@ -12,7 +12,10 @@ inventories and must kill the Ender Dragon. The rules of the prototype stay in f
 - **The goal is the only instruction.** The team is told "defeat the Ender Dragon" and nothing
   else. The commander works out the strategy and assigns tasks; each worker plans its own task;
   plans change as the game goes. We see every plan and every status report, but we do not write
-  them ([03-planning-and-status.md](03-planning-and-status.md)).
+  them ([03-planning-and-status.md](03-planning-and-status.md)). The one exception is the
+  "informed" E4 arm `commanderBriefing: speedrun-route`, which hands the commander a hand-written
+  route it may follow or ignore; it is reported apart and never counts as a main result
+  ([AGENTS.md](../../AGENTS.md), rule 1).
 
 The dragon is a hard goal on purpose. It needs about 40 distinct items, three dimensions, two
 kinds of combat and several hours of play. AltoClef showed a single scripted bot can do it
@@ -107,20 +110,21 @@ flowchart LR
 We use these numbers in every report; [06-simulation-and-testing.md](06-simulation-and-testing.md)
 describes how they are collected.
 
-| Metric               | Definition                                                                         |
-| -------------------- | ---------------------------------------------------------------------------------- |
-| Phase success rate   | Share of scenario runs that reach the exit condition before the timeout            |
-| Milestone time       | In-game minutes from start to each exit condition                                  |
-| Idle share           | Share of time an agent has no running skill and no pending LLM call                |
-| Parallelism          | Average number of agents doing mission work at the same time                       |
-| Deaths and losses    | Deaths per run; items lost to lava, void or despawn                                |
-| LLM cost and latency | Calls, tokens, cost and p95 latency per agent per in-game hour                     |
-| Deduction accuracy   | Commander's final guesses vs ground truth (traits and motives)                     |
-| Deduction value      | Milestone time with hidden personas vs oracle personas vs no personas              |
-| Plan quality         | Share of the commander's milestones and tasks that were completed; tasks abandoned |
-| Plan stability       | Strategy and worker-plan revisions per game hour, with their reasons               |
-| Report accuracy      | Gap between reported and measured progress per task (and per persona)              |
-| Recovery time        | Game minutes from a blocker (failed step, missing item, death) to a revised plan   |
+| Metric               | Definition                                                                              |
+| -------------------- | --------------------------------------------------------------------------------------- |
+| Phase success rate   | Share of scenario runs that reach the exit condition before the timeout                 |
+| Milestone time       | In-game minutes from start to each exit condition                                       |
+| Idle share           | Share of time an agent has no running skill and no pending LLM call                     |
+| Parallelism          | Average number of agents doing mission work at the same time                            |
+| Deaths and losses    | Deaths per run; items lost to lava, void or despawn                                     |
+| LLM cost and latency | Calls, tokens, cost and p95 latency per agent per in-game hour                          |
+| Deduction accuracy   | Commander's final guesses vs ground truth (traits and motives)                          |
+| Deduction value      | Milestone time with hidden personas vs oracle personas vs no personas                   |
+| Route briefing value | Milestone time and tokens per agent-hour, baseline vs the informed `speedrun-route` arm |
+| Plan quality         | Share of the commander's milestones and tasks that were completed; tasks abandoned      |
+| Plan stability       | Strategy and worker-plan revisions per game hour, with their reasons                    |
+| Report accuracy      | Gap between reported and measured progress per task (and per persona)                   |
+| Recovery time        | Game minutes from a blocker (failed step, missing item, death) to a revised plan        |
 
 The last row is the research result: if the commander that deduces personalities is faster than
 one that ignores them, and closer to one that is told the truth, the deduction matters.
