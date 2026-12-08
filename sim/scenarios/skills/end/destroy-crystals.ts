@@ -45,6 +45,7 @@ const END_RULES = { mobs: true, daylightCycle: false, time: 'day' } as const
 const MAX_ROUTE_COLUMNS = 64
 const AIR = /^(?:air|cave_air|void_air)$/
 const END_STONE = /^end_stone$/
+const SAFE_CROSSING_FLOOR = /^(?:obsidian|end_stone|cobblestone)$/
 const COBBLESTONE = /^cobblestone$/
 const PLATFORM_OR_BRIDGE = /^(?:obsidian|cobblestone)$/
 
@@ -187,6 +188,10 @@ function confirmHeadroom(body: Body, at: Position): void {
     throw new Error(`No locally verified headroom for the End crossing at ${coordinates(at)}`)
 }
 
+function hasHeadroom(body: Body, at: Position): boolean {
+  return body.isBuilt(at, AIR) && body.isBuilt(position(at.x, at.y + 1, at.z), AIR)
+}
+
 function findCrossing(body: Body, start: Position): Crossing {
   confirmHeadroom(body, start)
   if (body.isBuilt(below(start), END_STONE)) return { edge: start, landing: start, length: 0 }
@@ -198,9 +203,13 @@ function findCrossing(body: Body, start: Position): Crossing {
   // The vanilla arrival platform is east of the island. Bridge only the observed level air span.
   for (let distance = 1; distance <= MAX_ROUTE_COLUMNS; distance++) {
     const feet = position(start.x - distance, start.y, start.z)
-    confirmHeadroom(body, feet)
     const floor = below(feet)
-    if (body.isBuilt(floor, END_STONE)) return { edge, landing: feet, length }
+    if (body.isBuilt(floor, END_STONE)) {
+      if (hasHeadroom(body, feet)) return { edge, landing: feet, length }
+      const bridgeEnd = position(edge.x - length, edge.y, edge.z)
+      return { edge, landing: bridgeEnd, length }
+    }
+    confirmHeadroom(body, feet)
     if (body.isBuilt(floor, AIR)) length++
     else if (length === 0 && body.isBuilt(floor, PLATFORM_OR_BRIDGE)) edge = feet
     else throw new Error(`Cannot verify an air-only bridge span at ${coordinates(floor)}`)
@@ -263,8 +272,8 @@ async function crossEndArrival(ctx: SkillScenarioContext, agent: string, body: B
     if (!(await buildCrossing(ctx, agent, body, crossing))) return false
   }
   if (!(await walkTo(ctx, agent, body, landing))) return false
-  if (!body.isBuilt(below(landing), END_STONE))
-    throw new Error(`Could not verify End stone beneath the landing at ${coordinates(landing)}`)
+  if (!body.isBuilt(below(landing), SAFE_CROSSING_FLOOR))
+    throw new Error(`Could not verify safe footing beneath the landing at ${coordinates(landing)}`)
   return true
 }
 /** Locates loaded End stone with two air blocks for the body above it. */

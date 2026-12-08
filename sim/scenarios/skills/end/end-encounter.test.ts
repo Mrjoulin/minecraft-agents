@@ -207,6 +207,7 @@ it('crosses only the observed void from the original End arrival before fighting
   let bridged = false
   fixture.bodyPosition.mockImplementation(() => feet)
   fixture.isBuilt.mockImplementation(({ x, y }, pattern) => {
+    if (x === 74 && y === 50) return false
     const floor = x >= 98 ? 'obsidian' : x <= 74 ? 'end_stone' : bridged ? 'cobblestone' : 'air'
     return pattern?.test(y === 48 ? floor : 'air') ?? false
   })
@@ -229,7 +230,6 @@ it('crosses only the observed void from the original End arrival before fighting
   expect(fixture.invokeSkill.mock.calls).toEqual([
     ['Slayer', 'go_to', { position: position(98, 49, 0), range: 0 }],
     ['Slayer', 'bridge', { direction: 'west', lengthBlocks: 23 }],
-    ['Slayer', 'go_to', { position: position(74, 49, 0), range: 0 }],
     ['Slayer', 'destroy_crystal', { crystalId: CRYSTAL_ID }],
     ['Slayer', 'go_to', { position: position(16, 49, 0), range: 0 }],
     ['Slayer', 'fight_dragon'],
