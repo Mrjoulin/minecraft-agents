@@ -137,6 +137,8 @@ export interface ServerStartOptions {
   readonly logFile: string
   readonly ports: RunPorts
   readonly rconPassword: string
+  /** Host RCON connects to; absent means 127.0.0.1 (a demo run with a public `server-ip` sets it). */
+  readonly host?: string
   readonly startTimeoutMs: number
   readonly stopTimeoutMs: number
   readonly signal: AbortSignal
@@ -157,6 +159,8 @@ export interface RunAgent {
 
 export interface ConnectOptions {
   readonly names: readonly string[]
+  /** Server host; absent means 127.0.0.1. */
+  readonly host?: string
   readonly port: number
   readonly mcVersion: string
   readonly record: RecordEvent

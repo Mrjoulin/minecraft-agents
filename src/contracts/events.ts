@@ -50,6 +50,8 @@ export const EVENT_KINDS = [
   'agent.stuck',
   'death',
   'gm.assist',
+  // demo runs (spectators who join a watched run)
+  'spectator.joined',
   // scenario runs (docs/dragon/06-simulation-and-testing.md §6.5)
   'run.start',
   'run.end',

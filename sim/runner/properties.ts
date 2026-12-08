@@ -17,6 +17,10 @@ export interface RunProperties {
   readonly gamePort: number
   readonly rconPort: number
   readonly rconPassword: string
+  /** Demo run: address the server listens on (`server-ip`); null or absent keeps the lean profile's. */
+  readonly serverIp?: string | null
+  /** Demo run: `view-distance`; null or absent keeps the lean profile's. */
+  readonly viewDistance?: number | null
 }
 
 /** All overrides of one run, in the order they are written. */
@@ -24,9 +28,13 @@ export function runOverrides({
   gamePort,
   rconPort,
   rconPassword,
+  serverIp,
+  viewDistance,
 }: RunProperties): Record<string, PropertyValue> {
   return {
     ...LEAN_PROFILE,
+    ...(serverIp ? { 'server-ip': serverIp } : {}),
+    ...(viewDistance ? { 'view-distance': viewDistance } : {}),
     'server-port': gamePort,
     'rcon.port': rconPort,
     'rcon.password': rconPassword,

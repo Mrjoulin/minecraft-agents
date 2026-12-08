@@ -17,6 +17,7 @@ describe('parseRunArgs', () => {
         cassette: null,
         keepServer: false,
         checkpointAtEnd: false,
+        demo: null,
       },
     })
   })
@@ -45,6 +46,25 @@ describe('parseRunArgs', () => {
         keepServer: true,
       },
     })
+  })
+  it('reads the demo flags', () => {
+    const parsed = parseRunArgs([
+      'run',
+      'a',
+      '--demo',
+      '--public-host',
+      '192.168.1.5',
+      '--view-distance',
+      '10',
+    ])
+    expect(parsed).toMatchObject({
+      ok: true,
+      args: { demo: { worldRules: true, spectators: true, publicHost: '192.168.1.5', viewDistance: 10 } },
+    })
+  })
+  it('rejects a bad host and a bad view distance', () => {
+    expect(parseRunArgs(['run', 'a', '--public-host', 'x\ny=1'])).toMatchObject({ ok: false })
+    expect(parseRunArgs(['run', 'a', '--view-distance', '99'])).toMatchObject({ ok: false })
   })
   it('reads the server flavour', () => {
     const parsed = parseRunArgs(['run', 'a', '--flavour', 'paper'])

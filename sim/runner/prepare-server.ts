@@ -23,6 +23,9 @@ export interface PrepareOptions {
   readonly server: ServerSpec
   readonly ports: RunPorts
   readonly rconPassword: string
+  /** Demo run: `server-ip` and `view-distance` overrides (null keeps the lean profile's). */
+  readonly serverIp?: string | null
+  readonly viewDistance?: number | null
   readonly cloneFolder: (from: string, to: string) => Promise<CloneResult>
 }
 
@@ -60,6 +63,8 @@ export async function prepareServerFolder(options: PrepareOptions): Promise<Prep
       gamePort: options.ports.game,
       rconPort: options.ports.rcon,
       rconPassword: options.rconPassword,
+      serverIp: options.serverIp,
+      viewDistance: options.viewDistance,
     }),
   )
   await fs.writeFile(path.join(options.serverFolder, 'server.properties'), properties, { mode: 0o600 })
