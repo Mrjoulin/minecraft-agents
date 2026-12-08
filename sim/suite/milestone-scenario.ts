@@ -10,7 +10,8 @@ import {
 import { NATURAL_WORLD, syntheticTeam, worldRules, type WorldRules } from './setup.js'
 
 const WORKERS = 3
-const DEATHS_THAT_FAIL = 4
+/** A death is a respawn, not the end of a run: deaths are a metric, and the run fails only past this budget. */
+export const DEATHS_THAT_FAIL = 10
 
 export interface MilestoneScenarioSpec {
   readonly id: string

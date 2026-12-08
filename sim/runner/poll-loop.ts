@@ -11,6 +11,7 @@ import type { RunTracker } from './tracker.js'
 import type { Measurer } from './types.js'
 
 const MS_PER_MINUTE = 60_000
+const UNKNOWN_CAUSE = 'unknown'
 
 export interface PollDeps {
   readonly scenario: Scenario
@@ -26,6 +27,8 @@ export interface PollDeps {
   readonly wallCapMs: number | null
   readonly startTicks: number
   readonly act: () => ActState
+  /** Likely cause of an agent's next unreported death, if its body saw it; otherwise `unknown` is recorded. */
+  readonly deathCause?: (agent: string) => string | null
   /** Saves a checkpoint now; reports its own outcome as events. */
   readonly capture: () => Promise<void>
 }
@@ -56,7 +59,8 @@ async function recordNewDeaths(deps: PollDeps, state: LoopState): Promise<number
   const scores = await fetchDeaths(deps.console, deps.names)
   for (const [agent, score] of scores) {
     const added = score - (state.deathScores.get(agent) ?? 0)
-    for (let i = 0; i < added; i++) deps.record('death', { agent, cause: 'unknown' })
+    for (let i = 0; i < added; i++)
+      deps.record('death', { agent, cause: deps.deathCause?.(agent) ?? UNKNOWN_CAUSE })
   }
   state.deathScores = scores
   return sumValues(scores)

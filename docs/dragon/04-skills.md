@@ -101,6 +101,20 @@ contract.
 | `kill_blaze()`       | M5           | Fight from cover; shield against fireballs                          |
 | `kill_enderman()`    | M6           | Fight under a 2-block-high roof; never look at endermen by accident |
 
+**Body reflexes.** A body created with `reflexes: true` (every member of a team run, the commander
+included) runs the S2 survival reflexes on the danger and needs chains and routes the agent's skill
+calls through the mission chain, so danger pre-empts them. Danger covers lava, deep drops and hostile
+mobs: within 5 blocks, or within 24 blocks for 4 s after the body was hurt (a skeleton shooting from
+range). The body hits back: `fight` with the best sword, or the `brawl` skill with an axe or bare hands
+when it has no sword, because a zombie is as fast as the bot and running from it only gives it free
+hits. It runs only from creepers and other mobs a blow does not answer, or at 8 health or less, and
+eats at 6 or less. A reaction that fails is not repeated for 2.5 s (the other one is tried instead:
+flee fails, so fight; fight fails, so flee), and two flights within 8 s that did not shake the mob off
+turn into a fight. While a reflex runs, background movement calls (`holdNear`, `followPlayer`,
+`stopMoving`) do nothing, so a commander's watch loop cannot cancel a flight. Skills that defend
+themselves (`fight`, `shoot`, `kill_*`, `survive_night`, ...) keep the body while they run, and the
+reflexes stay off in the End. This is body mechanics, not strategy: no agent is told about it.
+
 ### Nether, stronghold, End
 
 | Skill                     | First needed | Notes                                                                      |

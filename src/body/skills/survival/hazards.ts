@@ -9,7 +9,7 @@ const EYE_HEIGHT_SCALE = 0.9
 const MOB_RANGE_BLOCKS = 5
 const OPEN_AIR = new Set(['air', 'cave_air', 'void_air'])
 // These threats consistently attack nearby players; proximity alone says little about neutral mobs.
-const CLOSE_THREATS = new Set([
+export const CLOSE_THREATS: ReadonlySet<string> = new Set([
   'blaze',
   'breeze',
   'cave_spider',
@@ -58,7 +58,8 @@ function deepDrop(bot: Bot, foot: Vec3): boolean {
   return true
 }
 
-function observeTerrain(bot: Bot): Hazard | undefined {
+/** Reads terrain danger only: lava underfoot and deep drops ahead. */
+export function observeTerrain(bot: Bot): Hazard | undefined {
   const { position, velocity, onGround } = bot.entity
   const current = position.floored()
   const ahead = position.offset(velocity.x * LOOKAHEAD_TICKS, 0, velocity.z * LOOKAHEAD_TICKS).floored()
@@ -75,15 +76,34 @@ function isVisible(bot: Bot, entity: Entity): boolean {
   return !bot.world.raycast(eye, delta.normalize(), delta.norm())
 }
 
-function observeMob(bot: Bot): Hazard | undefined {
+/** A hostile mob the bot can see, nearest first from `observeThreats`. */
+export interface Threat {
+  readonly id: number
+  readonly name: string
+  readonly distance: number
+  readonly at: Position
+}
+
+/** Visible hostile mobs within `reach` blocks, nearest first. */
+export function observeThreats(bot: Bot, reach: number = MOB_RANGE_BLOCKS): Threat[] {
   const origin = bot.entity.position
-  const nearest = Object.values(bot.entities)
+  return Object.values(bot.entities)
     .filter((entity) => entity.isValid && entity.name && CLOSE_THREATS.has(entity.name))
     .map((entity) => ({ entity, distance: entity.position.distanceTo(origin) }))
-    .filter(({ distance }) => distance <= MOB_RANGE_BLOCKS)
+    .filter(({ distance }) => distance <= reach)
     .sort((a, b) => a.distance - b.distance)
-    .find(({ entity }) => isVisible(bot, entity))
-  return nearest && { kind: 'mob', from: toPosition(nearest.entity.position) }
+    .filter(({ entity }) => isVisible(bot, entity))
+    .map(({ entity, distance }) => ({
+      id: entity.id,
+      name: entity.name ?? '',
+      distance,
+      at: toPosition(entity.position),
+    }))
+}
+
+function observeMob(bot: Bot): Hazard | undefined {
+  const nearest = observeThreats(bot)[0]
+  return nearest && { kind: 'mob', from: nearest.at }
 }
 
 /** Reads immediate terrain and nearby threats from the body's client view. */
