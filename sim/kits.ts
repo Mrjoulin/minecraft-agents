@@ -36,6 +36,7 @@ const ARCHER_GEAR: readonly KitItem[] = [
 export const KITS: Readonly<Record<string, readonly KitItem[]>> = Object.freeze({
   empty: [],
   'oak-logs': [['oak_log', 4]],
+  'chest-carrier': [['chest', 1]],
   // Raw materials for crafting scenarios.
   'wood-and-stone': [
     ['oak_log', 8],
@@ -138,7 +139,32 @@ export function findKit(name: string): KitLookup {
   return { ok: false, message: `Unknown kit "${name}" (known kits: ${Object.keys(KITS).join(', ')})` }
 }
 
-/** Commands that empty an agent's inventory and give it the kit; `give` accepts at most 6400 of an item. */
+const ARMOUR_SLOTS: readonly (readonly [suffix: string, slot: string])[] = [
+  ['_helmet', 'armor.head'],
+  ['_chestplate', 'armor.chest'],
+  ['_leggings', 'armor.legs'],
+  ['_boots', 'armor.feet'],
+]
+
+const slotOf = (item: string) => ARMOUR_SLOTS.find(([suffix]) => item.endsWith(suffix))?.[1]
+
+/** Piglins ignore gold armour, so a golden piece takes its slot ahead of any other piece for the same slot. */
+const GOLD_FIRST = (a: KitItem, b: KitItem) =>
+  Number(b[0].startsWith('golden_')) - Number(a[0].startsWith('golden_'))
+
+/**
+ * Commands that empty an agent's inventory and give it the kit: armour goes on the body (the first piece per
+ * slot, golden ones first, the rest is carried), everything else into the inventory. `give` accepts at most
+ * 6400 of an item.
+ */
 export function kitCommands(agent: string, items: readonly KitItem[]): string[] {
-  return [`clear ${agent}`, ...items.map(([item, count]) => `give ${agent} minecraft:${item} ${count}`)]
+  const worn = new Map<string, string>()
+  const commands: string[] = []
+  for (const [item, count] of [...items].sort(GOLD_FIRST)) {
+    const slot = slotOf(item)
+    if (slot && !worn.has(slot)) worn.set(slot, item)
+    else commands.push(`give ${agent} minecraft:${item} ${count}`)
+  }
+  const wear = [...worn].map(([slot, item]) => `item replace entity ${agent} ${slot} with minecraft:${item}`)
+  return [`clear ${agent}`, ...wear, ...commands]
 }
