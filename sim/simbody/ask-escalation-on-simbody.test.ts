@@ -102,8 +102,9 @@ describe('an unheard ask for work escalates to a shout (A1, #183)', () => {
     // (advanceBy, not clock.sleep: the sim clock only moves when the scheduler is driven.)
     await world.advanceBy(5_000)
     expect(heard).toHaveLength(0)
-    // The retry is due at t=60 s (the backoff doubled after the first ask): shout volume reaches 40.
-    await world.advanceBy(60_000)
+    // The unheard first ask did not double the backoff (#188): the retry is due at the base 30 s,
+    // and shout volume reaches 40 — so by t=35 s the Commander has heard it.
+    await world.advanceBy(30_000)
     stop.abort()
     // The loop parks on its tick; one more tick advance lets it see the abort and finish.
     await world.advanceBy(1_000)

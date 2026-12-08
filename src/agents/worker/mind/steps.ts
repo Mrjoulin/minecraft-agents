@@ -20,13 +20,15 @@ import {
   workerPlanOf,
   type MissionState,
 } from './mission-state.js'
-import { settleStep } from './errand.js'
+import { beginStep, settleStep, startErrand } from './errand.js'
 import { PlanRejectedError } from './step-check.js'
 import type { MindCore } from './types.js'
 
 const SHORT_WAIT_MS = 1_000
 /** What a worker with no mission says when it asks for work: coordination, not strategy (rule 1). */
 const ASK_FOR_WORK_TEXT = 'I have no task right now. Tell me what to do.'
+/** How close the worker walks to the one it reports to (#191): inside the talk radius, so it is heard. */
+const RETURN_RANGE = 4
 
 interface Failure {
   readonly detail: string
@@ -67,18 +69,20 @@ interface SendOptions {
 /**
  * Reports to whoever the mission names. A report nobody heard (the commander out of talk range) is kept
  * with its addressee and sent again, a little later each time, even after the mission is over.
+ * Returns whether the addressee heard it (#191).
  */
 function sendReport(
   core: MindCore,
   report: StatusReport,
   { alarm = false, to = core.mission?.packet.reportTo, tries = 0 }: SendOptions = {},
-): void {
-  if (!to) return
+): boolean {
+  if (!to) return false
   const sent = core.deps.missions.report(core.deps.agent, to, report, { alarm })
   if (sent.ok) core.deps.record('plan.report', { agent: core.deps.agent, to, report })
   const { reportRetryMs, reportRetryMaxMs } = core.options
   const retryAt = core.deps.clock.now() + retryDelay(tries + 1, reportRetryMs, reportRetryMaxMs)
   core.pendingReport = sent.ok ? null : { report, alarm, to, tries: tries + 1, retryAt }
+  return sent.ok
 }
 
 /** Pure: the wait before the next try of a report nobody heard; it doubles up to `maxMs`. */
@@ -94,7 +98,8 @@ function block(core: MindCore, reason: string, alarm: boolean): void {
   core.blockedAskedAt = core.deps.clock.now()
   core.blockedAsks = 0
   publishPlan(core, core.mission)
-  sendReport(core, statusReportOf(core.mission, [reason]), { alarm })
+  // A commander who heard this in person is close and knows; one who did not gets a walk back (#191).
+  core.returnNeeded = !sendReport(core, statusReportOf(core.mission, [reason]), { alarm })
   core.deps.memory?.note('mission', `blocked: ${reason}`)
 }
 
@@ -105,6 +110,16 @@ function absorbErrand(core: MindCore, last: NonNullable<AgentView['last']>): voi
   const { result } = last
   core.errand = settleStep(errand, result.ok)
   if (result.ok && !core.errand) core.holdUntil = core.deps.clock.now() + errand.holdMs
+  // The walk back ended (#191): arrived, say the block in person; failed, try again on a later cycle.
+  if (core.returnWalking && !core.errand) {
+    core.returnWalking = false
+    if (result.ok && core.mission) {
+      sendReport(core, statusReportOf(core.mission))
+      core.deps.memory?.note('mission', `reported the block to ${errand.from} in person`)
+    } else if (!result.ok) {
+      core.returnNeeded = true
+    }
+  }
   const note = result.ok ? `${last.skill} worked` : `${last.skill} failed: ${result.detail}`
   core.deps.memory?.note(result.ok ? 'skill' : 'failure', `going to ${errand.from}: ${note}`)
 }
@@ -206,6 +221,8 @@ export async function takeNextMission(core: MindCore, signal?: AbortSignal): Pro
   deps.memory?.note('mission', `${answer} ${packet.task.objective}${reason ? `: ${reason}` : ''}`)
   if (answer !== 'accept') return
   core.mission = startMission(packet, usable(core, reply.steps))
+  // The hand-over was in person: this is where the reportee was last seen (#191).
+  core.lastSeenReportTo = core.deps.position?.() ?? null
   core.runningStep = -1
   core.failure = null
   publishPlan(core, core.mission)
@@ -287,7 +304,7 @@ function startStep(core: MindCore): Decision | null {
 /**
  * A worker with no mission asks for one: a throttled spoken ask (no LLM call — this is coordination,
  * not strategy). The wait doubles after each ask, up to `askWorkMaxMs`, but only when the ask was
- * heard (#186): an ask nobody heard retries at the base delay instead of going silent for minutes.
+ * heard (#188): an ask nobody heard retries at the base delay instead of going silent for minutes.
  * The volume escalates (#183): the first ask is `talk`, a retry is a `shout`, so it still carries.
  */
 function askForWork(core: MindCore): Decision {
@@ -305,6 +322,27 @@ function askForWork(core: MindCore): Decision {
   deps.memory?.note('note', 'I have no mission; I asked for work')
   const volume: Volume = core.asksForWork === 1 ? 'talk' : 'shout'
   return { kind: 'say', text: ASK_FOR_WORK_TEXT, to: null, volume }
+}
+
+/**
+ * No way around was found and the commander never heard the block (#191): the worker walks back to
+ * whoever the mission reports to — to where it last saw them in person — and says the blocked status
+ * there. One walk per block episode: a failed walk is retried on a later cycle, and a way around found
+ * later still resumes the mission.
+ */
+function startReturn(core: MindCore, mission: MissionState): Decision {
+  const to = mission.packet.reportTo
+  core.returnNeeded = false
+  core.returnWalking = true
+  core.deps.memory?.note(
+    'mission',
+    `no way around ${mission.blockers.join('; ')}; going back to ${to} to report`,
+  )
+  const args: Record<string, unknown> = { name: to, range: RETURN_RANGE }
+  if (core.lastSeenReportTo) args.near = core.lastSeenReportTo
+  const step: PlannedStep = { do: `walk to ${to} and report`, skill: 'approach_player', args }
+  core.errand = beginStep(startErrand(to, [step], 0))
+  return { kind: 'act', skill: step.skill, args: step.args, why: step.do }
 }
 
 /**
@@ -342,7 +380,11 @@ async function recoverBlocked(core: MindCore, signal?: AbortSignal): Promise<Dec
   heard(core, reply)
   deps.memory?.note('note', reply.thought || 'asked for a way around')
   const steps = usable(core, reply.steps)
-  if (steps.length === 0) return { kind: 'wait', ms: SHORT_WAIT_MS, why: reply.reason ?? 'no way around' }
+  if (steps.length === 0) {
+    // No way around: if the commander never heard the block in person, go back and say it (#191).
+    if (core.returnNeeded && !core.returnWalking && mission.packet.reportTo) return startReturn(core, mission)
+    return { kind: 'wait', ms: SHORT_WAIT_MS, why: reply.reason ?? 'no way around' }
+  }
   resume(core, steps, `asked for a way around: ${blocker}`)
   return startStep(core) ?? { kind: 'wait', ms: SHORT_WAIT_MS, why: 'no step to start' }
 }
