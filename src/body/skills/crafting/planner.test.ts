@@ -109,6 +109,13 @@ describe('planCraft', () => {
     ])
   })
 
+  it('asks for wheat to bake bread, never for a hay block to unpack', () => {
+    // Live run m1-stone-age-20261208-011520-bpkw: a worker with 2 wheat was told "Missing: 1 hay_block".
+    const plan = planCraft(facts, 'bread', 1, { wheat: 2 })
+    expect(plan.ok && plan.raw).toEqual([{ item: 'wheat', count: 1 }])
+    expect(plan.ok && plan.steps).toEqual([{ kind: 'craft', item: 'bread', crafts: 1, atTable: true }])
+  })
+
   it('treats non-craftable items as raw materials to gather', () => {
     const plan = planCraft(facts, 'ender_pearl', 5)
     expect(plan.ok).toBe(true)

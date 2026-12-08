@@ -43,15 +43,23 @@ function available(st: Pick<Walk, 'held' | 'used'>, item: string): number {
   return Math.max(0, st.held(item) - (st.used.get(item) ?? 0))
 }
 
-/** Recipes that unpack a block (x from x_block) or would recurse are not used to make an item. */
-function usableRecipes(
-  item: string,
-  recipes: readonly Recipe[] | null,
-  ancestors: ReadonlySet<string>,
-): Recipe[] {
-  return (recipes ?? []).filter((recipe) => {
-    const first = recipe.ingredients[0]
-    if (recipe.ingredients.length === 1 && first?.item === `${item}_block`) return false
+/** True when `ingredient` is a storage form of `item` (hay_block of wheat): it is made from `item` alone. */
+function packs(facts: Facts, ingredient: string, item: string): boolean {
+  return (facts.recipe(ingredient) ?? []).some(
+    (recipe) => recipe.ingredients.length === 1 && recipe.ingredients[0]?.item === item,
+  )
+}
+
+/**
+ * Recipes that unpack a storage block (x from x_block, wheat from hay_block) or would recurse are not
+ * used to make an item: the missing item itself is what has to be gathered.
+ */
+function usableRecipes(facts: Facts, item: string, ancestors: ReadonlySet<string>): Recipe[] {
+  return (facts.recipe(item) ?? []).filter((recipe) => {
+    const only = recipe.ingredients.length === 1 ? recipe.ingredients[0] : undefined
+    // Unpacking turns one storage block into many items; packing (9 ingots to a block) stays usable.
+    const unpacks = only !== undefined && only.count === 1 && recipe.makes > 1
+    if (unpacks && (only.item === `${item}_block` || packs(facts, only.item, item))) return false
     return !recipe.ingredients.some((ing) => ancestors.has(ing.item))
   })
 }
@@ -63,7 +71,7 @@ function canObtain(st: Walk, item: string, need: number, depth: number): boolean
   const remaining = need - held
   const from = SMELTING[item]
   if (from) return from.some((source) => canObtain(st, source, remaining, depth - 1))
-  return usableRecipes(item, st.facts.recipe(item), new Set()).some((recipe) => {
+  return usableRecipes(st.facts, item, new Set()).some((recipe) => {
     const crafts = Math.ceil(remaining / recipe.makes)
     return recipe.ingredients.every((ing) => canObtain(st, ing.item, ing.count * crafts, depth - 1))
   })
@@ -76,7 +84,7 @@ function chooseRecipe(
   remaining: number,
   ancestors: ReadonlySet<string>,
 ): Recipe | null {
-  const usable = usableRecipes(item, st.facts.recipe(item), ancestors)
+  const usable = usableRecipes(st.facts, item, ancestors)
   const makeable = usable.find((recipe) => {
     const crafts = Math.ceil(remaining / recipe.makes)
     return recipe.ingredients.every((ing) => canObtain(st, ing.item, ing.count * crafts, OBTAIN_DEPTH))
