@@ -85,8 +85,8 @@ async function complete(g: Gateway, request: CompletionRequest): Promise<Complet
 
 function createGateway(deps: LlmClientDeps): Gateway {
   const { settings } = deps
-  const usesCassette =
-    settings.mode === 'record' || settings.mode === 'replay' || settings.mode === 'replay-or-live'
+  // Live mode records through as well: the tape costs nothing extra and makes the run replayable.
+  const usesCassette = settings.mode !== 'stub'
   return {
     settings,
     clock: deps.clock,

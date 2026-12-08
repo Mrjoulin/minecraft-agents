@@ -48,7 +48,13 @@ function setup(responses: Response[], overrides: Partial<LlmSettings> = {}, stub
     return { t: 0, kind, ...data }
   }
   const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(responses.shift() ?? reply(null)))
-  const client = createLlmClient({ settings: { ...base, ...overrides }, record, clock, fetch, stub })
+  const client = createLlmClient({
+    settings: { ...base, cassette: tempCassette(), ...overrides },
+    record,
+    clock,
+    fetch,
+    stub,
+  })
   return { client, events, fetch }
 }
 
@@ -82,6 +88,15 @@ describe('live mode', () => {
     ])
     expect(sentModel(fetch)).toBe('strong')
     expect(client.usage()).toEqual({ calls: 1, tokens: 42 })
+  })
+
+  it('records the accepted reply through, so a live run can be replayed', async () => {
+    const cassette = tempCassette()
+    const live = setup([reply('{"a": 3}')], { cassette })
+    await expect(live.client.askJson(ask)).resolves.toEqual({ a: 3 })
+    const play = setup([], { mode: 'replay', cassette })
+    await expect(play.client.askJson(ask)).resolves.toEqual({ a: 3 })
+    expect(play.fetch).not.toHaveBeenCalled()
   })
 
   it('retries invalid replies and HTTP errors, then gives up', async () => {

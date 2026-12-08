@@ -13,6 +13,7 @@ describe('parseRunArgs', () => {
         ports: { game: 25600, rcon: 25601 },
         flavour: null,
         llm: null,
+        cassette: null,
         keepServer: false,
         checkpointAtEnd: false,
       },
@@ -73,5 +74,23 @@ describe('--llm', () => {
     expect(parsed.ok && parsed.args.llm).toBe('stub')
     expect(parseRunArgs(['run', 'm1-stone-age']).ok && parseRunArgs(['run', 'x']).ok).toBe(true)
     expect(parseRunArgs(['run', 'x', '--llm', 'psychic'])).toMatchObject({ ok: false })
+  })
+})
+
+describe('--cassette', () => {
+  it('names the tape to replay from, and defaults to the run folder', () => {
+    const parsed = parseRunArgs([
+      'run',
+      'm1-stone-age',
+      '--llm',
+      'replay',
+      '--cassette',
+      'runs/a/llm-cassette.jsonl',
+    ])
+    expect(parsed.ok && parsed.args.cassette).toBe('runs/a/llm-cassette.jsonl')
+    expect(parseRunArgs(['run', 'x']).ok && parseRunArgs(['run', 'x'])).toMatchObject({
+      args: { cassette: null },
+    })
+    expect(parseRunArgs(['run', 'x', '--cassette'])).toMatchObject({ ok: false })
   })
 })
