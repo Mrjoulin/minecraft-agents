@@ -50,6 +50,10 @@ function createCore(deps: WorkerMindDeps): MindCore {
     lastSeenReportTo: null,
     returnNeeded: false,
     returnWalking: false,
+    pendingRound: null,
+    roundAsks: 0,
+    fallbackRound: null,
+    fallbackWalkedAt: 0,
   }
 }
 
@@ -64,14 +68,19 @@ export function createWorkerMind(deps: WorkerMindDeps): WorkerMind {
       core.lastSaid = view.lastSaid
       collectMissions(core)
       absorb(core, view)
-      const say = core.says.shift()
-      if (say) return { kind: 'say', text: say, to: null }
+      // A spoken line goes out when the body is between steps, as when the runtime asked one decision
+      // at a time: a line uttered while a skill is unsettled comes out at the wrong place and time.
+      const say = core.says[0]
+      if (say && core.runningStep < 0 && !core.errand?.running) {
+        core.says.shift()
+        return { kind: 'say', text: say, to: null }
+      }
       endHoldOnMission(core)
       await takeNextMission(core, signal)
       await answerMeets(core, signal)
       await answerSaid(core, signal)
       flushReport(core)
-      return errandDecision(core) ?? (await next(core, signal))
+      return errandDecision(core) ?? (await next(core, signal, view.alert))
     },
   })
 }

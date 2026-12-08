@@ -56,7 +56,12 @@ export interface Mind {
 }
 
 export interface RuntimeOptions {
-  /** How many decided actions may wait behind the running one. */
+  /**
+   * How many decided actions may wait behind the running one. 2 keeps a decision in flight while a
+   * skill runs and one action is already queued (stale-while-revalidate): the queue never drains
+   * while the mind thinks. A stateful mind that may only have one step unsettled gates itself and
+   * answers such extra asks with a short wait.
+   */
   readonly lookahead: number
   readonly maxQueue: number
   /** No skill and no pending decision for this long: `agent.idle`. */
@@ -73,7 +78,7 @@ export interface RuntimeOptions {
 }
 
 export const DEFAULT_RUNTIME_OPTIONS: RuntimeOptions = Object.freeze({
-  lookahead: 1,
+  lookahead: 2,
   maxQueue: 4,
   idleMs: 15_000,
   stuckFactor: 3,

@@ -1,6 +1,7 @@
 // Agent runtime 2.0 (task A1, docs/dragon/02-architecture.md §2.2). The mind thinks while the body
 // acts: while one skill runs, the next decision is already being made, so the agent does not stand
-// still waiting for the LLM. Watchdogs report idle and stuck agents and make the mind reconsider.
+// still waiting for the LLM. Alerts and step failures drop decisions made against the older view.
+// Watchdogs report idle and stuck agents and make the mind reconsider.
 import { failed, type SkillResult } from '../../contracts/index.js'
 import { errorMessage, withTimeout } from '../../runtime/index.js'
 import {
@@ -61,6 +62,12 @@ function startSkill(core: Core): void {
   const settle = (result: SkillResult<unknown>) => {
     if (core.state.running?.decision === next) core.state = finish(core.state, result)
     core.skill = null
+    // A failed step invalidates decisions that started before it (GITM re-plans from the failure):
+    // drop the one in flight, so the mind is asked again on the view that carries the failure.
+    if (!result.ok && core.thinking) {
+      core.thinkGen += 1
+      core.thinking.abort.abort()
+    }
   }
   const promise = skills
     .run(next.skill, next.args, { signal: abort.signal })
