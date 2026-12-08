@@ -2,10 +2,18 @@
 // no mission asks for one (a throttled spoken ask, no LLM call); a blocked worker asks for a way around
 // after a wait and resumes on the reply's steps; a standing mission's worker writes the next round.
 import { describe, expect, it, vi } from 'vitest'
-import type { MissionPacket, WorkerMindReply } from '../../../contracts/index.js'
+import {
+  failed,
+  succeeded,
+  type MissionPacket,
+  type SkillResult,
+  type WorkerMindReply,
+} from '../../../contracts/index.js'
+import { position } from '../../../runtime/index.js'
+import type { AgentView } from '../../runtime/index.js'
 import { markStep, startMission, withStatus, type MissionState } from './mission-state.js'
 import { PlanRejectedError } from './step-check.js'
-import { next, takeNextMission } from './steps.js'
+import { absorb, next, takeNextMission } from './steps.js'
 import {
   DEFAULT_WORKER_MIND_OPTIONS,
   type MindCore,
@@ -55,10 +63,11 @@ function coreWith(
   const options = { ...DEFAULT_WORKER_MIND_OPTIONS, ...opts }
   const queue = [...replies]
   const answer = vi.fn(() => notHeard)
+  const report = vi.fn<MissionPort['report']>(() => notHeard)
   const missions: MissionPort = {
     take: () => [],
     answer,
-    report: vi.fn(() => notHeard),
+    report,
   }
   const defaultAsk = (situation: { trigger: string }) => {
     asked.push(situation.trigger)
@@ -94,8 +103,11 @@ function coreWith(
     lastSaid: null,
     blockedAskedAt: now.ms - options.blockedReplanMs,
     blockedAsks: 0,
+    lastSeenReportTo: null,
+    returnNeeded: false,
+    returnWalking: false,
   } as unknown as MindCore
-  return { core, asked, now, missions, answer }
+  return { core, asked, now, missions, answer, report }
 }
 
 describe('a worker with no mission asks for work (A1)', () => {
@@ -239,5 +251,66 @@ describe('taking a mission (A1)', () => {
     await takeNextMission(core)
     expect(core.waiting).toHaveLength(0)
     expect(answer).toHaveBeenCalledWith('Ana', 'Commander', expect.objectContaining({ answer: 'refuse' }))
+  })
+})
+
+describe('a blocked worker with an unheard block goes back and reports (A3, #191)', () => {
+  const blockedCore = (core: MindCore): void => {
+    core.mission = withStatus(startMission(packet(false), [step('mine_iron')]), 'blocked', [
+      'Missing: 3 coal',
+    ])
+    core.returnNeeded = true
+  }
+  const arrival = (result: SkillResult<unknown>): AgentView =>
+    ({ last: { skill: 'approach_player', args: {}, result } }) as unknown as AgentView
+
+  it('walks back to where it last saw the commander and reports on arrival', async () => {
+    const { core, now, report } = coreWith([reply({ steps: [], reason: 'the coal is far' })])
+    blockedCore(core)
+    core.lastSeenReportTo = position(3, 64, 0)
+    now.ms += DEFAULT_WORKER_MIND_OPTIONS.blockedReplanMs
+    const decision = await next(core)
+    expect(decision).toMatchObject({
+      kind: 'act',
+      skill: 'approach_player',
+      args: { name: 'Commander', range: 4, near: position(3, 64, 0) },
+    })
+    expect(core.returnWalking).toBe(true)
+    absorb(core, arrival(succeeded(null, 0)))
+    const last = report.mock.calls.at(-1)
+    expect(last?.[1]).toBe('Commander')
+    expect(last?.[2]).toMatchObject({ status: 'blocked', blockers: ['Missing: 3 coal'] })
+    expect(core.returnWalking).toBe(false)
+  })
+
+  it('stays put when the commander heard the block in person', async () => {
+    const { core, now } = coreWith([reply({ steps: [], reason: 'the coal is far' })])
+    blockedCore(core)
+    core.returnNeeded = false
+    now.ms += DEFAULT_WORKER_MIND_OPTIONS.blockedReplanMs
+    const decision = await next(core)
+    expect(decision).toMatchObject({ kind: 'wait' })
+    expect(core.errand).toBe(null)
+  })
+
+  it('tries the walk again when the commander could not be reached', async () => {
+    const { core, now } = coreWith([reply({ steps: [], reason: 'far' }), reply({ steps: [], reason: 'far' })])
+    blockedCore(core)
+    now.ms += DEFAULT_WORKER_MIND_OPTIONS.blockedReplanMs
+    await next(core) // the walk starts
+    absorb(core, arrival(failed('NO_PATH', 'could not reach the player', 0)))
+    expect(core.returnNeeded).toBe(true)
+    now.ms += 2 * DEFAULT_WORKER_MIND_OPTIONS.blockedReplanMs // the next cycle's doubled wait
+    const second = await next(core)
+    expect(second).toMatchObject({ kind: 'act', skill: 'approach_player' })
+  })
+
+  it('goes on with the mission when a way around turns up instead of walking', async () => {
+    const { core, now } = coreWith([reply({ steps: [step('mine_coal', 'Mine coal')] })])
+    blockedCore(core)
+    now.ms += DEFAULT_WORKER_MIND_OPTIONS.blockedReplanMs
+    const decision = await next(core)
+    expect(decision).toMatchObject({ kind: 'act', skill: 'mine_coal' })
+    expect(core.errand).toBe(null)
   })
 })
