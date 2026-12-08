@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { failed, succeeded, type SkillSpec, type Missing } from '../../../contracts/index.js'
 import { FUELS, type Facts } from '../../../knowledge/index.js'
 import { planSeconds, smeltSeconds } from './estimate.js'
-import { planCraft, smeltInputFor } from './planner.js'
+import { planCraft, planCraftAll, smeltInputFor, type CraftPlan } from './planner.js'
 
 /** What the skills need from the body; an in-memory mock satisfies it in tests. */
 export interface CraftingContext {
@@ -16,6 +16,8 @@ export interface CraftingContext {
    * can set one down (holds one or can make one from carried wood).
    */
   hasTableNearby(): boolean
+  /** True when a table already stands within walking reach or is carried, so none has to be made. */
+  tableInReach(): boolean
   /** Crafts `crafts` single units of `item` (at a table when asked); false when it did not happen. */
   craft(item: string, crafts: number, atTable: boolean): Promise<boolean>
   /** Smelts `count` of `from` into `item`, burning fuel; returns how many were actually smelted. */
@@ -39,6 +41,18 @@ function rawShortfalls(raw: readonly { readonly item: string; readonly count: nu
 }
 
 const heldBy = (ctx: CraftingContext) => (item: string) => ctx.countItem(item)
+const TABLE = 'crafting_table'
+
+/**
+ * The plan for `args`. When it needs a table and none is in reach, the body will make one first, so the
+ * table is planned too: its planks come out of the same wood, and a shortfall shows before any craft.
+ */
+function planFor(facts: Facts, ctx: CraftingContext, args: CraftArgs): CraftPlan {
+  const plan = planCraft(facts, args.item, args.count, heldBy(ctx))
+  const atTable = plan.ok && plan.steps.some((s) => s.kind === 'craft' && s.atTable)
+  if (!atTable || args.item === TABLE || ctx.tableInReach()) return plan
+  return planCraftAll(facts, [{ item: TABLE, count: 1 }, args], heldBy(ctx))
+}
 
 /** Crafts any item from raw materials: intermediates, furnace work and the table step included. */
 export function createCraftSkill(facts: Facts): SkillSpec<CraftingContext, CraftArgs, CraftOut> {
@@ -47,18 +61,18 @@ export function createCraftSkill(facts: Facts): SkillSpec<CraftingContext, Craft
     description: 'Craft count of item from raw materials, making intermediate items and smelting as needed',
     args: CraftArgsSchema,
     preconditions(ctx, args) {
-      const plan = planCraft(facts, args.item, args.count, heldBy(ctx))
+      const plan = planFor(facts, ctx, args)
       if (!plan.ok) return [{ need: args.item }]
       const missing = rawShortfalls(plan.raw)
       if (plan.steps.some((s) => s.kind === 'craft' && s.atTable) && !ctx.hasTableNearby())
         missing.push({ need: 'crafting_table' })
       return missing
     },
-    estimate: (ctx, args) => ({ seconds: planSeconds(planCraft(facts, args.item, args.count, heldBy(ctx))) }),
+    estimate: (ctx, args) => ({ seconds: planSeconds(planFor(facts, ctx, args)) }),
     async run(ctx, args, signal) {
       const started = Date.now()
       const took = () => Date.now() - started
-      const plan = planCraft(facts, args.item, args.count, heldBy(ctx))
+      const plan = planFor(facts, ctx, args)
       if (!plan.ok) return failed('INTERNAL', plan.message, took())
       const missing = rawShortfalls(plan.raw)
       if (missing.length > 0)

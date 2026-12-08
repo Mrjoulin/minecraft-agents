@@ -140,7 +140,13 @@ function addFuel(st: Walk): void {
  * before anything is planned, so `raw` is what is still missing and must be gathered elsewhere.
  */
 export function planCraft(facts: Facts, item: string, count: number, held: Held = {}): CraftPlan {
-  if (!facts.isItem(item)) return { ok: false, code: 'UNKNOWN_ITEM', message: `no item named ${item}` }
+  return planCraftAll(facts, [{ item, count }], held)
+}
+
+/** Plans several items in order from one shared inventory, so no carried item is counted twice. */
+export function planCraftAll(facts: Facts, targets: readonly RawNeed[], held: Held = {}): CraftPlan {
+  const unknown = targets.find((t) => !facts.isItem(t.item))
+  if (unknown) return { ok: false, code: 'UNKNOWN_ITEM', message: `no item named ${unknown.item}` }
   const st: Walk = {
     facts,
     held: heldFn(held),
@@ -149,7 +155,7 @@ export function planCraft(facts: Facts, item: string, count: number, held: Held 
     used: new Map(),
     smeltTotal: 0,
   }
-  walk(st, item, count, new Set())
+  for (const target of targets) walk(st, target.item, target.count, new Set())
   addFuel(st)
   const raw = [...st.raw]
     .filter(([, n]) => n > 0)

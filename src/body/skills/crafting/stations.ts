@@ -25,6 +25,11 @@ function carried(ctx: BodyContext, name: string): number {
   return countItems(ctx.bot, new RegExp(`^${name}$`))
 }
 
+/** True when a table stands within walking reach or is carried: no table has to be made. */
+export function tableInReach(ctx: BodyContext): boolean {
+  return findStation(ctx, TABLE) !== null || carried(ctx, TABLE) > 0
+}
+
 /** True when a table is near, carried, or can be crafted from carried wood. */
 export function canProvideTable(ctx: BodyContext): boolean {
   if (findStation(ctx, TABLE) || carried(ctx, TABLE) > 0) return true

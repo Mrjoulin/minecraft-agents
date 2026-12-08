@@ -5,7 +5,7 @@ import { noteBodyIssue, type BodyContext } from '../../context.js'
 import { craftWithRetry } from '../prototype/index.js'
 import type { CraftingContext } from './skill.js'
 import { smeltItems } from './smelting.js'
-import { canProvideTable, ensureTable } from './stations.js'
+import { canProvideTable, ensureTable, tableInReach } from './stations.js'
 
 type Recipe = ReturnType<BodyContext['bot']['recipesFor']>[number]
 
@@ -59,6 +59,7 @@ export function createBotCraftingContext(ctx: BodyContext): CraftingContext {
   return {
     countItem: (name) => countItem(ctx, name),
     hasTableNearby: () => canProvideTable(ctx),
+    tableInReach: () => tableInReach(ctx),
     craft: (item, crafts, atTable) =>
       attempt(ctx, `craft ${item}`, false, () => craftUnits(ctx, item, crafts, atTable)),
     smelt: (item, from, count) => attempt(ctx, `smelt ${item}`, 0, () => smeltItems(ctx, item, from, count)),
