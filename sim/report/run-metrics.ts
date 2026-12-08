@@ -6,6 +6,7 @@ import { eventsOf } from './fields.js'
 import { llmMetrics } from './llm-metrics.js'
 import { planQuality, reportAccuracy, revisionStats } from './plan-metrics.js'
 import { recoveryStats } from './recovery.js'
+import { revealMetrics } from './reveal-metrics.js'
 import type { LoadedRun, MilestoneTime, RunMetrics } from './types.js'
 
 const UNKNOWN = 'unknown'
@@ -54,5 +55,6 @@ export function computeRunMetrics(run: LoadedRun): RunMetrics {
     recoveryMin: recovery.medianMin,
     failures: recovery.failures,
     unrecovered: recovery.unrecovered,
+    reveal: revealMetrics(events),
   }
 }

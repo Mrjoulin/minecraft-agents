@@ -83,6 +83,78 @@ describe('per-run metrics', () => {
     })
     expect(metrics).toMatchObject({ success: false, assisted: true, assists: 1, idleShare: null })
   })
+
+  it('folds the persona reveal into guess hits', () => {
+    const rows = [
+      {
+        name: 'Bram',
+        trait: 'diligent',
+        motive: 'mostDiamonds',
+        guess: 'efficient',
+        score: { trait: true, motive: false },
+      },
+      {
+        name: 'Lina',
+        trait: 'nyctophobic',
+        motive: 'hoarder',
+        guess: 'dark',
+        score: { trait: true, motive: true },
+      },
+      {
+        name: 'Odo',
+        trait: 'animalLover',
+        motive: 'bestArmor',
+        guess: '',
+        score: { trait: false, motive: false },
+      },
+    ]
+    const metrics = computeRunMetrics({
+      runId: 'a',
+      dir,
+      events: [{ t: 60_000, kind: 'reveal', rows }],
+      badEventLines: 0,
+      result: null,
+    })
+    expect(metrics.reveal).toEqual({
+      workers: 3,
+      traitHits: 2,
+      motiveHits: 1,
+      traitShare: 2 / 3,
+      motiveShare: 1 / 3,
+    })
+  })
+
+  it('reads the last reveal and tolerates broken payloads', () => {
+    const metrics = computeRunMetrics({
+      runId: 'a',
+      dir,
+      events: [
+        { t: 1, kind: 'reveal', rows: [{ name: 'X', score: { trait: true, motive: false } }] },
+        { t: 2, kind: 'reveal', rows: [{ name: 'Y', score: { trait: false, motive: false } }] },
+      ],
+      badEventLines: 0,
+      result: null,
+    })
+    expect(metrics.reveal).toEqual({ workers: 1, traitHits: 0, motiveHits: 0, traitShare: 0, motiveShare: 0 })
+    const junk = computeRunMetrics({
+      runId: 'b',
+      dir,
+      events: [{ t: 1, kind: 'reveal', rows: [{ name: 'Z' }, 7] }],
+      badEventLines: 0,
+      result: null,
+    })
+    expect(junk.reveal).toEqual({ workers: 1, traitHits: 0, motiveHits: 0, traitShare: 0, motiveShare: 0 })
+    const broken = computeRunMetrics({
+      runId: 'c',
+      dir,
+      events: [{ t: 1, kind: 'reveal', rows: 'not-a-list' }],
+      badEventLines: 0,
+      result: null,
+    })
+    expect(broken.reveal).toMatchObject({ workers: 0, traitShare: null, motiveShare: null })
+    const none = computeRunMetrics({ runId: 'd', dir, events: [], badEventLines: 0, result: null })
+    expect(none.reveal).toMatchObject({ workers: 0, traitShare: null, motiveShare: null })
+  })
 })
 
 describe('cells and Wilson intervals', () => {
@@ -108,6 +180,19 @@ describe('cells and Wilson intervals', () => {
     expect(report.runs).toHaveLength(1)
     expect(report.problems.some((p) => p.reason.includes('unreadable'))).toBe(true)
   })
+
+  it('medians the reveal shares over the runs that have one', async () => {
+    const reveal = (name: string, trait: boolean, motive: boolean): Ev => ({
+      t: 1,
+      kind: 'reveal',
+      rows: [{ name, trait: 't', motive: 'm', guess: '', score: { trait, motive } }],
+    })
+    writeRun('v0', 'baseline', 'passed', [reveal('A', true, true)])
+    writeRun('v1', 'baseline', 'passed', [reveal('B', false, false)])
+    writeRun('v2', 'baseline', 'failed', [])
+    const report = await buildReport([dir], 'variant')
+    expect(report.cells[0]).toMatchObject({ runs: 3, revealed: 2, revealTrait: 0.5, revealMotive: 0.5 })
+  })
 })
 
 describe('output and arguments', () => {
@@ -118,6 +203,8 @@ describe('output and arguments', () => {
     expect(text).toMatch(/iron\s+1\s+100 %/)
     expect(text).toMatch(/\(too few\)/)
     expect(text).toMatch(/—/)
+    expect(text).toMatch(/Persona reveal/)
+    expect(text).toMatch(/iron\s+0\/1\s+—\s+—/)
     expect(table(['a', 'bb'], [['ccc', 'd']])).toBe('a    bb\nccc  d')
   })
 

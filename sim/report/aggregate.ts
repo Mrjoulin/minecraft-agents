@@ -45,6 +45,10 @@ export interface CellSummary {
   readonly tasksDone: Maybe
   readonly tasksAbandonedPerRun: Maybe
   readonly reportAccuracy: Maybe
+  /** Runs with a persona reveal over all runs, and the median guess shares over the revealed ones. */
+  readonly revealed: number
+  readonly revealTrait: Maybe
+  readonly revealMotive: Maybe
 }
 
 const present = (values: readonly Maybe[]): readonly number[] => values.flatMap((v) => v ?? [])
@@ -102,6 +106,9 @@ function summariseCell(key: string, runs: readonly RunMetrics[], partial: number
     tasksDone: medianOf(field((r) => r.planQuality.tasksDone)),
     tasksAbandonedPerRun: meanOf(field((r) => r.planQuality.tasksAbandoned)),
     reportAccuracy: medianOf(field((r) => r.reportAccuracy)),
+    revealed: runs.filter((r) => r.reveal.workers > 0).length,
+    revealTrait: medianOf(field((r) => r.reveal.traitShare)),
+    revealMotive: medianOf(field((r) => r.reveal.motiveShare)),
   }
 }
 
