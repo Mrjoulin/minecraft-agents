@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import type {
   MissionPacket,
+  PlaceInfo,
   RunEvent,
   SkillCheck,
   SkillPort,
@@ -16,7 +17,12 @@ import type { AgentView } from '../../runtime/index.js'
 import { createWorkerMind } from './worker-mind.js'
 import type { MissionPort } from './types.js'
 
-const PLACES = ['camp', 'village']
+const SEEN: readonly PlaceInfo[] = [
+  { name: 'camp', kind: 'marked', x: 0, y: 64, z: 0, dimension: 'overworld' },
+  { name: 'village', kind: 'marked', x: 90, y: 70, z: -40, dimension: 'overworld' },
+  { name: 'chest-1', kind: 'chest', x: 4, y: 64, z: 2, dimension: 'overworld' },
+]
+const PLACES = SEEN.map((p) => p.name)
 const Mine = z.strictObject({ pattern: z.union([z.instanceof(RegExp), z.string().regex(/^[a-z0-9_]+$/)]) })
 
 /** Skills that check like the body does: schema errors through describeIssues, places against a table. */
@@ -28,6 +34,7 @@ const skills: SkillPort = {
   has: (name) => name === 'mine' || name === 'return_to',
   run: () => Promise.reject(new Error('the mind only decides; it does not run skills in this test')),
   estimate: () => null,
+  places: () => SEEN,
   check(name, args): SkillCheck {
     if (name === 'mine') {
       const parsed = Mine.safeParse(args)
@@ -165,7 +172,7 @@ describe('worker plan validation (issue #127)', () => {
     const feedback = prompts[1] ?? ''
     expect(feedback).toContain('Your last reply was rejected')
     expect(feedback).toContain('step 1 ("go to base", skill return_to): place "base" is not a known place')
-    expect(feedback).toContain('known places: camp, village')
+    expect(feedback).toContain('known places: camp, village, chest-1')
     expect(feedback).toContain('step 2 ("mine", skill mine): invalid arguments for mine:')
     expect(feedback).toContain('pattern: got ["blaze_rod"]')
     expect(answer).toHaveBeenCalledWith('Lina', 'Commander', {
@@ -203,5 +210,22 @@ describe('worker plan validation (issue #127)', () => {
       answer: 'refuse',
       reason: 'too dangerous',
     })
+  })
+
+  it('lists the places the body knows in the prompt and accepts a step naming a chest it saw', async () => {
+    const plan = reply({ steps: [step('return_to', { place: 'chest-1' }, 'go to the chest I saw')] })
+    const { mind, prompts, answer } = workerWith([plan])
+
+    const decision = await mind.decide(view, signal)
+
+    expect(prompts).toHaveLength(1)
+    expect(prompts[0]).toContain('- chest-1: chest at 4 64 2 (overworld)')
+    expect(prompts[0]).toContain('- camp: marked at 0 64 0 (overworld)')
+    expect(answer).toHaveBeenCalledWith('Lina', 'Commander', {
+      mission: 'm1',
+      answer: 'accept',
+      reason: null,
+    })
+    expect(decision).toMatchObject({ kind: 'act', skill: 'return_to', args: { place: 'chest-1' } })
   })
 })

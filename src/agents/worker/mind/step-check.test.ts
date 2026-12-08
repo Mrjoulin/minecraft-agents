@@ -18,6 +18,7 @@ function portKnowing(places: readonly string[]): SkillPort {
     has: () => true,
     run: () => Promise.reject(new Error('plan checks never run a skill')),
     estimate: () => null,
+    places: () => [],
     check,
   }
 }

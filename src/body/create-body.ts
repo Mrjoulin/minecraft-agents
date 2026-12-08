@@ -3,19 +3,21 @@ import type { Bot } from 'mineflayer'
 import {
   failed,
   type Body,
+  type PlaceInfo,
   type RecordEvent,
   type SkillCheck,
   type SkillHooks,
   type SkillInfo,
   type SkillResult,
 } from '../contracts/index.js'
-import type { Clock } from '../runtime/index.js'
+import { errorMessage, type Clock } from '../runtime/index.js'
 import { connectBot, type ServerAddress } from './connection.js'
 import { argsSchemaOf } from './args-schema.js'
 import { checkSkillCall } from './check-skill.js'
 import { countItems, toPosition, type BodyContext } from './context.js'
 import { createSkillExecutor, type SkillRunOptions } from './executor.js'
 import { createSkillRegistry, type RegisteredSkill } from './skill-registry.js'
+import { createPlaceBook, markPlaceSkill, startPlaceScan } from './places/index.js'
 import { createRetreatSkill, fight } from './skills/combat/index.js'
 import { protectEndTravel, registerEndSkills, type EndCrystalAccess } from './skills/end/index.js'
 import { registerNetherSkills } from './skills/nether/index.js'
@@ -48,8 +50,13 @@ export interface HookWorld {
   readonly entityName: (id: number) => string | null
 }
 
+/** How far a body sees a chest or a table when no run wiring says otherwise (the config's sight radius). */
+const DEFAULT_SIGHT_BLOCKS = 28
+
 export interface BodyDeps {
   readonly server: ServerAddress
+  /** How far the body notices chests, tables, furnaces and portals for its place table. */
+  readonly sightBlocks?: number
   readonly record: RecordEvent
   readonly clock: Clock
   readonly endCrystalAccess?: EndCrystalAccess
@@ -67,6 +74,8 @@ export interface BotBody {
   readonly listSkills: () => readonly SkillInfo[]
   /** Expected duration of a call in seconds, or null when the skill or arguments are unknown or it has none. */
   readonly estimateSkill: (name: string, args: unknown) => { readonly seconds: number } | null
+  /** The places this body knows by name now: where it joined, what it saw, what it named itself. */
+  readonly places: () => readonly PlaceInfo[]
   /** Form check of a call without running it: unknown skill, bad arguments, names the body cannot resolve. */
   readonly checkSkill: (name: string, args: unknown) => SkillCheck
   executeSkill(name: string, args: unknown, options?: SkillRunOptions): Promise<SkillResult<unknown>>
@@ -84,6 +93,7 @@ function registerAllSkills(ctx: BodyContext, deps: Pick<BodyDeps, 'server' | 'en
   registry.register(fight)
   registry.register(createRetreatSkill(fleeSkill))
   registry.register(shootSkill)
+  registry.register(markPlaceSkill)
   registerNetherSkills(registry, ctx)
   registerEndSkills(registry, ctx, deps.server.version, deps.endCrystalAccess)
   registerFoodSkills(registry)
@@ -203,10 +213,17 @@ export function createBotBody(name: string, deps: BodyDeps): BotBody {
   const { bot, ready } = connectBot(name, server)
   let lastError = 'unknown'
   let hooks: SkillHooks | null = null
+  const places = createPlaceBook((place) => {
+    record('place', { agent: name, ...place })
+  })
+  startPlaceScan(bot, places, deps.sightBlocks ?? DEFAULT_SIGHT_BLOCKS, (err) => {
+    record('body', { agent: name, where: 'place scan', message: errorMessage(err) })
+  })
   const ctx: BodyContext = Object.freeze({
     bot,
     record,
     clock,
+    places,
     onPathError: (message: string) => {
       lastError = message
     },
@@ -230,6 +247,7 @@ export function createBotBody(name: string, deps: BodyDeps): BotBody {
     listSkills: skills.listSkills,
     estimateSkill: skills.estimateSkill,
     checkSkill: skills.checkSkill,
+    places: () => places.list(),
     executeSkill: skills.executeSkill,
   })
 }

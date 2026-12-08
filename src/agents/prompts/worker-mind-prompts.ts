@@ -1,7 +1,13 @@
 // Prompts of the worker mind 2.0 (task A3). The worker gets its own mission, what it carries, what it
 // remembers and what its body can do — never a strategy, phase list or order of work (rule 1). It
 // writes its own step plan; facts come only from the lookup tools it asks for (rule 2).
-import { MAX_PLAN_STEPS, MISSION_ANSWERS, type Persona, type SkillInfo } from '../../contracts/index.js'
+import {
+  MAX_PLAN_STEPS,
+  MISSION_ANSWERS,
+  type Persona,
+  type PlaceInfo,
+  type SkillInfo,
+} from '../../contracts/index.js'
 
 const MAX_LOOKUPS = 3
 
@@ -41,12 +47,19 @@ export interface WorkerMindSituation {
   readonly mustAnswer: boolean
 }
 
-export function workerMindPrompt(s: WorkerMindSituation): string {
+/** The places the worker knows by name, as facts: what `return_to` accepts, with where each one is. */
+function placeLines(places: readonly PlaceInfo[]): string {
+  const lines = places.map((p) => `- ${p.name}: ${p.kind} at ${p.x} ${p.y} ${p.z} (${p.dimension})`)
+  return lines.join('\n') || '- none yet'
+}
+
+export function workerMindPrompt(s: WorkerMindSituation, places: readonly PlaceInfo[] = []): string {
   const answer = s.mustAnswer
     ? `First decide: "answer" is ${MISSION_ANSWERS.join(' | ')} with a "reason" unless you accept.`
     : 'You already answered this mission: "answer" is null.'
   return `Your mission: ${s.mission}
 You carry: ${JSON.stringify(s.inventory)}
+Places you know by name (you saw them or were there; return_to takes these names):\n${placeLines(places)}
 You remember:\n${s.memory.map((m) => `- ${m}`).join('\n') || '- nothing yet'}
 Your plan so far:\n${s.plan?.join('\n') ?? '(no plan yet)'}
 Lookup results:\n${s.lookups.join('\n') || '(none)'}
