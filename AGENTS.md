@@ -41,6 +41,12 @@ These are what make the research result valid. Code review rejects changes that 
 1. **The goal is the only instruction.** Agents are told "Defeat the Ender Dragon" and nothing else.
    Never put a strategy, phase list, item counts or an order of work into a prompt, a config, a
    scenario or a variant. The commander writes its own strategy; workers plan their own tasks.
+   **One exception, decided 2026-12-08 (#172, #176):** the E4 `commanderBriefing` axis may hand the
+   commander a hand-written route (`speedrun-route` in `sim/team/briefings.ts`) as given facts it may
+   follow or ignore. That arm is an "informed" condition: it is reported in its own rows, compared
+   with the baseline, and never counts toward the main results or the L1–L3 success rates. The
+   baseline (`commanderBriefing: none`) and every other variant stay under the rule; workers never get
+   the briefing; the briefing text changes only through a reviewed pull request, like a prompt.
    The prototype still has a hand-written brief (`HUT_BRIEF` in `src/agents/prompts/commander-prompts.ts`); it is
    to be removed, not copied.
 2. **Code gives facts and checks form, never content.** Lookup tools (recipes, drop sources,

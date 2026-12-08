@@ -98,7 +98,8 @@ work on P4 and K2, which do not touch `src/body/`.
 - **Blocked? Move on.** If a task waits for another lane, build against the stub, open a draft PR,
   and take the next task in your list. Never write the other lane's part yourself.
 - **The rules of the experiment in [AGENTS.md](../../AGENTS.md#rules-of-the-experiment-do-not-break-these)
-  apply to every lane**: no strategy in any prompt, config or scenario; facts only through lookup
+  apply to every lane**: no strategy in any prompt, config or scenario (the one exception is the reported-apart
+  `commanderBriefing: speedrun-route` arm of E4); facts only through lookup
   tools; agents never see M0–M8 or personas.
 - **LLM budget.** Lanes 1–3 use `stub` or `replay` for everything. Lanes 4 and 5 record a run once
   (`record`) and replay it while developing. Live batches only for measurements.

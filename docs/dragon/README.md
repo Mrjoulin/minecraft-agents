@@ -21,7 +21,9 @@ orders, proximity speech, deduction by observation.
 
 - **The goal is the only instruction.** The commander writes its own strategy and assigns tasks;
   workers plan their own tasks; plans change when the game does. We see every plan, revision and
-  status report in the Plan view, but we never write them.
+  status report in the Plan view, but we never write them. Exception: the "informed" E4 arm
+  `commanderBriefing: speedrun-route` gives the commander a hand-written route; it is reported apart
+  from the main results.
 - **Measure in levels.** The team must reach each milestone from a checkpoint (L1) before
   milestones are chained (L2) and before full runs (L3). Milestones are for our measurement only;
   the agents never see them. The final demo targets L2; L3 is the stretch goal.
