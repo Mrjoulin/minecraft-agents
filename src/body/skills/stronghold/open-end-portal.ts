@@ -16,6 +16,7 @@ import type { EyeLog } from './eye-log.js'
 import { fillFrames, type FillOut } from './fill-frames.js'
 import { findPortalRoom } from './find-room.js'
 import { digShaft } from './shaft.js'
+import { eatWhenHungry } from './upkeep.js'
 import { isNearStronghold } from './world-scan.js'
 
 const CONTACT_BLOCKS = 4
@@ -56,6 +57,7 @@ async function reachStronghold(ctx: PortalContext, log: EyeLog): Promise<SkillRe
   const arrived = await approachStaircase(ctx, estimate.point)
   if (!arrived.ok) return arrived
   ctx.reportProgress?.({ phase: 'dig_down' })
+  await eatWhenHungry(ctx, ctx.signal, 'dig_down')
   return digShaft(ctx, MIN_DIG_Y, () => isNearStronghold(ctx.bot, CONTACT_BLOCKS))
 }
 
@@ -65,9 +67,11 @@ async function openPortal(ctx: PortalContext, log: EyeLog): Promise<SkillResult<
     if (!reached.ok) return reached
   }
   ctx.reportProgress?.({ phase: 'find_room' })
+  await eatWhenHungry(ctx, ctx.signal, 'find_room')
   const room = await findPortalRoom(ctx)
   if (!room.ok) return room
   ctx.reportProgress?.({ phase: 'fill_frames', frames: room.out.frames })
+  await eatWhenHungry(ctx, ctx.signal, 'fill_frames')
   const filled = await fillFrames(ctx)
   if (!filled.ok) return filled
   return succeeded({ ...filled.out, eyesLeft: countEyes(ctx.bot) }, filled.took)
