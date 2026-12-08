@@ -42,8 +42,14 @@ describe('cloneCommand', () => {
 
 describe('assertInside', () => {
   it('accepts a child strictly inside and rejects siblings, parents and the parent itself', () => {
-    expect(() => { assertInside('/runs', '/runs/a/world'); }).not.toThrow()
-    expect(() => { assertInside('/runs', '/runs/../elsewhere'); }).toThrow()
-    expect(() => { assertInside('/runs', '/runs'); }).toThrow()
+    expect(() => {
+      assertInside('/runs', '/runs/a/world')
+    }).not.toThrow()
+    expect(() => {
+      assertInside('/runs', '/runs/../elsewhere')
+    }).toThrow()
+    expect(() => {
+      assertInside('/runs', '/runs')
+    }).toThrow()
   })
 })
