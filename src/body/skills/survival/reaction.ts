@@ -9,7 +9,7 @@ export const CLOSE_REACH_BLOCKS = 5
 export const SHOOTER_REACH_BLOCKS = 24
 /** How long after a hit the bot keeps looking for a shooter (ms). */
 export const HURT_MEMORY_MS = 4_000
-/** Below this health the bot runs instead of trading blows. */
+/** At or below this health the bot would rather run, when running can work. */
 export const FIGHT_MIN_HEALTH = 8
 /** Mobs a sword does not answer: they explode, fly, outhit a stone sword or cannot be reached. */
 const NEVER_MELEE = new Set([
@@ -29,13 +29,16 @@ const NEVER_MELEE = new Set([
 export type Reaction =
   { readonly kind: 'fight'; readonly id: number } | { readonly kind: 'flee'; readonly from: Position }
 
+/** A reaction that has just failed or gone nowhere, so the body must not pick it again yet. */
+export type ReactionBlocks = { readonly [K in Reaction['kind']]: boolean }
+
 export interface ReactionInput {
   /** Visible hostile mobs within `SHOOTER_REACH_BLOCKS`, nearest first. */
   readonly threats: readonly Threat[]
   /** Milliseconds since the bot last lost health; null if it has not been hurt. */
   readonly sinceHurtMs: number | null
   readonly health: number
-  readonly hasSword: boolean
+  readonly blocked: ReactionBlocks
 }
 
 /** Mobs that count now: the ones close by, plus anything in sight if something just hurt the bot. */
@@ -45,10 +48,17 @@ function relevantThreats(input: Pick<ReactionInput, 'threats' | 'sinceHurtMs'>):
   return input.threats.filter((t) => t.distance <= reach)
 }
 
-/** Fights the nearest mob when healthy and armed, otherwise runs from it; undefined when nothing threatens. */
+/**
+ * Fights the nearest mob, even bare-handed: a zombie is as fast as the bot, so running from it only
+ * trades free hits. The bot runs only from mobs a blow does not answer (creepers) or when weak, and only
+ * while running has not just failed. Undefined when nothing threatens or both reactions are blocked.
+ */
 export function decideReaction(input: ReactionInput): Reaction | undefined {
   const target = relevantThreats(input)[0]
   if (!target) return undefined
-  const canFight = input.hasSword && input.health > FIGHT_MIN_HEALTH && !NEVER_MELEE.has(target.name)
-  return canFight ? { kind: 'fight', id: target.id } : { kind: 'flee', from: target.at }
+  const prefersFlee = NEVER_MELEE.has(target.name) || input.health <= FIGHT_MIN_HEALTH
+  const flee: Reaction = { kind: 'flee', from: target.at }
+  const fight: Reaction = { kind: 'fight', id: target.id }
+  const order = prefersFlee ? [flee, fight] : [fight, flee]
+  return order.find((reaction) => !input.blocked[reaction.kind])
 }

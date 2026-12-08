@@ -39,4 +39,19 @@ describe('mission gate', () => {
     expect(seen).toBe(true)
     expect(gate.defendsItself()).toBe(false)
   })
+
+  it('tells background movement a reflex is running, only while it runs', async () => {
+    const gate = createMissionGate(true)
+    expect(gate.reflexActive()).toBe(false)
+    let during = false
+    await gate.asReflex(() => {
+      during = gate.reflexActive()
+      return Promise.resolve(succeeded(undefined, 0))
+    })(new AbortController().signal)
+    expect(during).toBe(true)
+    expect(gate.reflexActive()).toBe(false)
+    const failing = gate.asReflex(() => Promise.reject(new Error('boom')))
+    await expect(failing(new AbortController().signal)).rejects.toThrow('boom')
+    expect(gate.reflexActive()).toBe(false)
+  })
 })

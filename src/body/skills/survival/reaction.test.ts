@@ -12,7 +12,7 @@ const input = (patch: Partial<ReactionInput>): ReactionInput => ({
   threats: [],
   sinceHurtMs: null,
   health: 20,
-  hasSword: true,
+  blocked: { fight: false, flee: false },
   ...patch,
 })
 
@@ -22,21 +22,36 @@ describe('decideReaction', () => {
     expect(decideReaction(input({ threats: [threat(1, 'zombie', 12)] }))).toBeUndefined()
   })
 
-  it('fights the nearest mob when healthy and armed', () => {
+  it('fights the nearest mob when healthy', () => {
     const threats = [threat(1, 'zombie', 2), threat(2, 'skeleton', 4)]
     expect(decideReaction(input({ threats }))).toEqual({ kind: 'fight', id: 1 })
   })
 
-  it('runs from the mob without a sword or at low health', () => {
-    const threats = [threat(1, 'zombie', 2)]
+  it('runs from a mob a blow does not answer, or when weak', () => {
     const from = { x: 2, y: 64, z: 0 }
-    expect(decideReaction(input({ threats, hasSword: false }))).toEqual({ kind: 'flee', from })
-    expect(decideReaction(input({ threats, health: FIGHT_MIN_HEALTH }))).toEqual({ kind: 'flee', from })
+    expect(decideReaction(input({ threats: [threat(1, 'creeper', 2)] }))).toEqual({ kind: 'flee', from })
+    expect(decideReaction(input({ threats: [threat(1, 'zombie', 2)], health: FIGHT_MIN_HEALTH }))).toEqual({
+      kind: 'flee',
+      from,
+    })
   })
 
-  it('runs from mobs a sword does not answer', () => {
-    const reaction = decideReaction(input({ threats: [threat(1, 'creeper', 3)] }))
-    expect(reaction?.kind).toBe('flee')
+  it('falls back to fighting when running has just failed, even when weak or against a creeper', () => {
+    const blocked = { fight: false, flee: true }
+    expect(decideReaction(input({ threats: [threat(1, 'zombie', 2)], health: 4, blocked }))).toEqual({
+      kind: 'fight',
+      id: 1,
+    })
+    expect(decideReaction(input({ threats: [threat(3, 'creeper', 2)], blocked }))).toEqual({
+      kind: 'fight',
+      id: 3,
+    })
+  })
+
+  it('runs instead when fighting has just failed, and does nothing when both have', () => {
+    const threats = [threat(1, 'zombie', 2)]
+    expect(decideReaction(input({ threats, blocked: { fight: true, flee: false } }))?.kind).toBe('flee')
+    expect(decideReaction(input({ threats, blocked: { fight: true, flee: true } }))).toBeUndefined()
   })
 
   it('goes for a shooter far away only just after being hurt', () => {

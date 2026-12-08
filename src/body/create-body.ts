@@ -33,6 +33,7 @@ import {
 import { shootSkill } from './skills/ranged/index.js'
 import {
   attachSurvivalReflexes,
+  brawlSkill,
   eatSkill,
   equipBestSkill,
   fleeSkill,
@@ -88,6 +89,7 @@ function registerAllSkills(ctx: BodyContext, deps: Pick<BodyDeps, 'server' | 'en
   registry.register(sleepSkill)
   registry.register(surviveNightSkill)
   registry.register(fight)
+  registry.register(brawlSkill)
   registry.register(createRetreatSkill(fleeSkill))
   registry.register(shootSkill)
   registerNetherSkills(registry, ctx)
@@ -179,13 +181,14 @@ function bodyFor(
     approachPlayer: (name, range, timeoutMs) =>
       runLegacy(prototype.approachPlayer, { name, range, timeoutMs }, false),
     followEntity: (entity, ms) => runLegacy(prototype.followEntity, { id: entity.id, ms }, undefined),
+    // While a reflex runs it owns the pathfinder: a background goal set now would cancel its flight.
     holdNear: (pos, range) => {
-      holdNear(ctx, pos, range)
+      if (!skills.gate.reflexActive()) holdNear(ctx, pos, range)
     },
-    followPlayer: (name, distance) => followPlayer(ctx, name, distance),
+    followPlayer: (name, distance) => skills.gate.reflexActive() || followPlayer(ctx, name, distance),
     stopMoving: () => {
       // setGoal(null), not stop(): stop() latches when idle and silently cancels the *next* walk.
-      bot.pathfinder.setGoal(null)
+      if (!skills.gate.reflexActive()) bot.pathfinder.setGoal(null)
     },
     playerPosition: (name) => playerPosition(ctx, name),
     nearestEntity: (names, maxDistance, from) => nearestEntity(ctx, names, maxDistance, from),
@@ -234,7 +237,7 @@ export function createBotBody(name: string, deps: BodyDeps): BotBody {
     attachSurvivalReflexes(
       ctx,
       {
-        submit: ({ chain, signal, run }) => chains.submit({ chain, signal, run }),
+        submit: ({ chain, signal, run }) => chains.submit({ chain, signal, run: skills.gate.asReflex(run) }),
         execute: ({ skill, args }, signal) => skills.executeDirect(skill, args, { signal }),
       },
       { standDown: skills.gate.defendsItself },

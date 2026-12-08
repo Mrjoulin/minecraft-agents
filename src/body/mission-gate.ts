@@ -27,6 +27,10 @@ export interface MissionGate {
   readonly chains: Chains | null
   /** True while the running agent call is a skill that handles mobs itself. */
   readonly defendsItself: () => boolean
+  /** True while a reflex (flee, fight, eat...) is running; background movement calls then keep their hands off. */
+  readonly reflexActive: () => boolean
+  /** Wraps a reflex step so `reflexActive` knows it is running. */
+  asReflex<Out>(run: (signal: AbortSignal) => Promise<Out>): (signal: AbortSignal) => Promise<Out>
   /** Runs `work` as the mission chain's step, or at once without chains. */
   run<Out>(
     name: string,
@@ -38,8 +42,18 @@ export interface MissionGate {
 export function createMissionGate(enabled: boolean): MissionGate {
   const chains = enabled ? createSkillChains() : null
   let active: string | null = null
+  let reflexes = 0
   return {
     chains,
+    reflexActive: () => reflexes > 0,
+    asReflex: (run) => async (signal) => {
+      reflexes += 1
+      try {
+        return await run(signal)
+      } finally {
+        reflexes -= 1
+      }
+    },
     defendsItself: () => active !== null && SELF_DEFENDING.has(active),
     run(name, options, work) {
       if (!chains) return work(options)
