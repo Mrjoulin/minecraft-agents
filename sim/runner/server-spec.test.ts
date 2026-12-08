@@ -17,16 +17,19 @@ const PATHS = { serverDir: '/repo/server' }
 
 describe('server spec', () => {
   it('defaults to the vanilla jar in the template server folder', () => {
-    expect(defaultServerSpec(PATHS)).toEqual({ flavour: 'vanilla', jarPath: '/repo/server/server.jar' })
+    expect(defaultServerSpec(PATHS)).toEqual({
+      flavour: 'vanilla',
+      jarPath: path.join('/repo/server', 'server.jar'),
+    })
     expect(serverSpecOf({ paths: PATHS as RunPaths })).toEqual(defaultServerSpec(PATHS))
   })
   it('uses the flavour jar name, or the explicit jar', () => {
     expect(resolveServerSpec(PATHS, 'paper', null)).toEqual({
       flavour: 'paper',
-      jarPath: '/repo/server/paper.jar',
+      jarPath: path.join('/repo/server', 'paper.jar'),
     })
     expect(resolveServerSpec(PATHS, 'paper', '/x/p.jar').jarPath).toBe('/x/p.jar')
-    expect(resolveServerSpec(PATHS, 'vanilla', null).jarPath).toBe('/repo/server/server.jar')
+    expect(resolveServerSpec(PATHS, 'vanilla', null).jarPath).toBe(path.join('/repo/server', 'server.jar'))
   })
   it('names the file and says how to get a missing jar', () => {
     const paper = missingJarMessage({ flavour: 'paper', jarPath: '/repo/server/paper.jar' })
