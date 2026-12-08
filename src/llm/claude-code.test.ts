@@ -1,3 +1,6 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Clock } from '../runtime/index.js'
 import {
@@ -43,6 +46,7 @@ interface CallSpec {
 interface RecordedCall {
   command: string
   args: string[]
+  cwd: string
   prompt: string
   kills: number
 }
@@ -50,8 +54,8 @@ interface RecordedCall {
 /** A spawner whose children answer with the given spec instead of running the real CLI. */
 function makeSpawn(spec: CallSpec): { spawn: ClaudeCodeSpawn; calls: RecordedCall[] } {
   const calls: RecordedCall[] = []
-  const spawn: ClaudeCodeSpawn = (command, args) => {
-    const call: RecordedCall = { command, args: [...args], prompt: '', kills: 0 }
+  const spawn: ClaudeCodeSpawn = (command, args, options) => {
+    const call: RecordedCall = { command, args: [...args], cwd: options.cwd, prompt: '', kills: 0 }
     calls.push(call)
     let release: (() => void) | null = null
     const exited = new Promise<{ code: number | null; error: Error | null }>((resolve) => {
@@ -80,6 +84,10 @@ function makeSpawn(spec: CallSpec): { spawn: ClaudeCodeSpawn; calls: RecordedCal
 
 const neverClock: Clock = { now: () => 0, sleep: () => new Promise(() => {}) }
 
+// A fixed working dir keeps the tests off the filesystem: the factory would otherwise make a
+// real temp directory.
+const WORKING_DIR = '/tmp/claude-code-fake'
+
 const makeTransport = (spec: CallSpec, overrides: Partial<ClaudeCodeOptions> = {}) => {
   const { spawn, calls } = makeSpawn(spec)
   return {
@@ -88,6 +96,7 @@ const makeTransport = (spec: CallSpec, overrides: Partial<ClaudeCodeOptions> = {
       defaultModelExplicit: false,
       clock: neverClock,
       spawn,
+      workingDir: WORKING_DIR,
       ...overrides,
     }),
     calls,
@@ -104,6 +113,26 @@ describe('claude-code transport', () => {
     expect(call?.args).toEqual(['-p', '--output-format', 'json', '--max-turns', '1'])
     expect(call?.args.join(' ')).not.toContain('reply with')
     expect(call?.prompt).toBe('be brief\n\nreply with {"a":1}')
+    // The CLI runs in the transport's scratch dir, so repo context never reaches the request.
+    expect(call?.cwd).toBe(WORKING_DIR)
+  })
+
+  it('makes an empty scratch working directory when none is given', () => {
+    const { spawn, calls } = makeSpawn({ stdout: envelope('{}') })
+    const transport = createClaudeCodeTransport({
+      defaultModel: 'm',
+      defaultModelExplicit: false,
+      clock: neverClock,
+      spawn,
+    })
+    return transport(request).then(() => {
+      const cwd = calls[0]?.cwd ?? ''
+      expect(path.basename(cwd)).toMatch(/^claude-code-transport-/)
+      expect(fs.existsSync(cwd)).toBe(true)
+      expect(fs.readdirSync(cwd)).toEqual([])
+      expect(cwd.startsWith(os.tmpdir())).toBe(true)
+      fs.rmSync(cwd, { recursive: true, force: true })
+    })
   })
 
   it('keeps an empty system message out of the prompt', () => {

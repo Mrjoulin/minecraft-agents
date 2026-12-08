@@ -1,10 +1,15 @@
 // The local Claude Code CLI as an agent brain: one headless `claude -p` process per call,
 // authenticated by the machine's own Claude Code login (no API key involved). The prompt goes in
 // over the child's stdin (agent prompts overflow a Windows command line, and argv would leak the
-// prompt into process listings); the reply comes back as one JSON envelope on stdout. Failure
-// shapes mirror the HTTP transport in transport.ts: plain retryable errors, LlmFatalError for a
-// CLI that cannot start at all, LlmCancelledError when the caller's signal fires.
+// prompt into process listings); the reply comes back as one JSON envelope on stdout. Each call
+// runs in an empty scratch directory, because the CLI loads project context from its working
+// directory into every request — a repo cwd would add tens of thousands of tokens per call.
+// Failure shapes mirror the HTTP transport in transport.ts: plain retryable errors, LlmFatalError
+// for a CLI that cannot start at all, LlmCancelledError when the caller's signal fires.
 import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import type { Readable } from 'node:stream'
 import { z } from 'zod'
 import { type Clock } from '../runtime/index.js'
@@ -24,6 +29,8 @@ import {
 const CLAUDE_CODE_TIMEOUT_MS = 180_000
 const SNIPPET_CHARS = 300
 const DEFAULT_COMMAND = 'claude'
+// Left to the OS to clean up: removing it here could race a call still running in it.
+const SCRATCH_DIR_PREFIX = 'claude-code-transport-'
 
 /** The slice of the spawned child the transport drives; the real adapter is at the bottom. */
 export interface ClaudeCodeProcess {
@@ -40,7 +47,17 @@ export interface ClaudeCodeProcess {
   kill(): void
 }
 
-export type ClaudeCodeSpawn = (command: string, args: readonly string[]) => ClaudeCodeProcess
+/** Where and how to start the CLI; the transport passes it with every spawn call. */
+interface ClaudeCodeSpawnOptions {
+  /** An empty scratch directory, so no repo context leaks into the request. */
+  readonly cwd: string
+}
+
+export type ClaudeCodeSpawn = (
+  command: string,
+  args: readonly string[],
+  options: ClaudeCodeSpawnOptions,
+) => ClaudeCodeProcess
 
 export interface ClaudeCodeOptions {
   /** The gateway's default model; `--model` is passed only for models set explicitly. */
@@ -54,6 +71,15 @@ export interface ClaudeCodeOptions {
   readonly command?: string
   /** The process spawner; production keeps the real one, tests inject a fake. */
   readonly spawn?: ClaudeCodeSpawn
+  /** The CLI's working directory; the factory makes an empty temp dir when unset. Tests may name
+   * any path — fakes only observe it. */
+  readonly workingDir?: string
+}
+
+/** The options after the factory filled in its defaults. */
+interface ResolvedClaudeCodeOptions extends ClaudeCodeOptions {
+  readonly workingDir: string
+  readonly spawn: ClaudeCodeSpawn
 }
 
 const EnvelopeSchema = z.object({
@@ -155,12 +181,11 @@ function watchAbort(signal: AbortSignal): { readonly promise: Promise<false>; cl
 async function runClaudeCall(
   request: CompletionRequest,
   signal: AbortSignal | undefined,
-  options: ClaudeCodeOptions,
-  spawnProcess: ClaudeCodeSpawn,
+  options: ResolvedClaudeCodeOptions,
 ): Promise<Completion> {
   if (signal?.aborted) throw new LlmCancelledError(request.agent)
   const args = ['-p', '--output-format', 'json', '--max-turns', '1', ...modelArgs(request, options)]
-  const child = spawnProcess(options.command ?? DEFAULT_COMMAND, args)
+  const child = options.spawn(options.command ?? DEFAULT_COMMAND, args, { cwd: options.workingDir })
   const timeoutMs = options.timeoutMs ?? CLAUDE_CODE_TIMEOUT_MS
   const timeout = options.clock.sleep(timeoutMs).then(() => false)
   const watch = signal ? watchAbort(signal) : null
@@ -180,13 +205,23 @@ async function runClaudeCall(
 
 /** Builds the transport the gateway calls in live mode when LLM_TRANSPORT=claude-code is set. */
 export function createClaudeCodeTransport(options: ClaudeCodeOptions): CompletionTransport {
-  const spawnProcess = options.spawn ?? spawnClaudeCodeProcess
-  return (request, signal) => runClaudeCall(request, signal, options, spawnProcess)
+  // One scratch directory per transport instance: empty, so the CLI's project-context scan finds
+  // nothing, and shared by the instance's calls (created lazily here, cleaned up by the OS).
+  const resolved: ResolvedClaudeCodeOptions = {
+    ...options,
+    spawn: options.spawn ?? spawnClaudeCodeProcess,
+    workingDir: options.workingDir ?? fs.mkdtempSync(path.join(os.tmpdir(), SCRATCH_DIR_PREFIX)),
+  }
+  return (request, signal) => runClaudeCall(request, signal, resolved)
 }
 
 /** Spawns the real CLI without a shell, so the prompt never passes through a command line. */
-const spawnClaudeCodeProcess: ClaudeCodeSpawn = (command, args) => {
-  const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+const spawnClaudeCodeProcess: ClaudeCodeSpawn = (command, args, spawnOptions) => {
+  const child = spawn(command, args, {
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
+    cwd: spawnOptions.cwd,
+  })
   let stdinError: Error | null = null
   // The CLI may exit before reading the prompt; the failure surfaces through the exit code, but
   // the stream's error event still has to be consumed, or it crashes the process.
