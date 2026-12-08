@@ -181,7 +181,7 @@ describe('assist player', () => {
   it('reaches every stage through an explicit assist, never as a real success', async () => {
     const player = createAssistPlayer()
     for (const stage of DRAGON_CHAIN.stages) {
-      const play = await player.play(stage, { index: 0, previous: [] })
+      const play = await player.play(stage, { index: 0, isLast: false, previous: [] })
       expect(play.reached).toBe(true)
       expect(play.assisted).toBe(true)
     }

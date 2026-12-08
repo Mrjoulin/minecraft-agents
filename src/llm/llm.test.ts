@@ -48,7 +48,13 @@ function setup(responses: Response[], overrides: Partial<LlmSettings> = {}, stub
     return { t: 0, kind, ...data }
   }
   const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(responses.shift() ?? reply(null)))
-  const client = createLlmClient({ settings: { ...base, ...overrides }, record, clock, fetch, stub })
+  const client = createLlmClient({
+    settings: { ...base, cassette: tempCassette(), ...overrides },
+    record,
+    clock,
+    fetch,
+    stub,
+  })
   return { client, events, fetch }
 }
 
@@ -84,6 +90,15 @@ describe('live mode', () => {
     expect(client.usage()).toEqual({ calls: 1, tokens: 42 })
   })
 
+  it('records the accepted reply through, so a live run can be replayed', async () => {
+    const cassette = tempCassette()
+    const live = setup([reply('{"a": 3}')], { cassette })
+    await expect(live.client.askJson(ask)).resolves.toEqual({ a: 3 })
+    const play = setup([], { mode: 'replay', cassette })
+    await expect(play.client.askJson(ask)).resolves.toEqual({ a: 3 })
+    expect(play.fetch).not.toHaveBeenCalled()
+  })
+
   it('retries invalid replies and HTTP errors, then gives up', async () => {
     const { client, events } = setup([reply('{"a": "x"}'), new Response('boom', { status: 500 }), reply('')])
     await expect(client.askJson(ask)).rejects.toThrow(/after 3 attempts: LLM returned empty content/)
@@ -99,6 +114,14 @@ describe('live mode', () => {
     const second = sentBody(fetch, 1)
     expect(second.messages[1]?.content).toContain('Your last reply was rejected')
     expect(second.messages[1]?.content).toContain('u')
+  })
+
+  it('tells the model which field was wrong, what it sent and what is accepted', async () => {
+    const { client, fetch } = setup([reply('{"a": "x"}'), reply('{"a": 9}')])
+    await client.askJson(ask)
+    const feedback = sentBody(fetch, 1).messages[1]?.content ?? ''
+    expect(feedback).toContain('Invalid reply:')
+    expect(feedback).toContain('a: got "x"; expected number')
   })
 
   it('fails at once without an API key or when the budget is spent', async () => {

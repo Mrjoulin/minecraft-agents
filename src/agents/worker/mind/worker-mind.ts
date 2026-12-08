@@ -10,18 +10,23 @@ import { absorb, collectMissions, flushReport, next, takeNextMission } from './s
 import { answerSaid, receiveSaid } from './said.js'
 import { DEFAULT_WORKER_MIND_OPTIONS, type MindCore, type WorkerMind, type WorkerMindDeps } from './types.js'
 
-export function createWorkerMind(deps: WorkerMindDeps): WorkerMind {
+/** The mind's starting state: no mission, nothing heard, nothing to report. */
+function createCore(deps: WorkerMindDeps): MindCore {
   const tools = deps.tools ?? []
   const system = workerMindSystemPrompt(deps.persona, deps.skills.list(), tools)
   const options = { ...DEFAULT_WORKER_MIND_OPTIONS, ...deps.options }
-  const core: MindCore = {
+  const askDeps = {
+    agent: deps.agent,
+    llm: deps.llm,
+    system,
+    tools,
+    skills: deps.skills,
+    lookupRounds: options.lookupRounds,
+  }
+  return {
     deps,
     options,
-    ask: (situation) =>
-      askPlan(
-        { agent: deps.agent, llm: deps.llm, system, tools, lookupRounds: options.lookupRounds },
-        situation,
-      ),
+    ask: (situation) => askPlan(askDeps, situation),
     mission: null,
     waiting: [],
     runningStep: -1,
@@ -36,6 +41,10 @@ export function createWorkerMind(deps: WorkerMindDeps): WorkerMind {
     holdUntil: 0,
     interrupted: false,
   }
+}
+
+export function createWorkerMind(deps: WorkerMindDeps): WorkerMind {
+  const core = createCore(deps)
   return Object.freeze({
     hear: (from: string, text: string) => {
       receiveSaid(core, from, text)

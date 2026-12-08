@@ -24,6 +24,7 @@ export const EVENT_KINDS = [
   'reveal',
   'viewer',
   'body',
+  'place',
   // skills (docs/dragon/04-skills.md)
   'skill.start',
   'skill.progress',

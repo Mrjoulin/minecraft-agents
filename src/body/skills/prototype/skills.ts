@@ -12,7 +12,7 @@ import { buildCells } from './building.js'
 import { depositToChest, readChest, withdrawFromChest } from './chests.js'
 import { craftPlanks } from './crafting.js'
 import { craftAndPlaceDoor } from './door.js'
-import { collectLogs } from './gathering.js'
+import { collectLogs, collectShortfall } from './gathering.js'
 import {
   APPROACH_TIMEOUT_MS,
   FOLLOW_SAFETY_MARGIN_MS,
@@ -41,7 +41,7 @@ const OnPlacedSchema = z.custom<NonNullable<BuildOptions['onPlaced']>>((v) => ty
 type Registry = SkillRegistry<BodyContext>
 type PrototypeSkill<Args, Out> = Omit<SkillSpec<BodyContext, Args, Out>, 'run' | 'preconditions'> & {
   readonly perform: (ctx: BodyContext, args: Args) => Promise<Out>
-  readonly failure?: (out: Out) => ReturnType<typeof failed<Out>> | undefined
+  readonly failure?: (out: Out, args: Args) => ReturnType<typeof failed<Out>> | undefined
 }
 
 function itemPattern(filter: z.infer<typeof ItemFilterSchema>): RegExp {
@@ -63,7 +63,7 @@ function register<Args, Out>(registry: Registry, { perform, failure, ...spec }: 
     preconditions: () => [],
     async run(ctx, args, signal) {
       const out = await perform({ ...ctx, signal }, args)
-      return failure?.(out) ?? succeeded(out, 0)
+      return failure?.(out, args) ?? succeeded(out, 0)
     },
   })
 }
@@ -151,6 +151,10 @@ function registerConstruction(registry: Registry) {
       }),
       estimate: (_, { count }) => ({ seconds: COLLECT_RETRY_SECONDS + Math.max(0, count) * PER_LOG_SECONDS }),
       perform: (ctx, { count, options }) => collectLogs(ctx, count, options),
+      failure: (collected, { count, options }) => {
+        const shortfall = collectShortfall(collected, count, options?.shouldStop !== undefined)
+        return shortfall === null ? undefined : failed('TARGET_GONE', shortfall, 0)
+      },
     }),
     craftPlanks: register(registry, {
       name: 'craft_planks',

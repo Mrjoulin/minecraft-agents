@@ -13,6 +13,7 @@ import {
   type MissionState,
 } from './mission-state.js'
 import { settleStep } from './errand.js'
+import { PlanRejectedError } from './step-check.js'
 import type { MindCore } from './types.js'
 
 const SHORT_WAIT_MS = 1_000
@@ -138,21 +139,49 @@ export function collectMissions(core: MindCore): void {
   }
 }
 
+type Asked =
+  { readonly reply: WorkerMindReply; readonly rejected: null } | { readonly rejected: PlanRejectedError }
+
+/** A plan that stayed invalid after the LLM's retries is a result, not a crash; other errors still throw. */
+async function askOrReject(ask: () => Promise<WorkerMindReply>): Promise<Asked> {
+  try {
+    return { reply: await ask(), rejected: null }
+  } catch (err) {
+    if (err instanceof PlanRejectedError) return { rejected: err }
+    throw err
+  }
+}
+
+/** The worker could not write steps the body accepts: it says so and does not take the mission. */
+function declineUnplannable(core: MindCore, packet: MissionPacket, rejected: PlanRejectedError): void {
+  const { deps } = core
+  const reason = `I could not make a valid plan: ${rejected.problems.join(' | ')}`
+  deps.missions.answer(deps.agent, packet.from, { mission: packet.id, answer: 'refuse', reason })
+  deps.memory?.note('mission', `refuse ${packet.task.objective}: ${reason}`)
+}
+
 /** Answers the newest mission heard in person and plans it; it supersedes the current one. */
 export async function takeNextMission(core: MindCore): Promise<void> {
   const packet = core.waiting.at(-1)
   if (!packet) return
   const { deps } = core
   core.waiting = []
-  const reply = await core.ask({
-    mission: describeMission(packet),
-    inventory: deps.inventory(),
-    memory: deps.memory?.lines() ?? [],
-    plan: null,
-    trigger: `${packet.from} gave you a new mission in person.`,
-    lookups: [],
-    mustAnswer: true,
-  })
+  const asked = await askOrReject(() =>
+    core.ask({
+      mission: describeMission(packet),
+      inventory: deps.inventory(),
+      memory: deps.memory?.lines() ?? [],
+      plan: null,
+      trigger: `${packet.from} gave you a new mission in person.`,
+      lookups: [],
+      mustAnswer: true,
+    }),
+  )
+  if (asked.rejected) {
+    declineUnplannable(core, packet, asked.rejected)
+    return
+  }
+  const reply = asked.reply
   heard(core, reply)
   const answer = reply.answer ?? 'accept'
   const reason = answer === 'accept' ? null : (reply.reason ?? 'no reason given')
@@ -172,15 +201,22 @@ async function replanAfterFailure(core: MindCore, mission: MissionState, failure
     block(core, failure.detail, alarm)
     return
   }
-  const reply = await core.ask({
-    mission: describeMission(mission.packet),
-    inventory: core.deps.inventory(),
-    memory: core.deps.memory?.lines() ?? [],
-    plan: planLines(mission),
-    trigger: `A step failed: ${failure.detail} (${failure.code}). Re-plan the steps still to do.`,
-    lookups: [],
-    mustAnswer: false,
-  })
+  const asked = await askOrReject(() =>
+    core.ask({
+      mission: describeMission(mission.packet),
+      inventory: core.deps.inventory(),
+      memory: core.deps.memory?.lines() ?? [],
+      plan: planLines(mission),
+      trigger: `A step failed: ${failure.detail} (${failure.code}). Re-plan the steps still to do.`,
+      lookups: [],
+      mustAnswer: false,
+    }),
+  )
+  if (asked.rejected) {
+    block(core, asked.rejected.message, alarm)
+    return
+  }
+  const { reply } = asked
   heard(core, reply)
   const steps = usable(core, reply.steps)
   if (steps.length === 0) {
