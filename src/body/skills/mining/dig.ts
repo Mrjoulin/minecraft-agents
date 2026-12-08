@@ -58,6 +58,12 @@ function blockFacts(ctx: BodyContext, blockName: string): ToolFacts {
   return { name: blockName, material: info?.material ?? null, requiredToolIds }
 }
 
+/** True when the carried tools can harvest `blockName`, so digging it drops an item. */
+export function canHarvest(ctx: BodyContext, blockName: string): boolean {
+  const choice = chooseTool(blockFacts(ctx, blockName), ctx.bot.inventory.items())
+  return choice.item !== null || !choice.required
+}
+
 /** Equips the fastest tool that can harvest `blockName`; returns the choice for result details. */
 export async function equipFor(ctx: BodyContext, blockName: string): Promise<ToolResult> {
   const choice = chooseTool(blockFacts(ctx, blockName), ctx.bot.inventory.items())

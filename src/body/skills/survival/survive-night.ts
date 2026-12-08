@@ -1,11 +1,14 @@
+import { z } from 'zod'
 import { failed, succeeded, type SkillResult, type SkillSpec } from '../../../contracts/index.js'
 import { isNight } from '../../../knowledge/index.js'
 import { errorMessage } from '../../../runtime/index.js'
-import type { BodyContext } from '../../context.js'
+import { toVec3, type BodyContext } from '../../context.js'
 import { buildShelter, canLeaveShelter, SHELTER_BLOCK_COUNT, type BuiltShelter } from './build-shelter.js'
+import { climbOut, digIn, holeProblemHere, type Hole } from './dig-in.js'
 import { observeHazard } from './hazards.js'
-import { NO_ARGS } from './inventory.js'
-import { isSheltered, reachShelter } from './shelter.js'
+import { holeDanger } from './hole-safety.js'
+import { mineFromHole } from './night-mining.js'
+import { fullBlock, isSheltered, reachShelter } from './shelter.js'
 import { canSleepHere, sleepSkill } from './sleep.js'
 
 const OBSERVE_MS = 250
@@ -14,12 +17,29 @@ const WAKE_CONFIRMATION_MS = 1_500
 const NIGHT_TIMEOUT_MS = 25 * 60_000
 const MS_PER_SECOND = 1_000
 
-type Refuge = 'observed' | BuiltShelter
-type Outcome = { readonly method: 'sleep' | 'shelter'; readonly day: number }
+const SurviveNightArgs = z.strictObject({
+  /** Tunnel and mine ore from a dug-in hole while waiting; only used when the night is spent in one. */
+  mine: z.boolean().optional(),
+})
+type SurviveNightArgs = z.infer<typeof SurviveNightArgs>
+
+type Refuge = 'observed' | BuiltShelter | { readonly hole: Hole }
+type Outcome = {
+  readonly method: 'sleep' | 'shelter' | 'hole'
+  readonly day: number
+  /** Items gained while mining from the hole. */
+  readonly mined?: Readonly<Record<string, number>>
+}
 type ObservedTime = { readonly day: number; readonly timeOfDay: number; readonly isDay: boolean }
 
 function dawnAfter(time: ObservedTime, nightDay: number | undefined): boolean {
   return nightDay !== undefined && time.day > nightDay && !isNight(time.timeOfDay) && time.isDay
+}
+
+/** The day of the night being waited out, once one has been observed. */
+function noteNight(time: ObservedTime, nightDay: number | undefined): number | undefined {
+  // Mineflayer initializes its time fields to null until the first server observation.
+  return Number.isSafeInteger(time.day) && (isNight(time.timeOfDay) || !time.isDay) ? time.day : nightDay
 }
 
 async function waitToObserve(ctx: BodyContext, signal: AbortSignal): Promise<void> {
@@ -59,6 +79,9 @@ async function seekRefuge(ctx: BodyContext, signal: AbortSignal): Promise<SkillR
   const refuge = await reachShelter(ctx, signal)
   if (refuge === 'interrupted') return failed('CANCELLED', 'Refuge movement was interrupted', 0)
   if (refuge === 'sheltered') return succeeded('observed', 0)
+  const hole = await digIn(ctx, signal)
+  if (hole === 'interrupted') return failed('CANCELLED', 'Digging in was interrupted', 0)
+  if (typeof hole === 'object') return succeeded({ hole }, 0)
 
   const built = await buildShelter(ctx, signal)
   if (built === 'interrupted') return failed('CANCELLED', 'Refuge construction was interrupted', 0)
@@ -67,7 +90,7 @@ async function seekRefuge(ctx: BodyContext, signal: AbortSignal): Promise<SkillR
   if (built === 'no_material')
     return failed(
       'NO_MATERIAL',
-      `No bed or refuge in sight and nothing to build one with: ${SHELTER_BLOCK_COUNT} dirt, cobblestone, stone or planks`,
+      `No bed or refuge in sight, no hole here (${holeProblemHere(ctx)}) and nothing to build one with: ${SHELTER_BLOCK_COUNT} dirt, cobblestone, stone or planks`,
       0,
     )
   if (built === 'blocked')
@@ -75,17 +98,47 @@ async function seekRefuge(ctx: BodyContext, signal: AbortSignal): Promise<SkillR
   return succeeded(built, 0)
 }
 
-async function awaitDawn(ctx: BodyContext, signal: AbortSignal) {
+const lidOn = (ctx: BodyContext, hole: Hole) => fullBlock(ctx.bot.blockAt(toVec3(hole.lid)))
+
+interface HoleNight {
+  readonly hole: Hole
+  readonly nightDay: number | undefined
+  readonly mine: boolean
+}
+
+/** Waits in a dug-in hole (mining from it when asked) until dawn, then climbs out. */
+async function waitInHole(ctx: BodyContext, night: HoleNight, signal: AbortSignal) {
+  const { hole } = night
+  let nightDay = night.nightDay
+  const dawn = () => {
+    nightDay = noteNight(ctx.bot.time, nightDay)
+    return dawnAfter(ctx.bot.time, nightDay)
+  }
+  const unsafe = () => holeDanger(ctx) !== null || !lidOn(ctx, hole)
+  const mined = night.mine ? await mineFromHole(ctx, hole, () => signal.aborted || unsafe() || dawn()) : null
+  for (;;) {
+    signal.throwIfAborted()
+    const danger = holeDanger(ctx)
+    if (danger) return failed('DANGER', `It is unsafe to stay in the hole: ${danger}`, 0)
+    if (!lidOn(ctx, hole)) return failed('DANGER', 'The lid of the hole is gone', 0)
+    if (dawn()) {
+      await climbOut(ctx, hole)
+      return succeeded<Outcome>({ method: 'hole', day: ctx.bot.time.day, ...(mined ? { mined } : {}) }, 0)
+    }
+    await waitToObserve(ctx, signal)
+  }
+}
+
+async function awaitDawn(ctx: BodyContext, signal: AbortSignal, mine: boolean) {
   const { bot } = ctx
-  let sheltered: Refuge | undefined
+  let sheltered: 'observed' | BuiltShelter | undefined
   let triedBed = false
   let nightDay: number | undefined
   for (;;) {
     signal.throwIfAborted()
     if (!canRemain(ctx)) return failed('DANGER', 'It is unsafe to stay while waiting out the night', 0)
     const time = bot.time
-    // Mineflayer initializes its time fields to null until the first server observation.
-    if (Number.isSafeInteger(time.day) && (isNight(time.timeOfDay) || !time.isDay)) nightDay = time.day
+    nightDay = noteNight(time, nightDay)
     if (sheltered && !isSheltered(bot, bot.entity.position.floored())) {
       return failed('DANGER', 'The observed refuge lost cover before dawn', 0)
     }
@@ -103,6 +156,8 @@ async function awaitDawn(ctx: BodyContext, signal: AbortSignal) {
     if (!sheltered) {
       const refuge = await seekRefuge(ctx, signal)
       if (!refuge.ok) return refuge
+      if (typeof refuge.out === 'object' && 'hole' in refuge.out)
+        return waitInHole(ctx, { hole: refuge.out.hole, nightDay, mine }, signal)
       sheltered = refuge.out
     }
     await waitToObserve(ctx, signal)
@@ -110,13 +165,13 @@ async function awaitDawn(ctx: BodyContext, signal: AbortSignal) {
 }
 
 /** Sleeps or waits under observed cover until the next dawn after a night has been observed. */
-export const surviveNightSkill: SkillSpec<BodyContext, Record<string, never>, Outcome> = {
+export const surviveNightSkill: SkillSpec<BodyContext, SurviveNightArgs, Outcome> = {
   name: 'survive_night',
-  description: `Rest in a nearby bed, known shelter, or refuge built from ${SHELTER_BLOCK_COUNT} carried dirt, cobblestone, stone or planks until dawn`,
-  args: NO_ARGS,
+  description: `Wait out the night: in a nearby bed, under known cover, in a hole dug three blocks down and closed (climbed out of at dawn), or in a refuge built from ${SHELTER_BLOCK_COUNT} carried dirt, cobblestone, stone or planks. With mine: true, tunnels from the hole and digs ore until dawn`,
+  args: SurviveNightArgs,
   preconditions: () => [],
   estimate: () => ({ seconds: NIGHT_TIMEOUT_MS / MS_PER_SECOND }),
-  async run(ctx, _args, signal) {
+  async run(ctx, args, signal) {
     const began = ctx.clock.now()
     const elapsed = () => Math.max(0, ctx.clock.now() - began)
     const timeout = new AbortController()
@@ -125,7 +180,7 @@ export const surviveNightSkill: SkillSpec<BodyContext, Record<string, never>, Ou
     }, NIGHT_TIMEOUT_MS)
     const nightSignal = AbortSignal.any([signal, timeout.signal])
     try {
-      const result = await awaitDawn(ctx, nightSignal)
+      const result = await awaitDawn(ctx, nightSignal, args.mine === true)
       nightSignal.throwIfAborted()
       return { ...result, took: elapsed() }
     } catch (error) {

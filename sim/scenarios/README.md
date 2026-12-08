@@ -148,7 +148,7 @@ lands one of them, that pull request changes the real schema, the SimBody spec, 
 | `build_portal_obsidian` (S9), `cast_portal_bucket` | `{}`                                                          | `{}`                                 |
 | `throw_eye`, `triangulate`, `open_end_portal`      | `{}`                                                          | `{}`                                 |
 | `fight_dragon` (S12)                               | `{}`                                                          | `{}`                                 |
-| `survive_night` (S2)                               | `{}`; returns at dawn                                         | `{}`                                 |
+| `survive_night` (S2)                               | `{ mine? }`; returns at dawn (`mine`: tunnel from a dug hole) | `{}`, `{ mine: true }`               |
 
 `dig_down_safe` and `survive_night` exist only in the catalogue; SimBody has no spec for them yet. `pillar_up` has
 no shape yet because no scenario calls it.
