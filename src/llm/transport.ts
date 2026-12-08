@@ -19,6 +19,12 @@ export interface Completion {
   readonly tokens: number | null
 }
 
+/**
+ * Any way to produce a live completion. `postChat` is the HTTP one; `createClaudeCodeTransport`
+ * (claude-code.ts) drives a local headless Claude Code CLI instead.
+ */
+export type CompletionTransport = (request: CompletionRequest, signal?: AbortSignal) => Promise<Completion>
+
 export interface HttpSettings {
   readonly baseUrl: string
   readonly timeoutMs: number

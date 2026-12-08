@@ -6,6 +6,12 @@ export {
   type AskJsonOptions,
   type StubPolicy,
 } from './client.js'
-export { LlmCancelledError, LlmFatalError, type CompletionRequest } from './transport.js'
+export { createClaudeCodeTransport, claudeCodePrompt, type ClaudeCodeOptions } from './claude-code.js'
+export {
+  LlmCancelledError,
+  LlmFatalError,
+  type CompletionRequest,
+  type CompletionTransport,
+} from './transport.js'
 export { parseJsonReply } from './parse-json.js'
 export { cassetteKey, openCassette, type Cassette } from './cassette.js'
