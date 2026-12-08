@@ -168,12 +168,13 @@ describe('survive_night', () => {
     expect(test.goto).not.toHaveBeenCalled()
   })
 
-  it('refuses to wait outdoors when there is no bed or observed refuge', async () => {
+  it('refuses to wait outdoors when there is no bed or observed refuge, naming the blocks it lacks', async () => {
     const test = fixture()
     test.removeRoof()
     await expect(surviveNightSkill.run(test.ctx, {}, signal())).resolves.toMatchObject({
       ok: false,
-      code: 'NO_PATH',
+      code: 'NO_MATERIAL',
+      detail: expect.stringContaining('8 dirt, cobblestone, stone or planks') as unknown,
     })
     expect(test.sleep).not.toHaveBeenCalled()
     expect(test.goto).not.toHaveBeenCalled()
