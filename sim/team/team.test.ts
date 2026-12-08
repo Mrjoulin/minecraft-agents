@@ -101,6 +101,25 @@ describe('team stub policy and camp', () => {
     expect(WorkerMindReplySchema.parse(worker).steps[0]?.skill).toBe('collect_logs')
   })
 
+  it('walks a worker back to the chest and the spawn its prompt lists, and to nothing else', () => {
+    const ask = (user: string) =>
+      WorkerMindReplySchema.parse(
+        teamStubPolicy({ agent: 'Bram', model: 'm', system: '', user, temperature: 0, maxTokens: 1 }),
+      )
+    const listed = [
+      'gave you a new mission in person.',
+      'Places you know by name:',
+      '- spawn: spawn at 0 64 0 (overworld)',
+      '- chest-1: chest at 2 64 -2 (overworld)',
+    ].join('\n')
+    expect(ask(listed).steps.map((s) => [s.skill, s.args])).toEqual([
+      ['collect_logs', { count: 4 }],
+      ['return_to', { place: 'chest-1' }],
+      ['return_to', { place: 'spawn' }],
+    ])
+    expect(ask('gave you a new mission in person.\n- none yet').steps).toHaveLength(1)
+  })
+
   it('puts the camp chest and table where the M0 fixtures place them', () => {
     expect(campAt(position(0, 64, 0))).toMatchObject({
       chest: { x: 2, y: 64, z: -2 },

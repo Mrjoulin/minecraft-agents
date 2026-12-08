@@ -62,6 +62,8 @@ export interface RunOptions {
   readonly server?: ServerSpec
   /** Overrides the scenario's `llm` mode for a team run (e.g. `stub` or `replay` while no model is live). */
   readonly llm?: LlmMode
+  /** The LLM tape to replay from; without it a team run records to `llm-cassette.jsonl` in its run folder. */
+  readonly cassette?: string
   /** Keep `runs/<id>/server/` (the world clone) after the run; it is deleted by default. */
   readonly keepServer?: boolean
   /** Capture a checkpoint just before the server stops. */
@@ -176,11 +178,15 @@ export interface TeamLaunchContext {
   readonly record: RecordEvent
   readonly clock: Clock
   readonly signal: AbortSignal
+  /** The tape the team's LLM client records to (live, record) or replays from (replay, replay-or-live). */
+  readonly cassette: string
 }
 
 /** Connected team, minds not yet running. */
 export interface TeamSession {
   readonly names: readonly string[]
+  /** The cause the agent's body saw for its oldest unreported death, or null (used for `death` events). */
+  readonly deathCause?: (agent: string) => string | null
   readonly start: () => void
   readonly close: () => Promise<void>
 }
@@ -194,13 +200,15 @@ export interface TeamLauncher {
 export interface MeasureInput {
   /** Milestone ids from `scenario.measure`. */
   readonly measure: readonly string[]
+  /** Ids already reached in this run, so a measurer can skip reading for them. */
+  readonly reached: ReadonlySet<string>
   readonly agents: readonly string[]
   readonly console: ServerConsole
   readonly gameMs: number
   readonly signal: AbortSignal
 }
 
-/** Reads the game state and reports newly reached milestones; lane 5 builds the real one. */
+/** Reads the game state and reports newly reached milestones (`createGameMeasurer` is the real one). */
 export interface Measurer {
   readonly poll: (input: MeasureInput) => Promise<readonly MilestoneReached[]>
 }

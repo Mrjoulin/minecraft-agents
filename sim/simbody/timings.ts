@@ -20,6 +20,7 @@ const t = (seconds: number, successRate: number): SkillTiming => Object.freeze({
 /** Estimated defaults, one entry per SimBody skill. */
 export const DEFAULT_TIMINGS: Timings = Object.freeze({
   go_to: t(2, 0.97),
+  approach_player: t(2, 0.97),
   explore: t(60, 0.8),
   return_to: t(2, 0.97),
   place_block: t(2, 0.99),
