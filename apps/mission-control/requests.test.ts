@@ -10,6 +10,19 @@ import { findRunDir, isRunId } from './run-id.js'
 const NOW = Date.parse('2026-12-06T10:11:12.345Z')
 const clock: Clock = { now: () => NOW, sleep: () => Promise.resolve() }
 
+// Creating a symlink needs Developer Mode or admin on Windows; CI runs Linux and always has it
+const canSymlink = (() => {
+  try {
+    const probe = fs.mkdtempSync(path.join(os.tmpdir(), 'mc-symlink-probe-'))
+    fs.writeFileSync(path.join(probe, 'target'), '')
+    fs.symlinkSync(path.join(probe, 'target'), path.join(probe, 'link'))
+    fs.rmSync(probe, { recursive: true, force: true })
+    return true
+  } catch {
+    return false
+  }
+})()
+
 let dir: string
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mc-requests-'))
@@ -50,7 +63,7 @@ describe('findRunDir', () => {
     expect(await findRunDir(dir, 'file')).toBeNull()
   })
 
-  it('does not follow a symlink out of the runs folder', async () => {
+  it.runIf(canSymlink)('does not follow a symlink out of the runs folder', async () => {
     const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'mc-outside-'))
     fs.symlinkSync(outside, path.join(dir, 'link'))
     expect(await findRunDir(dir, 'link')).toBeNull()

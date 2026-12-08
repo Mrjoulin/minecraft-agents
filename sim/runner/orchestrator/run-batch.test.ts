@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { RunOptions } from '../types.js'
 import { BatchFileSchema, type BatchFile } from './batch-file.js'
@@ -31,7 +32,7 @@ function plan(over: Partial<BatchPlan['args']> = {}, seeds = 4, scenarios = ['al
 }
 
 function savedBatch(h: Harness, dir: string): BatchFile {
-  const text = h.fs.files.get(`${dir}/batch.json`)
+  const text = h.fs.files.get(path.join(dir, 'batch.json'))
   if (text === undefined) throw new Error('batch.json was not written')
   return BatchFileSchema.parse(JSON.parse(text))
 }
@@ -260,7 +261,7 @@ describe('runBatch: batch.json', () => {
       ['job-001', 'passed', true],
       ['job-002', 'passed', true],
     ])
-    expect(h.fs.files.has(`${outcome.dir}/batch.json.tmp`)).toBe(false)
+    expect(h.fs.files.has(path.join(outcome.dir, 'batch.json.tmp'))).toBe(false)
   })
   it('records variant, seed, game minutes and the highest server memory', async () => {
     const h = createHarness({ runScenario: pass })
