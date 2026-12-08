@@ -262,13 +262,14 @@ it('waits for the loaded End arena and its restored dragon before starting the e
   expect(fixture.awarded()).toBe(true)
 })
 
-it('does not begin the dragon fight while crystals remain', async () => {
+it('ends the scenario cleanly when no crystal viewpoint is supported by observed terrain', async () => {
   const fixture = setup(CASES[1])
   fixture.nearestEntity.mockReturnValue(null)
-  fixture.isBuilt.mockImplementation(({ x, y, z }, pattern) =>
-    x === 12 && z === 0 ? (pattern?.test(y === 64 ? 'end_stone' : 'air') ?? false) : false,
-  )
-  await expect(fightDragon(fixture.ctx)).rejects.toThrow(/no locally observed unvisited/i)
+  fixture.isBuilt.mockImplementation(({ x, y, z }, pattern) => {
+    if (x !== 12 || z !== 0) return false
+    return pattern?.test(y === 64 ? 'end_stone' : 'air') ?? false
+  })
+  await expect(fightDragon(fixture.ctx)).resolves.toBeUndefined()
   expect(fixture.invokeSkill).not.toHaveBeenCalled()
   expect(fixture.awarded()).toBe(false)
 })

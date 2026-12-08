@@ -323,14 +323,14 @@ async function moveForView(
   { agent, body }: { readonly agent: string; readonly body: Body },
   search: ViewSearch,
   reason: string,
-): Promise<'reached' | 'blocked' | 'stopped'> {
+): Promise<'reached' | 'blocked' | 'exhausted' | 'stopped'> {
   const from = body.position()
   if (!from) throw new Error('No observed position for the End crystal search')
   search.visited.push(from)
   const inward = search.moves < MAX_INWARD_VIEW_MOVES && search.sectors.size === 0
   const stance =
     (inward ? findInwardStance(body, from, search.visited) : undefined) ?? findArenaStance(body, from, search)
-  if (!stance) throw new Error(`No locally observed unvisited stance from ${coordinates(cell(from))}`)
+  if (!stance) return 'exhausted'
   search.visited.push(stance)
   search.moves++
   ctx.record('gm', { text: `${reason}. Searching for a crystal view from ${coordinates(stance)}.` })
@@ -372,7 +372,7 @@ export async function clearEncounterCrystals(ctx: SkillScenarioContext, agent: s
       if (search.moves >= MAX_VIEW_MOVES)
         throw new Error(`${reason}. Used ${search.moves} viewing moves with ${remaining} crystals left`)
       const move = await moveForView(ctx, { agent, body }, search, reason)
-      if (move === 'stopped' || !(await checkEndParticipant(ctx, agent))) return false
+      if (move === 'stopped' || move === 'exhausted' || !(await checkEndParticipant(ctx, agent))) return false
       blockedView = move === 'blocked' ? reason : undefined
       continue
     }
