@@ -56,6 +56,8 @@ export interface StrategySituation {
   readonly beliefs: Readonly<Record<string, Belief>>
   /** Revision trigger reason; null for the first write. */
   readonly reason: string | null
+  /** The time of day the commander sees in the sky, when its body can tell. */
+  readonly time?: string
 }
 
 const CRITERION_FORM = `A doneWhen is one criterion. Where it says a holder, write a single team member as {"agent": "<their exact name>"}, never as a bare name:
@@ -73,6 +75,7 @@ export function commanderStrategyPrompt(s: StrategySituation): string {
   const lines = [
     `Goal: ${s.goal}`,
     `Team: ${s.team.join(', ')}.`,
+    s.time ? `Time of day: ${s.time}` : '',
     s.strategy
       ? `Your current strategy (version ${s.strategy.version}):\n${JSON.stringify(s.strategy)}`
       : 'You have no strategy yet: write version 1 from the goal alone.',
@@ -98,13 +101,16 @@ export interface ObserveSituation {
   readonly heard: readonly string[]
   readonly beliefs: Readonly<Record<string, Belief>>
   readonly final: boolean
+  /** The time of day the commander sees in the sky, when its body can tell. */
+  readonly time?: string
 }
 
 export function commanderObservePrompt(s: ObserveSituation): string {
   const task = s.final
     ? "The session is over. Give your FINAL guess of each worker's hidden trait and secret motive. No decisions."
     : `Update beliefs about each worker's hidden trait/motive. Then choose up to ${MAX_DECISIONS} decisions (kind: order | reward | punish) to reach the goal faster, adapting tasks to what you learned. Choose who to watch next.`
-  return `Your strategy: ${s.strategy ? JSON.stringify(s.strategy) : '(none)'}
+  const time = s.time ? `Time of day: ${s.time}\n` : ''
+  return `${time}Your strategy: ${s.strategy ? JSON.stringify(s.strategy) : '(none)'}
 What you believe about progress:\n${s.believed.join('\n') || '(nothing yet)'}
 Your chest audits:\n${s.audits.join('\n') || '(none yet)'}
 Your observations:\n${s.observations.join('\n') || '(none yet)'}

@@ -1,7 +1,7 @@
 // One planning exchange with the LLM (task A3): the worker may first ask for lookup tools (facts, like
 // a wiki), gets the results, and then answers with its steps. Tool arguments are validated.
 import { WorkerMindReplySchema, type WorkerMindReply } from '../../../contracts/index.js'
-import type { LookupTool } from '../../../knowledge/index.js'
+import { describeTimeOfDay, type LookupTool } from '../../../knowledge/index.js'
 import type { LlmClient } from '../../../llm/index.js'
 import { workerMindPrompt, type WorkerMindSituation } from '../../prompts/index.js'
 
@@ -15,6 +15,8 @@ export interface AskDeps {
   readonly system: string
   readonly tools: readonly LookupTool<unknown>[]
   readonly lookupRounds: number
+  /** The body's `timeOfDay` in ticks; each prompt then states the time of day as a fact. */
+  readonly timeOfDay?: () => number
 }
 
 /** Runs one lookup and returns a line for the next prompt; bad tool names and arguments are facts too. */
@@ -34,7 +36,9 @@ export async function askPlan(deps: AskDeps, situation: WorkerMindSituation): Pr
     const reply = await deps.llm.askJson({
       agent: deps.agent,
       system: deps.system,
-      user: workerMindPrompt(current),
+      user: workerMindPrompt(
+        deps.timeOfDay ? { ...current, time: describeTimeOfDay(deps.timeOfDay()) } : current,
+      ),
       parse: (raw) => WorkerMindReplySchema.parse(raw),
       temperature: PLAN_TEMPERATURE,
       maxTokens: PLAN_MAX_TOKENS,

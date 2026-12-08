@@ -17,7 +17,14 @@ export function createWorkerMind(deps: WorkerMindDeps): Mind {
     options,
     ask: (situation) =>
       askPlan(
-        { agent: deps.agent, llm: deps.llm, system, tools, lookupRounds: options.lookupRounds },
+        {
+          agent: deps.agent,
+          llm: deps.llm,
+          system,
+          tools,
+          lookupRounds: options.lookupRounds,
+          timeOfDay: deps.timeOfDay,
+        },
         situation,
       ),
     mission: null,

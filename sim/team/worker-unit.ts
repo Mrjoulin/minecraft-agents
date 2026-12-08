@@ -74,6 +74,7 @@ export function createWorkerUnit(deps: WorkerUnitDeps): WorkerUnit {
     skills,
     missions: deps.missions,
     inventory: () => inventoryOf(handle),
+    timeOfDay: () => handle.body.timeOfDay(),
     record,
     clock,
     memory: memoryPortOf(memory),
