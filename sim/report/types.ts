@@ -49,6 +49,16 @@ export interface PlanQuality {
   readonly tasksAbandoned: Maybe
 }
 
+export interface RevealMetrics {
+  /** Rows in the reveal table; 0 when the run has no reveal (a crashed or team-less run). */
+  readonly workers: number
+  readonly traitHits: number
+  readonly motiveHits: number
+  /** Hits over revealed workers; null when there is no reveal. */
+  readonly traitShare: Maybe
+  readonly motiveShare: Maybe
+}
+
 /** Everything the report knows about one run. */
 export interface RunMetrics {
   readonly runId: string
@@ -75,4 +85,6 @@ export interface RunMetrics {
   readonly recoveryMin: Maybe
   readonly failures: number
   readonly unrecovered: number
+  /** The persona reveal and the guess score, when the run closed with one. */
+  readonly reveal: RevealMetrics
 }

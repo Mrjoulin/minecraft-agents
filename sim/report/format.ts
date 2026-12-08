@@ -90,6 +90,12 @@ function plans(cells: readonly CellSummary[]): string {
   return table(header, rows)
 }
 
+function reveal(cells: readonly CellSummary[]): string {
+  const header = ['cell', 'runs revealed', 'trait guesses', 'motive guesses']
+  const rows = cells.map((c) => [c.key, `${c.revealed}/${c.runs}`, pct(c.revealTrait), pct(c.revealMotive)])
+  return table(header, rows)
+}
+
 function milestones(cells: readonly CellSummary[]): string {
   const rows = cells.flatMap((c) =>
     c.milestones.map((m) => [c.key, m.id, `${m.reached}/${c.runs}`, num(m.medianMin)]),
@@ -111,6 +117,9 @@ export function formatReport(report: Report): string {
     '',
     'Plans',
     plans(report.cells),
+    '',
+    'Persona reveal',
+    reveal(report.cells),
     '',
     'Milestones',
     milestones(report.cells),
