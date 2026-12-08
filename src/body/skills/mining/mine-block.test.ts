@@ -122,6 +122,23 @@ describe('mineBlock', () => {
     expect(kit.bot.equip).not.toHaveBeenCalled()
   })
 
+  it('skips a block it could not reach and mines the next one', async () => {
+    const kit = makeContext()
+    const stuck = kit.block('iron_ore', 1, 64, 0)
+    kit.block('iron_ore', 5, 64, 0)
+    const collect = kit.bot.collectBlock.collect.getMockImplementation()
+    kit.bot.collectBlock.collect.mockImplementation((target: Block) =>
+      target === stuck
+        ? Promise.reject(new Error('No path to the goal!'))
+        : (collect?.(target) ?? Promise.resolve()),
+    )
+
+    const result = await mineBlock(kit.ctx, { block: 'iron_ore', count: 1 })
+
+    expect(result.ok).toBe(true)
+    expect(kit.bot.collectBlock.collect.mock.calls.filter(([target]) => target === stuck)).toHaveLength(1)
+  })
+
   it('returns TARGET_GONE when fewer visible blocks exist than requested', async () => {
     const kit = makeContext()
     kit.block('iron_ore', 1, 64, 0)

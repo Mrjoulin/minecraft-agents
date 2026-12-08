@@ -15,8 +15,11 @@ const TRAVEL_OVERHEAD_SECONDS = 5
 const SECONDS_PER_PILLAR = 3
 const SECONDS_PER_BRIDGE = 4
 
+/** The features `explore` can recognise; a plan naming another one is rejected before it runs. */
+const EXPLORE_TARGETS = ['village'] as const
+
 const ExploreArgs = z.object({
-  target: z.string().min(1).max(64),
+  target: z.enum(EXPLORE_TARGETS),
   radius: z.number().int().min(1).max(2000).optional(),
 })
 
@@ -48,7 +51,7 @@ export function registerNavigationSkills(registry: SkillRegistry<BodyContext>) {
   return {
     explore: registry.register({
       name: 'explore',
-      description: 'Search the surroundings for a named feature and walk to it',
+      description: `Search the surroundings for a feature (${EXPLORE_TARGETS.join(', ')}) and walk to it`,
       args: ExploreArgs,
       preconditions: () => [],
       estimate: (_, { radius }) => ({
