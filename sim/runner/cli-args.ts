@@ -12,6 +12,7 @@ Options:
   --rcon-port <n>       RCON port of the run's server (default: ${DEFAULT_PORTS.rcon})
   --flavour <name>      server to run on: ${SERVER_FLAVOURS.join(' or ')} (default: MC_SERVER_FLAVOUR, else vanilla)
   --llm <mode>          LLM mode for a team run: ${LLM_MODES.join(', ')} (default: the scenario's)
+  --cassette <file>     LLM tape to replay from (default: llm-cassette.jsonl in the run folder)
   --keep-server         keep runs/<id>/server (the world clone) after the run
   --checkpoint-at-end   save a checkpoint just before the server stops`
 
@@ -24,6 +25,8 @@ export interface RunArgs {
   readonly flavour: ServerFlavour | null
   /** Null means "the scenario's own `llm` mode". */
   readonly llm: LlmMode | null
+  /** Null means the run folder's own tape. */
+  readonly cassette: string | null
   readonly keepServer: boolean
   readonly checkpointAtEnd: boolean
 }
@@ -49,6 +52,7 @@ interface Draft {
   rcon: number
   flavour: ServerFlavour | null
   llm: LlmMode | null
+  cassette: string | null
   keepServer: boolean
   checkpointAtEnd: boolean
 }
@@ -84,6 +88,10 @@ function applyFlag(draft: Draft, flag: string, value: string | undefined): strin
       draft.llm = mode
       return 2
     }
+    case '--cassette':
+      if (!value) return '--cassette needs a file'
+      draft.cassette = value
+      return 2
     case '--keep-server':
       draft.keepServer = true
       return 1
@@ -108,6 +116,7 @@ export function parseRunArgs(argv: readonly string[]): ParsedArgs {
     rcon: DEFAULT_PORTS.rcon,
     flavour: null,
     llm: null,
+    cassette: null,
     keepServer: false,
     checkpointAtEnd: false,
   }
@@ -134,6 +143,7 @@ export function parseRunArgs(argv: readonly string[]): ParsedArgs {
       ports: { game: draft.game, rcon: draft.rcon },
       flavour: draft.flavour,
       llm: draft.llm,
+      cassette: draft.cassette,
       keepServer: draft.keepServer,
       checkpointAtEnd: draft.checkpointAtEnd,
     },

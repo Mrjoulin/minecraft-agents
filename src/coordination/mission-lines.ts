@@ -1,5 +1,6 @@
 // The spoken line that goes with a structured payload, so overhearers get the gist in words.
 import type {
+  MeetRequest,
   MissionPacket,
   MissionResponse,
   Rendezvous,
@@ -34,6 +35,13 @@ export function rendezvousLine(rendezvous: Rendezvous): string {
   return `Meet at ${rendezvous.place} at ${rendezvous.at}`
 }
 
+/** The words of a meeting request: a request to come, or a promise to arrive that asks to be waited for. */
+export function meetLine(meet: MeetRequest): string {
+  return meet.kind === 'come_to_me'
+    ? 'Come to me, I am waiting here.'
+    : 'Wait where you are, I am coming to you.'
+}
+
 export function payloadLine(payload: SpeechPayload): string {
   switch (payload.type) {
     case 'mission':
@@ -44,5 +52,7 @@ export function payloadLine(payload: SpeechPayload): string {
       return reportLine(payload.report)
     case 'rendezvous':
       return `${rendezvousLine(payload.rendezvous)}.`
+    case 'meet':
+      return meetLine(payload.meet)
   }
 }

@@ -235,3 +235,53 @@ describe('rendezvous', () => {
     expect(missions.announce('Ghost', { place: 'camp', at: 'dusk' })).toMatchObject({ reason: 'unplaced' })
   })
 })
+
+describe('requests to meet', () => {
+  const wait = { kind: 'wait_for_me' as const, at: { x: 0, y: 64, z: 0 }, holdMs: 15_000 }
+
+  it('reaches an addressee within shouting range, without needing the order radius', () => {
+    const { missions, events, heard } = world({ Commander: 0, Odo: 30, Bram: 10 })
+    const sent = missions.requestMeet('Commander', 'Odo', wait)
+    expect(sent).toMatchObject({ ok: true, message: { volume: 'shout', to: 'Odo' } })
+    expect(missions.inbox('Odo')).toMatchObject([{ type: 'meet', from: 'Commander', meet: wait }])
+    expect(events[0]).toMatchObject({ kind: 'meet.request', data: { agent: 'Commander', to: 'Odo' } })
+    // A bystander hears the words, never the request itself.
+    expect(heard.get('Bram')?.[0]?.text).toMatch(/Wait where you are/)
+    expect(heard.get('Bram')?.[0]?.payload).toBeUndefined()
+    expect(missions.inbox('Bram')).toEqual([])
+  })
+
+  it('is not delivered beyond the shout and says so', () => {
+    const { missions, events } = world({ Commander: 0, Odo: 45 })
+    expect(missions.requestMeet('Commander', 'Odo', wait)).toMatchObject({ ok: false, reason: 'not_heard' })
+    expect(missions.inbox('Odo')).toEqual([])
+    expect(events).toEqual([])
+  })
+
+  it('rejects a request that asks for an absurd wait', () => {
+    const { missions } = world({ Commander: 0, Odo: 5 })
+    expect(missions.requestMeet('Commander', 'Odo', { ...wait, holdMs: 10 })).toMatchObject({
+      reason: 'invalid',
+    })
+  })
+
+  it('tells a listener when something lands in an inbox, until it stops listening', () => {
+    const { missions } = world({ Commander: 0, Odo: 5 })
+    const seen: string[] = []
+    const stop = missions.onDelivery('Odo', (d) => seen.push(d.type))
+    missions.requestMeet('Commander', 'Odo', wait)
+    missions.sendMission('Commander', 'Odo', packet())
+    stop()
+    missions.requestMeet('Commander', 'Odo', wait)
+    expect(seen).toEqual(['meet', 'mission'])
+  })
+
+  it('records an error instead of breaking delivery when a listener throws', () => {
+    const { missions, events } = world({ Commander: 0, Odo: 5 })
+    missions.onDelivery('Odo', () => {
+      throw new Error('boom')
+    })
+    expect(missions.requestMeet('Commander', 'Odo', wait).ok).toBe(true)
+    expect(events.map((e) => e.kind)).toEqual(['meet.request', 'error'])
+  })
+})

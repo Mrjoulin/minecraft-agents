@@ -28,14 +28,15 @@ const MATERIALS = new Set([
 const TERRAIN = new Set(['grass_block', 'podzol', 'rooted_dirt', 'mycelium', 'sea_lantern'])
 const PLAYER_WIDTH = 0.6
 const PLAYER_HEIGHT = 1.8
-const SHELTER_BLOCK_COUNT = 8
+/** Blocks a shelter takes; the same count `survive_night` names when the agent carries too few. */
+export const SHELTER_BLOCK_COUNT = 8
 const PLACEMENT_CONFIRMATION_MS = 5_500
 const MOVEMENT_CONTROLS = ['forward', 'back', 'left', 'right', 'jump'] as const
 
 type Placement = { readonly reference: Vec3; readonly face: Vec3 }
 export type BuiltShelter = { readonly foot: Vec3; readonly exit: Vec3 }
 type Plan = BuiltShelter & { readonly blocks: readonly Placement[] }
-type BuildOutcome = BuiltShelter | 'blocked' | 'interrupted' | 'unsafe' | 'timeout'
+type BuildOutcome = BuiltShelter | 'blocked' | 'no_material' | 'interrupted' | 'unsafe' | 'timeout'
 type PlacementOutcome = 'placed' | 'blocked' | 'timeout'
 type PlaceWithOptions = (
   ref: Block,
@@ -188,7 +189,7 @@ export async function buildShelter(ctx: BodyContext, signal: AbortSignal): Promi
   signal.throwIfAborted()
   const origin = bot.entity.position.floored()
   if (!ownsStance(bot, origin)) return 'interrupted'
-  if (!buildingMaterial(bot)) return 'blocked'
+  if (!buildingMaterial(bot)) return 'no_material'
   const plan = findPlan(bot, origin) ?? (await findNearbyPlan(ctx, origin, signal))
   if (typeof plan === 'string') return plan
   const { foot } = plan
@@ -196,7 +197,7 @@ export async function buildShelter(ctx: BodyContext, signal: AbortSignal): Promi
   if (!ownsStance(bot, foot)) return 'interrupted'
   if (!safeToBuild(bot, plan)) return 'unsafe'
   const item = buildingMaterial(bot)
-  if (!item) return 'blocked'
+  if (!item) return 'no_material'
   if (bot.heldItem !== item) await equipItem(bot, item, 'hand')
 
   for (const placement of plan.blocks) {

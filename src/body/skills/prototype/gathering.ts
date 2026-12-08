@@ -17,7 +17,14 @@ const MAX_LOG_HEIGHT_ABOVE_FEET = 2
 const MAX_COLLECT_FAILURES = 4
 const COLLECT_CLEANUP_TIMEOUT_MS = 3000
 
-function findReachableLog(ctx: BodyContext, options: CollectOptions): Block | null {
+const positionKey = (p: { x: number; y: number; z: number }) => `${p.x},${p.y},${p.z}`
+
+/** The log to go for next: never one that already had no path in this call (`unreachable`). */
+function findReachableLog(
+  ctx: BodyContext,
+  options: CollectOptions,
+  unreachable: ReadonlySet<string>,
+): Block | null {
   const { bot } = ctx
   const feetY = bot.entity.position.y
   // Only logs at or above feet level: digging below the feet left bots stuck in pits.
@@ -28,6 +35,7 @@ function findReachableLog(ctx: BodyContext, options: CollectOptions): Block | nu
       count: LOG_SEARCH_COUNT,
     })
     .filter((p) => p.y <= feetY + MAX_LOG_HEIGHT_ABOVE_FEET && p.y >= Math.floor(feetY))
+    .filter((p) => !unreachable.has(positionKey(p)))
   // Prefer logs near the assigned area so workers spread out; fall back to the nearest one.
   const anchor = options.anchor ? toVec3(options.anchor) : null
   const ranked = anchor
@@ -74,6 +82,17 @@ async function collectOne(ctx: BodyContext, block: Block): Promise<boolean> {
 }
 
 /** Collects up to `n` logs; `shouldStop` is checked between logs. Returns the number gathered. */
+/**
+ * Why a log run that stopped short is a failure, or null when it is not: a caller with a stop callback
+ * (the prototype loop) stops on purpose, so only callers without one learn that the logs ran out.
+ */
+export function collectShortfall(collected: number, requested: number, stoppable: boolean): string | null {
+  if (stoppable || collected >= requested) return null
+  return collected === 0
+    ? `found no reachable logs (asked for ${requested})`
+    : `collected ${collected} of ${requested} logs; no more reachable logs`
+}
+
 export async function collectLogs(
   ctx: BodyContext,
   n: number,
@@ -83,11 +102,17 @@ export async function collectLogs(
   const shouldStop = options.shouldStop ?? (() => false)
   let failures = 0
   let collected = 0
+  // A log the pathfinder could not reach stays unreachable; without this the same nearest log was
+  // tried again and again until the failure limit, and the skill gave up beside a forest.
+  const unreachable = new Set<string>()
   while (collected < n && failures < MAX_COLLECT_FAILURES) {
     if (ctx.signal?.aborted || shouldStop()) break
-    const block = findReachableLog(ctx, options)
+    const block = findReachableLog(ctx, options, unreachable)
     if (!block) break
-    if (!(await collectOne(ctx, block))) failures += 1
+    if (!(await collectOne(ctx, block))) {
+      failures += 1
+      unreachable.add(positionKey(block.position))
+    }
     const updated = countItems(ctx.bot, LOGS) - before
     if (updated > collected) ctx.reportProgress?.({ collected: updated, requested: n })
     collected = updated

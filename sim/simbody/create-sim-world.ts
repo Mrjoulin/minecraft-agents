@@ -2,17 +2,18 @@
 // simulated clock (no real waiting), and the Game Master side can measure milestones from the state.
 import type { EventData, EventKind, RunEvent } from '../../src/contracts/index.js'
 import { createFacts, type Facts } from '../../src/knowledge/index.js'
-import type { Clock } from '../../src/runtime/index.js'
+import type { Clock, Position } from '../../src/runtime/index.js'
 import { createBodyHandle, lookAt, type SimBodyHandle } from './body-handle.js'
 import { FRAMES_TOTAL, FRAME_PREFILLED_CHANCE } from './constants.js'
 import type { SimCtx, SimRuntime } from './kit.js'
 import { createMilestoneTracker, type MilestoneReport } from './milestones.js'
-import { DEFAULT_PLACES, type PlaceMap } from './places.js'
+import { DEFAULT_PLACES, type Place, type PlaceMap } from './places.js'
+import { placePosition } from './positions.js'
 import { createRng, type Rng } from './rng.js'
 import { createRuntime } from './runtime.js'
 import { createScheduler, createSimClock, type Scheduler } from './scheduler.js'
 import { callableSkills, SIM_SKILLS } from './skills/index.js'
-import { createInitialState, type AgentInit, type SimState, type WorldFlags } from './state.js'
+import { agentOf, createInitialState, type AgentInit, type SimState, type WorldFlags } from './state.js'
 import { DEFAULT_TIMINGS, mergeTimings, type Timings } from './timings.js'
 
 const GAME_VERSION = '1.21.4'
@@ -53,12 +54,23 @@ export interface SimWorld {
   bodyFor(agent: string): SimBodyHandle
   /** Ground truth: for the Game Master and tests only. */
   state(): SimState
+  /**
+   * Where an agent stands (the centre of its place), for wiring a speech bus over SimBody; the minds never
+   * see it. Distances between places are real, so hearing and order range work as in the game.
+   */
+  positionOf(agent: string): Position
   /** Milestones reached so far, with the game time they were first seen (Game Master only). */
   measure(): MilestoneReport
   events(): readonly RunEvent[]
   /** Runs simulated time forward until no skill is waiting. */
   runUntilIdle(): Promise<void>
   advanceBy(ms: number): Promise<void>
+}
+
+function placeOf(state: SimState, agent: string): Place {
+  const place = state.places[agentOf(state, agent).place]
+  if (!place) throw new Error(`SimBody: agent "${agent}" is at an unknown place`)
+  return place
 }
 
 function toInit(agent: string | AgentInit): AgentInit {
@@ -123,6 +135,7 @@ export function createSimWorld(options: SimWorldOptions): SimWorld {
     ctxFor,
     bodyFor: (agent: string) => createBodyHandle({ ctx: ctxFor(agent), skills: callables }),
     state,
+    positionOf: (agent: string) => placePosition(placeOf(current, agent)),
     measure: () => tracker.report(),
     events: () => [...log],
     runUntilIdle: () => scheduler.runUntilIdle(),

@@ -11,7 +11,7 @@ const CRAFT_RETRY_MS = 700
 type Recipe = ReturnType<BodyContext['bot']['recipesFor']>[number]
 
 /** A craft sometimes fails on a late server answer; stand still and retry. */
-async function craftWithRetry(ctx: BodyContext, recipe: Recipe, table: Block | null): Promise<void> {
+export async function craftWithRetry(ctx: BodyContext, recipe: Recipe, table: Block | null): Promise<void> {
   for (let attempt = 1; attempt <= CRAFT_ATTEMPTS; attempt++) {
     ctx.signal?.throwIfAborted()
     ctx.bot.pathfinder.setGoal(null)

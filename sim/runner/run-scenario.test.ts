@@ -303,9 +303,11 @@ describe('runScenario: problems', () => {
       team: { commander: 'Commander', workers: 1, personas: 'random' },
       success: () => started,
     })
+    const cassettes: string[] = []
     const teamLauncher = {
-      launch: () =>
-        Promise.resolve({
+      launch: (ctx: { cassette: string }) => {
+        cassettes.push(ctx.cassette)
+        return Promise.resolve({
           ok: true as const,
           session: {
             names: ['Tester'],
@@ -314,10 +316,38 @@ describe('runScenario: problems', () => {
             },
             close: () => Promise.resolve(),
           },
-        }),
+        })
+      },
     }
     const report = reported(await runScenario(options(team), createFakeServices(game, { teamLauncher })))
     expect(report.result.status).toBe('passed')
+    // A team run records its LLM replies next to its events, so it can be replayed.
+    expect(cassettes[0]).toMatch(/llm-cassette\.jsonl$/)
+  })
+  it('puts the cause a team body reported on the death event', async () => {
+    const team = scenarioWith({
+      id: 'team-one',
+      kind: 'milestone',
+      team: { commander: 'Commander', workers: 1, personas: 'random' },
+    })
+    const teamLauncher = {
+      launch: () =>
+        Promise.resolve({
+          ok: true as const,
+          session: {
+            names: ['Tester'],
+            deathCause: (agent: string) => (agent === 'Tester' ? 'skeleton shot from 14 blocks' : null),
+            start: () => {
+              game.state.deaths = 1
+            },
+            close: () => Promise.resolve(),
+          },
+        }),
+    }
+    const report = reported(await runScenario(options(team), createFakeServices(game, { teamLauncher })))
+    expect(report.result).toMatchObject({ status: 'failed', deaths: 1 })
+    const death = (await readEvents(report.runDir)).find((e) => e.kind === 'death')
+    expect(death).toMatchObject({ agent: 'Tester', cause: 'skeleton shot from 14 blocks' })
   })
   it('reports a server that does not start', async () => {
     const services = createFakeServices(game, {

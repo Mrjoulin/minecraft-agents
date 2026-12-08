@@ -3,6 +3,8 @@
 export {
   createWorker,
   createWorkerMind,
+  wakeOnMeet,
+  wakeOnSpeech,
   DEFAULT_WORKER_MIND_OPTIONS,
   WORKER_RUNTIME_OPTIONS,
   type Worker,
@@ -10,6 +12,7 @@ export {
   type WorkerStats,
   type MemoryPort,
   type MissionPort,
+  type WorkerMind,
   type WorkerMindDeps,
   type WorkerMindOptions,
 } from './worker/index.js'
@@ -32,6 +35,7 @@ export {
 export {
   createCommander,
   createPlanningCommander,
+  createOrderDelivery,
   createBeliefTracker,
   evidenceOf,
   HYPOTHESES,
@@ -39,6 +43,9 @@ export {
   type CommanderDeps,
   type PlanningCommander,
   type PlanningDeps,
+  type OrderBody,
+  type OrderDelivery,
+  type OrderDeliveryDeps,
   type BeliefTracker,
   type Evidence,
   type Hypothesis,

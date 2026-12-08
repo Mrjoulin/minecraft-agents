@@ -87,5 +87,5 @@ export function createSpeechBus({
     return Boolean(pa && pb && distance(pa, pb) <= orderRadius)
   }
 
-  return Object.freeze({ register, say, canOrder })
+  return Object.freeze({ register, say, canOrder, orderRadius })
 }

@@ -80,7 +80,7 @@ function createSession(): Session {
 
 async function assembleCrew(s: Session): Promise<Crew> {
   const { record, clock } = s.world
-  const bodyDeps = { server: s.config.mc, record, clock }
+  const bodyDeps = { server: s.config.mc, record, clock, sightBlocks: s.config.sightRadius }
   const common = { bus: s.bus, camp: CAMP, blueprint: s.blueprint, llm: s.llm, record, clock }
   const workers = []
   for (const persona of DEMO_ROSTER) {
