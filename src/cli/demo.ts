@@ -128,9 +128,12 @@ async function prepareWorld(s: Session, crew: Crew): Promise<void> {
     commander: COMMANDER,
   })
   await world.clock.sleep(WORLD_SETTLE_MS)
-  startViewer(crew.commander.handle.bot, s.config.viewerPort)
-  await world.clock.sleep(VIEWER_SETTLE_MS)
-  world.record('viewer', { port: s.config.viewerPort })
+  // VIEWER_PORT=0 skips the in-process viewer: its meshing and websockets share the bots' physics loop.
+  if (s.config.viewerPort > 0) {
+    startViewer(crew.commander.handle.bot, s.config.viewerPort)
+    await world.clock.sleep(VIEWER_SETTLE_MS)
+    world.record('viewer', { port: s.config.viewerPort })
+  }
   const botNames = [...crew.workers.map((w) => w.worker.name), COMMANDER]
   manageSpectators(world, crew.commander.handle.bot, botNames)
   if (s.config.demo.waitForStart) await waitForStart(world, crew.commander.handle.bot, botNames)
@@ -169,13 +172,17 @@ async function playSession(s: Session, crew: Crew): Promise<void> {
 async function main(): Promise<void> {
   const session = createSession()
   await session.world.console.ready()
-  const dashboard = startDashboard({
-    subscribe: session.log.subscribe,
-    port: session.config.dashboardPort,
-    viewerPort: session.config.viewerPort,
-    team: DEMO_ROSTER.map((p) => p.name),
-    goal: GOAL,
-  })
+  // DASHBOARD_PORT=0 runs the demo without the spectator web server.
+  const dashboard =
+    session.config.dashboardPort > 0
+      ? startDashboard({
+          subscribe: session.log.subscribe,
+          port: session.config.dashboardPort,
+          viewerPort: session.config.viewerPort,
+          team: DEMO_ROSTER.map((p) => p.name),
+          goal: GOAL,
+        })
+      : undefined
   try {
     const crew = await assembleCrew(session)
     await prepareWorld(session, crew)
@@ -190,8 +197,7 @@ async function main(): Promise<void> {
     session.log.record('error', { where: 'main', message: errorDetail(err) })
     throw err
   } finally {
-    dashboard.close()
-    await session.world.console.close()
+    await Promise.all([dashboard?.close() ?? Promise.resolve(), session.world.console.close()])
   }
 }
 

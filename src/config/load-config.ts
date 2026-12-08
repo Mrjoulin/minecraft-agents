@@ -20,6 +20,9 @@ const ORDER_RADIUS_BLOCKS = 6
 const DEFAULT_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 
 const port = (fallback: number) => z.coerce.number().int().min(1).max(65535).default(fallback)
+
+/** Like `port`, but 0 is allowed and means the component is disabled. */
+const portAllowDisabled = (fallback: number) => z.coerce.number().int().min(0).max(65535).default(fallback)
 const durationMs = (fallback: number) => z.coerce.number().int().positive().default(fallback)
 const optionalLimit = z.coerce.number().int().positive().optional()
 
@@ -65,8 +68,9 @@ const EnvSchema = z.object({
   // lane 5: ablation model slots (E4 commander model size)
   LLM_MODEL_SMALL: z.string().min(1).optional(),
   LLM_MODEL_STRONG: z.string().min(1).optional(),
-  VIEWER_PORT: port(3007),
-  DASHBOARD_PORT: port(3100),
+  // 0 disables the component: the demo skips the viewer and the spectator web server.
+  VIEWER_PORT: portAllowDisabled(3007),
+  DASHBOARD_PORT: portAllowDisabled(3100),
   // lane 1: Mission Control
   MISSION_CONTROL_PORT: port(3200),
   SESSION_MS: durationMs(450000),
