@@ -71,14 +71,3 @@ export const FOOD_VALUES: Readonly<Record<string, number>> = Object.freeze({
   chicken: 2,
   mutton: 2,
 })
-
-/** Food that counts towards the "20 food" of milestone M1: ready to eat, not raw. */
-export const PREPARED_FOOD = Object.freeze([
-  'cooked_beef',
-  'cooked_porkchop',
-  'cooked_mutton',
-  'cooked_chicken',
-  'bread',
-  'baked_potato',
-  'apple',
-])
