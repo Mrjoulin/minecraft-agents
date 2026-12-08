@@ -8,6 +8,8 @@ import { digDownSafe } from './dig-down-safe.js'
 import { fillBucket } from './fill-bucket.js'
 import { mineBlock } from './mine-block.js'
 
+export { digAt, walkNear, withDryMovements } from './dig.js'
+
 const SECONDS_PER_BLOCK = 8
 const SECONDS_PER_STAIR_STEP = 6
 const MINING_OVERHEAD_SECONDS = 60

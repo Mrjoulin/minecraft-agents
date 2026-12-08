@@ -102,17 +102,17 @@ contract.
 
 ### Nether, stronghold, End
 
-| Skill                     | First needed | Notes                                                                      |
-| ------------------------- | ------------ | -------------------------------------------------------------------------- |
-| `build_portal_obsidian()` | M4           | Needs 10 obsidian (diamond pickaxe)                                        |
-| `cast_portal_bucket()`    | M4           | Water + lava casting, as AltoClef and unionclef do; no diamonds needed     |
-| `find_fortress()`         | M5           | Explore along the z axis in the Nether; recognise nether brick             |
-| `barter(gold)`            | M6           | Wear one gold armour piece; drop ingots near piglins; collect returns      |
-| `throw_eye()`             | M7           | `activateItem`, track the `eye_of_ender` entity, record its direction      |
-| `triangulate()`           | M7           | Two throws from points ~200+ blocks apart → intersection                   |
-| `open_end_portal()`       | M7           | Find the portal room, place eyes in empty frames                           |
-| `destroy_crystal(c)`      | M8           | Shoot open crystals; pillar up and break the two caged ones                |
-| `fight_dragon()`          | M8           | Detect perching, melee the head or use bed explosions; avoid dragon breath |
+| Skill                     | First needed | Notes                                                                                                                                                         |
+| ------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `build_portal_obsidian()` | M4           | Needs 10 obsidian (diamond pickaxe)                                                                                                                           |
+| `cast_portal_bucket()`    | M4           | Water + lava casting, as AltoClef and unionclef do; no diamonds needed                                                                                        |
+| `find_fortress()`         | M5           | Explore along the z axis in the Nether; recognise nether brick                                                                                                |
+| `barter(gold)`            | M6           | Wear one gold armour piece; drop ingots near piglins; collect returns                                                                                         |
+| `throw_eye()`             | M7           | `activateItem`, track the `eye_of_ender` entity, record its direction, pick the eye up; a diving eye marks the spot                                           |
+| `triangulate()`           | M7           | Two throws from points ~200+ blocks apart → intersection (least squares for more); the skill does not move the bot, `return_to` does                          |
+| `open_end_portal()`       | M7           | Walk to the staircase (+4, +4 from the estimate), dig a shaft to stronghold stone, find the portal room, fill the frames; also works from inside a stronghold |
+| `destroy_crystal(c)`      | M8           | Shoot open crystals; pillar up and break the two caged ones                                                                                                   |
+| `fight_dragon()`          | M8           | Detect perching, melee the head or use bed explosions; avoid dragon breath                                                                                    |
 
 ## 4.3 Libraries and how we use them
 

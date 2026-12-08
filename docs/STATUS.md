@@ -105,7 +105,7 @@ behaviour-based beliefs working.
 | Server control (`src/gm`), RCON                 | Done; Paper profile (not for the End fight)                                                                                                |
 | LLM gateway (`src/llm`)                         | live / record / replay / stub, budgets, rate limit; rejected replies retried with the reason                                               |
 | Fact tools, plans (`src/knowledge`, `planning`) | K1 lookups, K2 `materials` and plan form checks, K3 plan store and Game Master measurement                                                 |
-| Body (`src/body`)                               | S1 registry and executor with persona hooks; every merged skill registered except craft/smelt (#93); S9 and S11 not written                |
+| Body (`src/body`)                               | S1 registry and executor with persona hooks; every merged skill registered except craft/smelt (#93); S9 not written, S11 in PR             |
 | Minds (`src/agents`)                            | A1 runtime, A3 worker mind, A4 commander (sends mission packets), A6 belief tracker                                                        |
 | Coordination, memory, personas                  | A2 mission bus over proximity speech; K4 memory on node:sqlite; A0/A5 persona hooks in every phase; non-disclosure guard on worker speech  |
 | Simulation (`sim/`)                             | Runner, orchestrator, team runs (`sim/team`), SimBody, 39 scenarios, seed templates, `sim report` (E2), chain and ablation tooling (E3/E4) |
@@ -119,7 +119,7 @@ behaviour-based beliefs working.
 | Lane                | Person                       | Tasks                                                                                       |
 | ------------------- | ---------------------------- | ------------------------------------------------------------------------------------------- |
 | 1 Platform          | Matthew                      | ✅ P0 P1 P2 P3 P5 P6 P7 P8 P10 E1 P2b · 🟡 P9 (#96) · next: #94 stage player                |
-| 2 World skills      | Eugene                       | ✅ P4 · 🟡 S3 S5 S8 (scenario rates; #124) · ⬜ S9 S11                                      |
+| 2 World skills      | Eugene                       | ✅ P4 · 🟡 S3 S5 S8 S11 (scenario rates; #124) · ⬜ S9                                      |
 | 3 Combat and End    | Zhenya                       | ✅ S0 S1 · 🟡 S2 S6 S7 S10 S12 (all crystals live; full kill 0 of 1)                        |
 | 4 Minds             | Matthew, Miryz21 (for Artem) | ✅ A0 A2 A5 K4 E2 · 🟡 A1 A3 (live runs started) · A6 (beliefs work; accuracy not a target) |
 | 5 Planning, results | Yaroslav                     | ✅ K1 K2 K3 · 🟡 S4 (#93) A4 (live: strategy and missions work) E3 E4 (#94) E5              |

@@ -118,6 +118,9 @@ lists every skill that exists on a lane branch (checked 2026-12-06: S1 prototype
 | `find_fortress` (S10)                                      | `{ direction?: 'north' \| 'south' }`                         | `{}`                                                       |
 | `craft` (S4)                                               | `{ item, count }`                                            | `{ item, count }`                                          |
 | `smelt` (S4)                                               | `{ item, count }`; `item` is the product, coal is the fuel   | `{ item, count }`                                          |
+| `throw_eye` (S11)                                          | `{}`; one throw, logs its heading, picks the eye up          | `{}`                                                       |
+| `triangulate` (S11)                                        | `{}`; needs two logged throws 200+ blocks apart              | `{}`                                                       |
+| `open_end_portal` (S11)                                    | `{}`; walks to the estimate, digs down, fills the frames     | `{}`                                                       |
 
 Entity ids come from the agent's own body at the moment of the call (`sim/suite/skill-args.ts`), never from a
 fixed number: a scenario that summons mobs finds them the way an agent would.
@@ -146,7 +149,6 @@ lands one of them, that pull request changes the real schema, the SimBody spec, 
 | `kill_blaze` (S10)                            | `{ blazeId }`, locally observed target                        | `{ blazeId }`                        |
 | `kill_enderman` (S10)                         | `{ count }`, mobs to kill                                     | `{ count }`                          |
 | `build_portal_obsidian`, `cast_portal_bucket` | `{}`                                                          | `{}`                                 |
-| `throw_eye`, `triangulate`, `open_end_portal` | `{}`                                                          | `{}`                                 |
 | `fight_dragon` (S12)                          | `{}`                                                          | `{}`                                 |
 | `survive_night` (S2)                          | `{}`; returns at dawn                                         | `{}`                                 |
 
