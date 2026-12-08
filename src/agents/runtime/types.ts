@@ -27,7 +27,7 @@ export interface LastOutcome {
   readonly result: SkillResult<unknown>
 }
 
-/** Whether the agent's latest spoken line reached anyone (#186): an ask nobody heard retries sooner. */
+/** Whether the agent's latest spoken line reached anyone (#188): an ask nobody heard retries sooner. */
 export interface SaidDelivery {
   readonly heard: boolean
   /** When the line was spoken (clock ms). */
@@ -91,7 +91,7 @@ export interface RuntimeDeps {
   readonly record: RecordEvent
   /**
    * Speaks for the agent (through the speech bus and its guard) at `volume` and reports whether the
-   * line reached anyone (#186); absent: `say` decisions are dropped and count as unheard.
+   * line reached anyone (#188); absent: `say` decisions are dropped and count as unheard.
    */
   readonly say?: (text: string, to: string | null, volume?: Volume) => boolean
   readonly options?: Partial<RuntimeOptions>

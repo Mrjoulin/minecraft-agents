@@ -129,7 +129,7 @@ export interface MindCore {
   /** When the worker last asked for work (clock ms), and how many times it has (the wait doubles). */
   askedForWorkAt: number
   asksForWork: number
-  /** How the agent's latest spoken line was received, from the runtime's view (#186). */
+  /** How the agent's latest spoken line was received, from the runtime's view (#188). */
   lastSaid: SaidDelivery | null
   /** When the worker was last blocked (clock ms), and how many ways around it has asked for. */
   blockedAskedAt: number

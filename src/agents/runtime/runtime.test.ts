@@ -303,7 +303,7 @@ describe('agent runtime', () => {
     expect(spoken).toEqual([['I have no task right now.', null, 'shout']])
   })
 
-  it('records whether a spoken line was heard and shows it to the mind (#186)', async () => {
+  it('records whether a spoken line was heard and shows it to the mind (#188)', async () => {
     const clock = createTestClock()
     const views: AgentView[] = []
     const runtime = createAgentRuntime({
