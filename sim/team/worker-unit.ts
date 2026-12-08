@@ -3,6 +3,8 @@
 import {
   createAgentRuntime,
   createWorkerMind,
+  wakeOnMeet,
+  wakeOnSpeech,
   WORKER_RUNTIME_OPTIONS,
   type AgentRuntime,
   type MemoryPort,
@@ -24,6 +26,8 @@ export interface WorkerUnit {
   readonly memory: MemoryStore
   /** For the speech bus: what this worker heard goes into its social memory. */
   hear(message: SpeechMessage): void
+  /** Stops listening for calls and closes the worker's memory. */
+  close(): void
 }
 
 export interface WorkerUnitDeps {
@@ -74,6 +78,8 @@ export function createWorkerUnit(deps: WorkerUnitDeps): WorkerUnit {
     skills,
     missions: deps.missions,
     inventory: () => inventoryOf(handle),
+    timeOfDay: () => handle.body.timeOfDay(),
+    position: () => handle.body.position(),
     record,
     clock,
     memory: memoryPortOf(memory),
@@ -88,9 +94,18 @@ export function createWorkerUnit(deps: WorkerUnitDeps): WorkerUnit {
     say,
     options: WORKER_RUNTIME_OPTIONS,
   })
+  // A call from someone who cannot give an order from where it stands interrupts a long walk.
+  const stopListening = wakeOnMeet(deps.missions, name, runtime)
+  const close = () => {
+    stopListening()
+    memory.close()
+  }
+  // Words addressed to the worker are information it may act on, even from beyond order range.
+  const listen = wakeOnSpeech(name, mind, runtime)
   const hear = (message: SpeechMessage) => {
     if (message.speaker !== name)
       memory.social.log({ agent: message.speaker, kind: 'heard', text: message.text })
+    listen(message)
   }
-  return Object.freeze({ name, runtime, memory, hear })
+  return Object.freeze({ name, runtime, memory, hear, close })
 }

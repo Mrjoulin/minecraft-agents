@@ -12,7 +12,7 @@ import { buildCells } from './building.js'
 import { depositToChest, readChest, withdrawFromChest } from './chests.js'
 import { craftPlanks } from './crafting.js'
 import { craftAndPlaceDoor } from './door.js'
-import { collectLogs } from './gathering.js'
+import { collectLogs, collectShortfall } from './gathering.js'
 import {
   APPROACH_TIMEOUT_MS,
   FOLLOW_SAFETY_MARGIN_MS,
@@ -41,7 +41,7 @@ const OnPlacedSchema = z.custom<NonNullable<BuildOptions['onPlaced']>>((v) => ty
 type Registry = SkillRegistry<BodyContext>
 type PrototypeSkill<Args, Out> = Omit<SkillSpec<BodyContext, Args, Out>, 'run' | 'preconditions'> & {
   readonly perform: (ctx: BodyContext, args: Args) => Promise<Out>
-  readonly failure?: (out: Out) => ReturnType<typeof failed<Out>> | undefined
+  readonly failure?: (out: Out, args: Args) => ReturnType<typeof failed<Out>> | undefined
 }
 
 function itemPattern(filter: z.infer<typeof ItemFilterSchema>): RegExp {
@@ -63,7 +63,7 @@ function register<Args, Out>(registry: Registry, { perform, failure, ...spec }: 
     preconditions: () => [],
     async run(ctx, args, signal) {
       const out = await perform({ ...ctx, signal }, args)
-      return failure?.(out) ?? succeeded(out, 0)
+      return failure?.(out, args) ?? succeeded(out, 0)
     },
   })
 }
@@ -80,11 +80,19 @@ function registerMovement(registry: Registry, travel: typeof goNear) {
     }),
     approachPlayer: register(registry, {
       name: 'approach_player',
-      description: 'Walk to within range of a visible player',
-      args: z.object({ name: z.string(), range: z.number().optional(), timeoutMs: TimeoutSchema }),
+      description:
+        'Walk to within range of a player and follow them while they move. A player out of sight is looked for at `near`, a position (where they were last seen or said they were)',
+      args: z.object({
+        name: z.string(),
+        range: z.number().optional(),
+        timeoutMs: TimeoutSchema,
+        near: PositionSchema.optional(),
+      }),
       estimate: (_, { timeoutMs }) => ({ seconds: (timeoutMs ?? APPROACH_TIMEOUT_MS) / MS_PER_SECOND }),
-      perform: (ctx, { name, range, timeoutMs }) => approachPlayer(ctx, name, range, timeoutMs),
-      failure: (reached) => (reached ? undefined : failed('NO_PATH', 'Could not reach player', 0)),
+      perform: (ctx, { name, range, timeoutMs, near }) =>
+        approachPlayer(ctx, name, { range, ms: timeoutMs, near }),
+      failure: (reached) =>
+        reached ? undefined : failed('NO_PATH', 'Could not reach player (out of sight or too far)', 0),
     }),
     followEntity: register(registry, {
       name: 'follow_entity',
@@ -143,6 +151,10 @@ function registerConstruction(registry: Registry) {
       }),
       estimate: (_, { count }) => ({ seconds: COLLECT_RETRY_SECONDS + Math.max(0, count) * PER_LOG_SECONDS }),
       perform: (ctx, { count, options }) => collectLogs(ctx, count, options),
+      failure: (collected, { count, options }) => {
+        const shortfall = collectShortfall(collected, count, options?.shouldStop !== undefined)
+        return shortfall === null ? undefined : failed('TARGET_GONE', shortfall, 0)
+      },
     }),
     craftPlanks: register(registry, {
       name: 'craft_planks',

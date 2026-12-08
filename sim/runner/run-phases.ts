@@ -135,6 +135,7 @@ export async function joinAgents(
     record: ctx.log.record,
     clock: services.clock,
     signal: ctx.signal,
+    cassette: ctx.options.cassette ?? path.join(ctx.runDir, RUN_FILES.llmCassette),
   })
   if (!launched.ok) return { ok: false, message: launched.reason }
   handles.team = launched.session

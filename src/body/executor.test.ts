@@ -52,7 +52,11 @@ describe('skill executor', () => {
   it('rejects invalid arguments and unmet preconditions before running', async () => {
     const { executor, run, skill } = fixture({ preconditions: () => [{ need: 'stone', count: 2 }] })
 
-    await expect(executor.run(skill, 'not a number')).resolves.toMatchObject({ ok: false, code: 'INTERNAL' })
+    await expect(executor.run(skill, 'not a number')).resolves.toMatchObject({
+      ok: false,
+      code: 'INTERNAL',
+      detail: expect.stringContaining('got "not a number"; expected number') as string,
+    })
     await expect(executor.run(skill, 2)).resolves.toMatchObject({
       ok: false,
       code: 'NO_MATERIAL',

@@ -1,13 +1,14 @@
 // Navigation skills: explore, return_to, pillar_up and bridge. The long-travel core is travel.ts;
 // placement math is pure and unit-tested.
 import { z } from 'zod'
+import type { KnownNames } from '../../../contracts/index.js'
 import type { BodyContext } from '../../context.js'
 import type { SkillRegistry } from '../../skill-registry.js'
 import { bridge } from './bridge.js'
 import { explore } from './explore.js'
 import { DIRECTIONS } from './math.js'
 import { pillarUp } from './pillar-up.js'
-import { returnTo } from './return-to.js'
+import { checkPlace, placeNamesOf, returnTo } from './return-to.js'
 
 export { travelTo } from './travel.js'
 
@@ -16,8 +17,11 @@ const TRAVEL_OVERHEAD_SECONDS = 5
 const SECONDS_PER_PILLAR = 3
 const SECONDS_PER_BRIDGE = 4
 
+/** The features `explore` can recognise; a plan naming another one is rejected before it runs. */
+const EXPLORE_TARGETS = ['village'] as const
+
 const ExploreArgs = z.object({
-  target: z.string().min(1).max(64),
+  target: z.enum(EXPLORE_TARGETS),
   radius: z.number().int().min(1).max(2000).optional(),
 })
 
@@ -39,12 +43,17 @@ const BridgeArgs = z.object({
   lengthBlocks: z.number().int().min(1).max(64),
 })
 
+/** The names this body can resolve, for plan-time form checks of skill calls. */
+export function knownNamesOf(ctx: BodyContext): KnownNames {
+  return { places: placeNamesOf(ctx) }
+}
+
 /** Registers the navigation skills on the body's skill registry. */
 export function registerNavigationSkills(registry: SkillRegistry<BodyContext>) {
   return {
     explore: registry.register({
       name: 'explore',
-      description: 'Search the surroundings for a named feature and walk to it',
+      description: `Search the surroundings for a feature (${EXPLORE_TARGETS.join(', ')}) and walk to it`,
       args: ExploreArgs,
       preconditions: () => [],
       estimate: (_, { radius }) => ({
@@ -57,6 +66,7 @@ export function registerNavigationSkills(registry: SkillRegistry<BodyContext>) {
       description: 'Walk back to a known place or an explicit position',
       args: ReturnToArgs,
       preconditions: () => [],
+      check: checkPlace,
       estimate: (ctx, args) => {
         if ('place' in args) return { seconds: TRAVEL_OVERHEAD_SECONDS + 600 }
         const here = ctx.bot.entity.position
