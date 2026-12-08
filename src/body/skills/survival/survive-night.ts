@@ -2,7 +2,7 @@ import { failed, succeeded, type SkillResult, type SkillSpec } from '../../../co
 import { isNight } from '../../../knowledge/index.js'
 import { errorMessage } from '../../../runtime/index.js'
 import type { BodyContext } from '../../context.js'
-import { buildShelter, canLeaveShelter, type BuiltShelter } from './build-shelter.js'
+import { buildShelter, canLeaveShelter, SHELTER_BLOCK_COUNT, type BuiltShelter } from './build-shelter.js'
 import { observeHazard } from './hazards.js'
 import { NO_ARGS } from './inventory.js'
 import { isSheltered, reachShelter } from './shelter.js'
@@ -64,6 +64,12 @@ async function seekRefuge(ctx: BodyContext, signal: AbortSignal): Promise<SkillR
   if (built === 'interrupted') return failed('CANCELLED', 'Refuge construction was interrupted', 0)
   if (built === 'timeout') return failed('TIMEOUT', 'Shelter block placement was not confirmed', 0)
   if (built === 'unsafe') return failed('DANGER', 'Refuge construction no longer has safe footing', 0)
+  if (built === 'no_material')
+    return failed(
+      'NO_MATERIAL',
+      `No bed or refuge in sight and nothing to build one with: ${SHELTER_BLOCK_COUNT} dirt, cobblestone, stone or planks`,
+      0,
+    )
   if (built === 'blocked')
     return failed('NO_PATH', 'No usable bed, observed refuge, or safe construction site', 0)
   return succeeded(built, 0)
@@ -106,7 +112,7 @@ async function awaitDawn(ctx: BodyContext, signal: AbortSignal) {
 /** Sleeps or waits under observed cover until the next dawn after a night has been observed. */
 export const surviveNightSkill: SkillSpec<BodyContext, Record<string, never>, Outcome> = {
   name: 'survive_night',
-  description: 'Rest in a nearby bed, known shelter, or refuge built from carried blocks until dawn',
+  description: `Rest in a nearby bed, known shelter, or refuge built from ${SHELTER_BLOCK_COUNT} carried dirt, cobblestone, stone or planks until dawn`,
   args: NO_ARGS,
   preconditions: () => [],
   estimate: () => ({ seconds: NIGHT_TIMEOUT_MS / MS_PER_SECOND }),
