@@ -1,7 +1,7 @@
 // Ablation entry (E4): runs every condition x runs with the chosen executor and prints the results table.
 // `--player assist` (the default) is the Game Master assist executor, so its success rates are honestly 0 %.
-// `--player scenario` plays one full chain per run with the scenario runner (stages from checkpoints), under
-// the conditions the team wiring can apply; see wiring.ts.
+// `--player scenario` plays one full chain per run with the scenario runner (stages from checkpoints);
+// every condition is a registered variant (sim/variants.ts) the team launcher applies.
 import fs from 'node:fs'
 import path from 'node:path'
 import {
@@ -27,10 +27,10 @@ import {
   createExperimentRunner,
   MIN_RUNS_PER_CONDITION,
   renderExperimentTable,
-  unwiredAxes,
   type Condition,
   type RunExecutor,
 } from './index.js'
+import { findVariant } from '../variants.js'
 import { createRunCostReader } from './run-costs.js'
 import type { RecordEvent } from '../../src/contracts/index.js'
 
@@ -85,9 +85,9 @@ function selectConditions(own: Own, args: PlayerArgs): readonly Condition[] | st
     return `unknown condition: ${unknown.join(', ')} (known: ${all.map((c) => c.id).join(', ')})`
   const conditions = picked.filter((c): c is Condition => typeof c !== 'string')
   if (args.player !== 'scenario') return conditions
-  const unwired = conditions.filter((c) => unwiredAxes(c).length > 0)
-  if (unwired.length === 0) return conditions
-  return `real runs cannot apply ${unwired.map((c) => `${c.id} (${unwiredAxes(c).join(', ')})`).join('; ')} yet: variants register no overrides, so the run would play the baseline`
+  const missing = conditions.filter((c) => findVariant(c.id) === null)
+  if (missing.length === 0) return conditions
+  return `no registered variant for ${missing.map((c) => c.id).join(', ')}: the run would play the baseline`
 }
 
 /** The executor that plays one full chain per run with the scenario runner (`--player scenario`). */

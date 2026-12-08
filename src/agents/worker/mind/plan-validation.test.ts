@@ -96,6 +96,8 @@ const settings: LlmSettings = {
   ratePerMinute: 1000,
   concurrency: 1,
   stubLatencyMs: 0,
+  modelSmall: null,
+  modelStrong: null,
 }
 
 const step = (skill: string, args: Record<string, unknown>, what: string) => ({ do: what, skill, args })

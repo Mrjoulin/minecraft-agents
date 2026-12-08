@@ -10,11 +10,13 @@ import { createLlmClient, type LlmSettings, type StubPolicy } from '../../src/ll
 import { createSkillHooks } from '../../src/personas/index.js'
 import { errorMessage, withTimeout } from '../../src/runtime/index.js'
 import type { TeamLauncher, TeamLaunchContext, TeamSession } from '../runner/index.js'
+import { overridesOf, type TeamSetupOverrides } from '../variants.js'
 import { createCommanderPart, type CommanderPart } from './commander-part.js'
 import { createDeathLedger, type DeathLedger } from './death-ledger.js'
 import { perceivingRecord } from './perception.js'
 import { pickPersonas } from './personas.js'
-import { createWorkerUnit, type WorkerUnit } from './worker-unit.js'
+import { commanderModelOf, commanderModelSettings, revisionLimitsOf } from './variant-setup.js'
+import { createWorkerUnit, type WorkerUnit, type WorkerUnitDeps } from './worker-unit.js'
 
 const JOIN_TIMEOUT_MS = 30_000
 const CLOSE_TIMEOUT_MS = 20_000
@@ -130,10 +132,17 @@ interface Joined {
 }
 
 /** Connects the commander first (its sight feeds the tracker through `record`), then the workers. */
-async function joinTeam(o: TeamLauncherOptions, ctx: TeamLaunchContext): Promise<Joined | string> {
+async function joinTeam(
+  o: TeamLauncherOptions,
+  ctx: TeamLaunchContext,
+  overrides: TeamSetupOverrides,
+): Promise<Joined | string> {
   const commanderName = ctx.scenario.team.commander
   const workers = ctx.names.filter((n) => n !== commanderName)
-  const personas = pickPersonas(ctx.scenario.team.personas, workers, o.random ?? Math.random)
+  // `personas: 'none'` removes every persona; otherwise the scenario's own mode stands (the oracle
+  // variant changes what the commander is told, not which personas exist).
+  const mode = overrides.personas === 'none' ? ('none' as const) : ctx.scenario.team.personas
+  const personas = pickPersonas(mode, workers, o.random ?? Math.random)
   const tracker = createBeliefTracker()
   const deaths = createDeathLedger()
   const commanderHandle =
@@ -157,30 +166,71 @@ async function joinTeam(o: TeamLauncherOptions, ctx: TeamLaunchContext): Promise
   return { commanderName, commanderHandle, workerHandles, personas, tracker, record, deaths }
 }
 
+/** One `team.setup` line per launch: what the run's variant actually changed, for later analysis. */
+function recordSetup(
+  record: RecordEvent,
+  ctx: TeamLaunchContext,
+  setup: {
+    readonly name: string
+    readonly workers: readonly string[]
+    readonly overrides: TeamSetupOverrides
+    readonly factTools: boolean
+    readonly commanderModel: string
+  },
+): void {
+  record('team.setup', {
+    variant: ctx.variant ?? 'baseline',
+    overrides: setup.overrides,
+    commander: setup.name,
+    workers: setup.workers,
+    factTools: setup.factTools,
+    commanderModel: setup.commanderModel,
+    revisionLimits: setup.overrides.revisionLimits ?? 'default',
+  })
+}
+
+/** One unit per worker, each with its own persona and memory over the shared buses and client. */
+function unitsOf(
+  shared: Omit<WorkerUnitDeps, 'name' | 'persona' | 'handle'>,
+  workerHandles: readonly BotBody[],
+  personas: ReadonlyMap<string, Persona | null>,
+): readonly WorkerUnit[] {
+  return workerHandles.map((handle) =>
+    createWorkerUnit({
+      ...shared,
+      name: handle.body.name,
+      persona: personas.get(handle.body.name) ?? null,
+      handle,
+    }),
+  )
+}
+
 async function launchTeam(o: TeamLauncherOptions, ctx: TeamLaunchContext): Promise<Launched> {
-  const joined = await joinTeam(o, ctx)
+  const overrides = overridesOf(ctx.variant)
+  const joined = await joinTeam(o, ctx, overrides)
   if (typeof joined === 'string') return { ok: false, reason: joined }
-  const { commanderHandle, workerHandles, personas, tracker, record, deaths } = joined
+  const { commanderName, commanderHandle, workerHandles, personas, tracker, record, deaths } = joined
   const { scenario, clock } = ctx
   const all = [...(commanderHandle ? [commanderHandle] : []), ...workerHandles]
   const { speech, missions } = buses(o, ctx, new Map(all.map((h) => [h.body.name, h])))
-  const llm = createLlmClient({
-    settings: { ...o.llm, mode: scenario.llm, cassette: ctx.cassette },
-    record,
-    clock,
-    stub: o.stub,
-  })
+  const name = commanderName ?? 'Commander'
+  const llmSettings = commanderModelSettings(
+    { ...o.llm, mode: scenario.llm, cassette: ctx.cassette },
+    name,
+    overrides.commanderModel,
+  )
+  const llm = createLlmClient({ settings: llmSettings, record, clock, stub: o.stub })
+  const factTools = overrides.factTools ?? true
   const mcVersion = ctx.server.version
-  const units = workerHandles.map((handle) => {
-    const name = handle.body.name
-    const persona = personas.get(name) ?? null
-    return createWorkerUnit({ name, persona, handle, llm, speech, missions, record, clock, mcVersion })
-  })
+  const units = unitsOf(
+    { llm, speech, missions, record, clock, mcVersion, factTools },
+    workerHandles,
+    personas,
+  )
   for (const h of all) {
     const unit = units.find((u) => u.name === h.body.name)
     speech.register(h.body.name, { getPos: () => h.body.position(), onHear: (m) => unit?.hear(m) })
   }
-  const name = joined.commanderName ?? 'Commander'
   if (!commanderHandle) {
     speech.register(name, { getPos: () => workerHandles[0]?.body.position(), onHear: () => undefined })
   }
@@ -189,6 +239,15 @@ async function launchTeam(o: TeamLauncherOptions, ctx: TeamLaunchContext): Promi
     ...{ name, scenario, workers, handle: commanderHandle, speech, missions, llm, record, clock },
     mcVersion,
     tracker,
+    limits: revisionLimitsOf(overrides.revisionLimits),
+    personaTruth: overrides.personas === 'oracle' ? personas : undefined,
+  })
+  recordSetup(record, ctx, {
+    name,
+    workers,
+    overrides,
+    factTools,
+    commanderModel: commanderModelOf(llmSettings, name),
   })
   return { ok: true, session: sessionOf({ commander, units, handles: all, personas, record, deaths }) }
 }

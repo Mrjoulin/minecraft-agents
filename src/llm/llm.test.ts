@@ -33,6 +33,8 @@ const base: LlmSettings = {
   ratePerMinute: 1000,
   concurrency: 4,
   stubLatencyMs: 0,
+  modelSmall: null,
+  modelStrong: null,
 }
 const clock = { now: () => 0, sleep: vi.fn(() => Promise.resolve()) }
 

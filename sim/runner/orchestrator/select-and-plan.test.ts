@@ -88,7 +88,7 @@ describe('planJobs and variants', () => {
     })
     expect(checkVariants(['baseline', 'wild'], findVariant, variantNames())).toEqual({
       ok: false,
-      message: 'Unknown variant wild (known: baseline)',
+      message: `Unknown variant wild (known: ${variantNames().join(', ')})`,
     })
   })
 })

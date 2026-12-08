@@ -44,6 +44,8 @@ const settings: LlmSettings = {
   ratePerMinute: 1000,
   concurrency: 4,
   stubLatencyMs: 0,
+  modelSmall: null,
+  modelStrong: null,
 }
 
 const reply = {

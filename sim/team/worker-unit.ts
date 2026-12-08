@@ -40,6 +40,8 @@ export interface WorkerUnitDeps {
   readonly record: RecordEvent
   readonly clock: Clock
   readonly mcVersion: string
+  /** The fact tool answers inventory-and-world questions; the E4 `factTools: false` variant removes it. */
+  readonly factTools: boolean
 }
 
 function memoryPortOf(store: MemoryStore): MemoryPort {
@@ -83,7 +85,7 @@ export function createWorkerUnit(deps: WorkerUnitDeps): WorkerUnit {
     record,
     clock,
     memory: memoryPortOf(memory),
-    tools: [createMaterials(createFacts(deps.mcVersion)).tool],
+    tools: deps.factTools ? [createMaterials(createFacts(deps.mcVersion)).tool] : [],
   })
   const runtime = createAgentRuntime({
     agent: name,

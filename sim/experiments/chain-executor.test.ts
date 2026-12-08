@@ -4,12 +4,13 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Clock } from '../../src/runtime/index.js'
 import type { ChainConfig, StagePlayer, StagePlayResult } from '../chains/index.js'
+import { findVariant } from '../variants.js'
 import {
   ablationMatrix,
   BASELINE,
   createChainExecutor,
   createExperimentRunner,
-  unwiredAxes,
+  type Condition,
   type RunCosts,
 } from './index.js'
 import { createRunCostReader } from './run-costs.js'
@@ -108,11 +109,14 @@ describe('chain executor', () => {
   })
 })
 
-describe('unwired axes', () => {
-  it('is empty for the baseline and names the changed axis of every other condition', () => {
-    expect(unwiredAxes(BASELINE)).toEqual([])
-    for (const condition of ablationMatrix().filter((c) => c.id !== BASELINE.id))
-      expect(unwiredAxes(condition)).toHaveLength(1)
+describe('conditions and variants', () => {
+  it('every condition is a registered variant with matching overrides', () => {
+    for (const condition of ablationMatrix()) {
+      const variant = findVariant(condition.id)
+      expect(variant, condition.id).not.toBeNull()
+      for (const [axis, value] of Object.entries(variant?.overrides ?? {}))
+        expect(condition[axis as keyof Condition]).toBe(value)
+    }
   })
 })
 

@@ -1,6 +1,8 @@
 // Ablation conditions (E4, docs/dragon/06 §6.7): a named set of agent-setup overrides. A variant
 // changes setup only (personas, tools, model, team size, revision limits) and never a plan; the
-// agents are still told "Defeat the Ender Dragon" and nothing else.
+// agents are still told "Defeat the Ender Dragon" and nothing else. The matrix is built from the
+// variant registry (sim/variants.ts), so a condition and its variant cannot drift apart.
+import { BASELINE_VARIANT, VARIANTS } from '../variants.js'
 import { z } from 'zod'
 
 export const PersonaModeSchema = z.enum(['hidden', 'oracle', 'none'])
@@ -24,29 +26,21 @@ export const ConditionSchema = z.object({
 })
 export type Condition = z.infer<typeof ConditionSchema>
 
-export const BASELINE: Condition = ConditionSchema.parse({
-  id: 'baseline-hidden-personas',
+/** The setup every axis falls back to when the variant does not set it. */
+const AXIS_DEFAULTS = {
   personas: 'hidden',
   factTools: true,
   commanderModel: 'default',
   workers: 3,
   revisionLimits: 'default',
-})
+} as const
+
+export const BASELINE: Condition = ConditionSchema.parse({ id: BASELINE_VARIANT, ...AXIS_DEFAULTS })
 
 /** One axis at a time away from the baseline: the five ablation dimensions of issue #46. */
 export function ablationMatrix(): readonly Condition[] {
-  const vary = (id: string, patch: Partial<Condition>): Condition =>
-    ConditionSchema.parse({ ...BASELINE, id, ...patch })
-  return [
-    BASELINE,
-    vary('personas-oracle', { personas: 'oracle' }),
-    vary('personas-none', { personas: 'none' }),
-    vary('fact-tools-off', { factTools: false }),
-    vary('commander-model-small', { commanderModel: 'small' }),
-    vary('commander-model-strong', { commanderModel: 'strong' }),
-    vary('workers-2', { workers: 2 }),
-    vary('workers-5', { workers: 5 }),
-    vary('revision-limits-loose', { revisionLimits: 'loose' }),
-    vary('revision-limits-off', { revisionLimits: 'off' }),
-  ]
+  const others = Object.entries(VARIANTS)
+    .filter(([id]) => id !== BASELINE_VARIANT)
+    .map(([id, variant]) => ConditionSchema.parse({ id, ...AXIS_DEFAULTS, ...variant.overrides }))
+  return [BASELINE, ...others]
 }
