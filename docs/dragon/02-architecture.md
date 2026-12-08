@@ -106,9 +106,10 @@ Orders still only count within 6 blocks. To make that workable over hours:
   coming), follows the worker with `approach_player` (it follows a moving player and looks at a hinted
   position, such as where it last saw it, when the player is out of sight), and if that fails shouts
   `come_to_me` and waits where it stands. These are requests on the speech bus (40 blocks), never
-  orders: a worker hears them as an urgent input that interrupts its running skill, a `wait_for_me`
-  makes it wait in place for a while, and a `come_to_me` goes to its mind, which may decline (the
-  persona hooks may also refuse the walk, a `REFUSED` result). When the order still cannot land, the
+  orders: a worker hears them as an urgent input that interrupts its running skill, and both go to its
+  mind, which weighs and may decline either (#177): an accepted `wait_for_me` makes it wait in place
+  for a while, an accepted `come_to_me` walks it over (the persona hooks may also refuse the walk, a
+  `REFUSED` result). When the order still cannot land, the
   commander's next decision input says so with the distance (`Order to Lina not delivered: Lina is 23
 blocks away`) or that the worker is out of sight.
 - **Words from afar.** Speech addressed to a worker that it hears (talk 14, shout 40) is information:

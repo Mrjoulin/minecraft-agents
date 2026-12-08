@@ -19,6 +19,8 @@ export interface MilestoneScenarioSpec {
   readonly phase: string
   readonly place: string
   readonly kit: string | null
+  /** The world manifest id (sim/worlds/<id>.json); `local` when omitted. */
+  readonly world?: string
   /** Setup commands that describe the state the phase starts in (placed blocks, never advice). */
   readonly fixtures?: readonly string[]
   readonly rules?: WorldRules
@@ -34,7 +36,7 @@ export function milestoneScenario(spec: MilestoneScenarioSpec): Scenario {
   return defineScenario({
     id: spec.id,
     kind: 'milestone',
-    world: 'local',
+    world: spec.world ?? 'local',
     start: syntheticTeam(spec.place, spec.kit, WORKERS + 1),
     goal: DRAGON_GOAL,
     team: { commander: 'Commander', workers: WORKERS, personas: 'random' },

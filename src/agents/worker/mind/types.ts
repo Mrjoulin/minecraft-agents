@@ -42,6 +42,14 @@ export interface WorkerMindOptions {
   readonly reportEverySteps: number
   /** How long to wait when there is nothing to do. */
   readonly idleWaitMs: number
+  /** A worker with no mission asks for one after this long; the wait doubles up to `askWorkMaxMs`. */
+  readonly askWorkMs: number
+  /** The longest wait between two asks for work. */
+  readonly askWorkMaxMs: number
+  /** A blocked worker asks for a way around after this long; the wait doubles up to `blockedReplanMaxMs`. */
+  readonly blockedReplanMs: number
+  /** The longest wait between two asks for a way around a block. */
+  readonly blockedReplanMaxMs: number
   readonly lookupRounds: number
   /** First wait before an unheard report is sent again; it doubles after each miss. */
   readonly reportRetryMs: number
@@ -55,6 +63,10 @@ export const DEFAULT_WORKER_MIND_OPTIONS: WorkerMindOptions = Object.freeze({
   maxReplans: 3,
   reportEverySteps: 2,
   idleWaitMs: 10_000,
+  askWorkMs: 30_000,
+  askWorkMaxMs: 240_000,
+  blockedReplanMs: 60_000,
+  blockedReplanMaxMs: 300_000,
   lookupRounds: 2,
   reportRetryMs: 10_000,
   reportRetryMaxMs: 120_000,
@@ -86,7 +98,7 @@ export interface WorkerMindDeps {
 export interface MindCore {
   readonly deps: WorkerMindDeps
   readonly options: WorkerMindOptions
-  readonly ask: (situation: WorkerMindSituation) => Promise<WorkerMindReply>
+  readonly ask: (situation: WorkerMindSituation, signal?: AbortSignal) => Promise<WorkerMindReply>
   mission: MissionState | null
   /** Missions heard but not yet taken (the newest supersedes the current one). */
   waiting: MissionPacket[]
@@ -114,6 +126,12 @@ export interface MindCore {
   holdUntil: number
   /** A request to meet arrived while a mission step ran, so a cancelled step is retried, not failed. */
   interrupted: boolean
+  /** When the worker last asked for work (clock ms), and how many times it has (the wait doubles). */
+  askedForWorkAt: number
+  asksForWork: number
+  /** When the worker was last blocked (clock ms), and how many ways around it has asked for. */
+  blockedAskedAt: number
+  blockedAsks: number
 }
 
 /** A mind for the agent runtime that also hears words addressed to it (see `wakeOnSpeech`). */

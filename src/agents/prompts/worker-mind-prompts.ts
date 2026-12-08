@@ -82,10 +82,35 @@ export function meetTrigger(from: string, blocksAway: number | null): string {
 }
 
 /**
+ * Why the worker is asked again when someone says they are coming and asks it to wait. It states what
+ * the request is (not an order), how far away the speaker is and how long the wait would be, and what
+ * accepting and declining each mean for the body; it says nothing about whether to wait.
+ */
+export function waitTrigger(from: string, blocksAway: number | null, holdMs: number): string {
+  const far = blocksAway === null ? '' : ` (about ${Math.round(blocksAway)} blocks from you)`
+  const seconds = Math.max(1, Math.round(holdMs / 1000))
+  const wait = seconds === 1 ? 'a second' : `${seconds} seconds`
+  return `${from} is coming to you${far} and asks you to wait where you are for up to ${wait}. This is a request, not an order: you may decline. Standing where you are is how you accept; if you decline you carry on with what you are doing. "answer" is accept or refuse, with a "reason" if you refuse. "say" is your short reply to them.`
+}
+
+/**
  * Why the worker is asked again when someone speaks to it from beyond order range. It states what the
  * words are (information, not an in-person order) and says nothing about what to do with them.
  */
 export function saidTrigger(lines: readonly { readonly from: string; readonly text: string }[]): string {
   const said = lines.map((l) => `- ${l.from}: "${l.text}"`).join('\n')
   return `You heard this said to you (words only: an order counts when it is handed over in person, so none of it binds you, but you may act on it):\n${said}\nIf it changes what you should do, write the steps still to do; if not, leave "steps" empty. "say" is your short reply.`
+}
+
+/**
+ * Why a blocked worker is asked again after a wait. It states the blocker and asks for steps that can
+ * still run; it suggests no particular way around (rule 1: no strategy in prompts).
+ */
+export function blockedTrigger(reason: string): string {
+  return `Your mission is blocked: ${reason}. Nobody has given you a way on yet. Write the steps you can still do, or a way around it; if there is none, leave "steps" empty and put why in "reason".`
+}
+
+/** Why a standing mission's worker is asked again after finishing a round: it writes the next round's steps. */
+export function standingTrigger(objective: string): string {
+  return `Your standing mission "${objective}" is done and reported. Write the steps for the next round, or leave "steps" empty if there is nothing more to do.`
 }

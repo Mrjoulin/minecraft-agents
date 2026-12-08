@@ -5,6 +5,7 @@ import { MILESTONE_IDS, milestoneScenario } from '../../suite/index.js'
 export default milestoneScenario({
   id: 'm0-camp',
   phase: 'm0',
+  world: 'dry-plains',
   place: 'forest',
   kit: null,
   measure: [MILESTONE_IDS.camp],

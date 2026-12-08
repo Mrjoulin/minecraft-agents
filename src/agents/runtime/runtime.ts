@@ -28,6 +28,8 @@ interface Core {
   state: RuntimeState
   skill: (Job & { stuck: boolean }) | null
   thinking: Job | null
+  /** Counts alerts: a decision made against an older generation is stale and dropped. */
+  thinkGen: number
   idleSince: number | null
   idleReported: boolean
 }
@@ -80,7 +82,10 @@ function applyDecision(core: Core, decision: Decision): void {
       core.deps.say?.(decision.text, decision.to ?? null)
       return
     case 'wait':
-      core.state = { ...core.state, waitUntil: now + Math.max(0, decision.ms) }
+      // At least 1 ms past now: with a mind that answers instantly, a `waitUntil` equal to now
+      // (a zero or sub-resolution `ms`) would make the loop decide again as a pure microtask chain,
+      // starving the clock so simulated time never moves.
+      core.state = { ...core.state, waitUntil: now + Math.max(1, decision.ms) }
       return
     case 'done':
       core.state = { ...core.state, done: true }
@@ -91,6 +96,7 @@ function startThinking(core: Core): void {
   const { clock, mind, agent, record } = core.deps
   if (core.thinking || !wantsDecision(core.state, clock.now(), core.options.lookahead)) return
   const abort = new AbortController()
+  const generation = core.thinkGen
   const view = viewOf(core.state, agent, clock.now())
   core.state = { ...core.state, alert: null }
   const promise = withTimeout(
@@ -100,9 +106,12 @@ function startThinking(core: Core): void {
   )
     .then(
       (decision) => {
-        applyDecision(core, decision)
+        // An alert during the decision made its view stale: drop it; the loop decides again.
+        if (generation === core.thinkGen) applyDecision(core, decision)
       },
       (err: unknown) => {
+        // An abort is the runtime cancelling its own decision (an alert, the run ending), not a failure.
+        if (abort.signal.aborted) return
         record('error', { agent, where: 'mind', message: errorMessage(err) })
         core.state = { ...core.state, waitUntil: clock.now() + core.options.tickMs }
       },
@@ -172,6 +181,7 @@ export function createAgentRuntime(deps: RuntimeDeps): AgentRuntime {
     state: INITIAL_STATE,
     skill: null,
     thinking: null,
+    thinkGen: 0,
     idleSince: null,
     idleReported: false,
   }
@@ -185,6 +195,10 @@ export function createAgentRuntime(deps: RuntimeDeps): AgentRuntime {
   }
   function alert(reason: string, interrupt = true): void {
     core.state = { ...core.state, alert: reason, waitUntil: 0, done: false }
+    // A decision already in flight was made without this alert: cancel it and decide again on the
+    // new view, so the mind does not act on stale information.
+    core.thinkGen += 1
+    core.thinking?.abort.abort()
     if (interrupt) core.skill?.abort.abort()
   }
   return Object.freeze({ run, state: () => core.state, alert })

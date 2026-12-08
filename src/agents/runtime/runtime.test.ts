@@ -189,4 +189,95 @@ describe('agent runtime', () => {
     await clock.run(runtime.run(abort.signal))
     expect(events.some((e) => e.kind === 'error' && e.data['where'] === 'mind')).toBe(true)
   })
+
+  it('drops a decision made against an older view when an alert arrives mid-thought', async () => {
+    const plan = { a: { ms: 1_000 }, b: { ms: 1_000 } }
+    const { clock, events, views, runtime } = harness(plan, [act('a'), act('b')], 1_000)
+    void clock.sleep(400).then(() => {
+      runtime.alert('urgent')
+    })
+    await clock.run(runtime.run())
+    // The first decision (act a) was in flight when the alert arrived: it is dropped, so only b runs.
+    const started = events.filter((e) => e.kind === 'skill.start').map((e) => e['skill'])
+    expect(started).toEqual(['b'])
+    // The mind is asked again on the new view, which carries the alert.
+    expect(views.some((v) => v.alert === 'urgent')).toBe(true)
+    // Dropping a stale decision and cancelling it are not failures.
+    expect(events.some((e) => e.kind === 'error')).toBe(false)
+  })
+
+  it('records no error when an alert cancels a decision the mind was still making', async () => {
+    const clock = createTestClock()
+    const events: RunEvent[] = []
+    const record = (kind: EventKind, data: EventData = {}) => {
+      const event = { ...data, t: clock.now(), kind }
+      events.push(event)
+      return event
+    }
+    let calls = 0
+    // A mind like a real LLM call: the first decision hangs until its signal is aborted, then rejects.
+    const mind = {
+      decide: (_view: AgentView, signal: AbortSignal): Promise<Decision> => {
+        calls += 1
+        if (calls === 1)
+          return new Promise((_resolve, reject) => {
+            signal.addEventListener(
+              'abort',
+              () => {
+                reject(new Error('cancelled'))
+              },
+              { once: true },
+            )
+          })
+        return Promise.resolve({ kind: 'done', why: 'thought again' })
+      },
+    }
+    const runtime = createAgentRuntime({
+      agent: 'Odo',
+      mind,
+      skills: fakeSkills(clock, record, {}),
+      clock,
+      record,
+      options: { tickMs: 500 },
+    })
+    void clock.sleep(700).then(() => {
+      runtime.alert('urgent')
+    })
+    await clock.run(runtime.run())
+    expect(calls).toBeGreaterThanOrEqual(2)
+    expect(runtime.state().done).toBe(true)
+    expect(events.some((e) => e.kind === 'error')).toBe(false)
+  })
+
+  it('parks the loop on its tick for a zero-ms wait instead of spinning on microtasks', async () => {
+    const clock = createTestClock()
+    const events: RunEvent[] = []
+    const record = (kind: EventKind, data: EventData = {}) => {
+      const event = { ...data, t: clock.now(), kind }
+      events.push(event)
+      return event
+    }
+    let calls = 0
+    // A mind that answers at once: if `waitUntil` stayed equal to now, the loop would re-decide as
+    // a pure microtask chain and the clock would never move; one millisecond past now parks it.
+    const mind = {
+      decide: (): Promise<Decision> => {
+        calls += 1
+        return calls <= 3
+          ? Promise.resolve({ kind: 'wait', ms: 0, why: 'again' })
+          : Promise.resolve({ kind: 'done', why: 'finished' })
+      },
+    }
+    const runtime = createAgentRuntime({
+      agent: 'Odo',
+      mind,
+      skills: fakeSkills(clock, record, {}),
+      clock,
+      record,
+      options: { tickMs: 500 },
+    })
+    await clock.run(runtime.run())
+    expect(calls).toBe(4)
+    expect(clock.now()).toBeGreaterThan(0)
+  })
 })

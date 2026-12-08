@@ -4,8 +4,8 @@
 // change its plan. The worker thinks about what it heard at its next decision.
 import { saidTrigger } from '../../prompts/index.js'
 import { startErrand } from './errand.js'
-import { planLines, replan, statusReportOf, withStatus } from './mission-state.js'
-import { describeMission, heard, publishPlan, sendReport, usable } from './steps.js'
+import { planLines } from './mission-state.js'
+import { describeMission, heard, resume, usable } from './steps.js'
 import type { MindCore } from './types.js'
 
 /** Errands from words have no one to wait for afterwards. */
@@ -16,34 +16,24 @@ export function receiveSaid(core: MindCore, from: string, text: string): void {
   core.said = [...core.said, { from, text }].slice(-core.options.saidLimit)
 }
 
-/** The mission with its remaining steps replaced by `steps`, running again; new words reset its re-plans. */
-function resume(core: MindCore, steps: ReturnType<typeof usable>, reason: string): void {
-  const { mission, deps } = core
-  if (!mission) return
-  const revised = replan(mission, steps, reason)
-  core.mission = { ...withStatus(revised, 'running'), replans: 0 }
-  core.failure = null
-  const diff = { from: mission.version, to: revised.version, steps: revised.steps.map((s) => s.do) }
-  deps.record('plan.revision', { agent: deps.agent, document: 'worker', reason, diff })
-  publishPlan(core, core.mission)
-  sendReport(core, statusReportOf(core.mission))
-}
-
 /** Thinks about everything heard since the last decision, once, and changes the plan if it wants to. */
-export async function answerSaid(core: MindCore): Promise<void> {
+export async function answerSaid(core: MindCore, signal?: AbortSignal): Promise<void> {
   const lines = core.said
   if (lines.length === 0) return
   core.said = []
   const { deps, mission } = core
-  const reply = await core.ask({
-    mission: mission ? describeMission(mission.packet) : '(no mission right now)',
-    inventory: deps.inventory(),
-    memory: deps.memory?.lines() ?? [],
-    plan: mission ? planLines(mission) : null,
-    trigger: saidTrigger(lines),
-    lookups: [],
-    mustAnswer: false,
-  })
+  const reply = await core.ask(
+    {
+      mission: mission ? describeMission(mission.packet) : '(no mission right now)',
+      inventory: deps.inventory(),
+      memory: deps.memory?.lines() ?? [],
+      plan: mission ? planLines(mission) : null,
+      trigger: saidTrigger(lines),
+      lookups: [],
+      mustAnswer: false,
+    },
+    signal,
+  )
   heard(core, reply)
   const who = lines.map((l) => l.from).join(', ')
   deps.memory?.note('note', `heard ${who} say: ${lines.map((l) => l.text).join(' / ')}`)

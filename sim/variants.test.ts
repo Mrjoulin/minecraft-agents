@@ -15,12 +15,17 @@ describe('the variant registry', () => {
   })
 
   it('gives every other variant at least one override on a known axis', () => {
-    const axes = ['personas', 'factTools', 'commanderModel', 'workers', 'revisionLimits']
+    const axes = ['personas', 'factTools', 'commanderModel', 'workers', 'revisionLimits', 'commanderBriefing']
     for (const [id, variant] of Object.entries(VARIANTS)) {
       if (id === BASELINE_VARIANT) continue
       expect(Object.keys(variant.overrides).length, id).toBeGreaterThan(0)
       for (const axis of Object.keys(variant.overrides)) expect(axes, id).toContain(axis)
     }
+  })
+
+  it('hands the speedrun route only to the variant that names it (#172)', () => {
+    expect(overridesOf('speedrun-briefing')).toEqual({ commanderBriefing: 'speedrun-route' })
+    expect(findVariant(BASELINE_VARIANT)?.overrides.commanderBriefing).toBeUndefined()
   })
 
   it('derives one condition per variant, baseline first', () => {

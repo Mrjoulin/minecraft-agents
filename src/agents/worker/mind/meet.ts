@@ -1,11 +1,13 @@
 // Requests to meet (task A2, #128). Someone who cannot give an order from where it stands asks the
 // worker to come (a request: the worker may decline) or to stay put because they are on their way.
-// The worker answers in words, walks to the speaker as its own steps, and waits there briefly.
+// Both are requests the worker weighs itself (#177): it answers in words, walks to the speaker as its
+// own steps when it agrees to come, and stands still for a while only when it agrees to wait.
 import type { MeetRequest, PlannedStep } from '../../../contracts/index.js'
 import { distance } from '../../../runtime/index.js'
-import { meetTrigger } from '../../prompts/index.js'
+import { meetTrigger, waitTrigger } from '../../prompts/index.js'
 import type { Decision } from '../../runtime/index.js'
 import { beginStep, startErrand } from './errand.js'
+import { planLines } from './mission-state.js'
 import { describeMission, heard, usable } from './steps.js'
 import type { MindCore } from './types.js'
 
@@ -33,17 +35,58 @@ function waitForThem(core: MindCore, from: string, meet: MeetRequest): void {
   core.deps.memory?.note('note', `${from} is coming to me; I wait where I am`)
 }
 
-async function considerComing(core: MindCore, from: string, meet: MeetRequest): Promise<void> {
+/**
+ * Someone says they are coming and asks the worker to wait. That is a request, not an order (#177): the
+ * mind weighs it against what it is already doing and may decline, so a busy or blocked worker does not
+ * stand still for a hold that cannot pay off. Accepting stands it still until the speaker arrives.
+ */
+async function considerWaiting(
+  core: MindCore,
+  from: string,
+  meet: MeetRequest,
+  signal?: AbortSignal,
+): Promise<void> {
+  const { deps, mission } = core
+  const reply = await core.ask(
+    {
+      mission: mission ? describeMission(mission.packet) : '(no mission right now)',
+      inventory: deps.inventory(),
+      memory: deps.memory?.lines() ?? [],
+      plan: mission ? planLines(mission) : null,
+      trigger: waitTrigger(from, blocksAway(core, meet), meet.holdMs),
+      lookups: [],
+      mustAnswer: true,
+    },
+    signal,
+  )
+  heard(core, reply)
+  const answer = reply.answer ?? 'accept'
+  if (answer !== 'accept') {
+    deps.memory?.note('note', `${from} asked me to wait; I did not: ${reply.reason ?? answer}`)
+    return
+  }
+  waitForThem(core, from, meet)
+}
+
+async function considerComing(
+  core: MindCore,
+  from: string,
+  meet: MeetRequest,
+  signal?: AbortSignal,
+): Promise<void> {
   const { deps } = core
-  const reply = await core.ask({
-    mission: core.mission ? describeMission(core.mission.packet) : '(no mission right now)',
-    inventory: deps.inventory(),
-    memory: deps.memory?.lines() ?? [],
-    plan: null,
-    trigger: meetTrigger(from, blocksAway(core, meet)),
-    lookups: [],
-    mustAnswer: true,
-  })
+  const reply = await core.ask(
+    {
+      mission: core.mission ? describeMission(core.mission.packet) : '(no mission right now)',
+      inventory: deps.inventory(),
+      memory: deps.memory?.lines() ?? [],
+      plan: null,
+      trigger: meetTrigger(from, blocksAway(core, meet)),
+      lookups: [],
+      mustAnswer: true,
+    },
+    signal,
+  )
   heard(core, reply)
   const answer = reply.answer ?? 'accept'
   if (answer !== 'accept') {
@@ -58,13 +101,13 @@ async function considerComing(core: MindCore, from: string, meet: MeetRequest): 
   core.errand = steps.length > 0 ? startErrand(from, steps, meet.holdMs) : null
 }
 
-/** Answers every request to meet that has arrived; asking the mind is needed only for `come_to_me`. */
-export async function answerMeets(core: MindCore): Promise<void> {
+/** Answers every request to meet that has arrived; both kinds go to the mind, which may decline either. */
+export async function answerMeets(core: MindCore, signal?: AbortSignal): Promise<void> {
   const requests = core.meets
   core.meets = []
   for (const { from, meet } of requests) {
-    if (meet.kind === 'wait_for_me') waitForThem(core, from, meet)
-    else await considerComing(core, from, meet)
+    if (meet.kind === 'wait_for_me') await considerWaiting(core, from, meet, signal)
+    else await considerComing(core, from, meet, signal)
   }
 }
 

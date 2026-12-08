@@ -7,6 +7,7 @@ import type { EventData, EventKind } from '../contracts/index.js'
 import { createLlmClient, type LlmSettings, type StubPolicy } from './client.js'
 import { openCassette } from './cassette.js'
 import { parseJsonBody, parseJsonReply } from './parse-json.js'
+import { LlmCancelledError } from './transport.js'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -139,6 +140,57 @@ describe('live mode', () => {
     const tokens = setup([reply('{"a": 1}')], { maxTokens: 10 })
     await tokens.client.askJson(ask)
     await expect(tokens.client.askJson(ask)).rejects.toThrow(/token budget/)
+  })
+})
+
+describe('cancellation', () => {
+  /** A fetch that hangs until the (combined) request signal aborts, like a real in-flight request. */
+  function hangingFetch() {
+    return vi.fn<typeof globalThis.fetch>((_url, init) => {
+      const signal = init?.signal
+      if (signal?.aborted) return Promise.reject(new Error('aborted'))
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener(
+          'abort',
+          () => {
+            reject(new Error('aborted'))
+          },
+          { once: true },
+        )
+      })
+    })
+  }
+
+  it('cancels an in-flight call when the signal aborts: no retry, no error recorded', async () => {
+    const abort = new AbortController()
+    const events: { kind: EventKind; data?: EventData }[] = []
+    const record = (kind: EventKind, data?: EventData) => {
+      events.push({ kind, data })
+      return { t: 0, kind, ...data }
+    }
+    const fetch = hangingFetch()
+    const client = createLlmClient({ settings: { ...base, cassette: tempCassette() }, record, clock, fetch })
+    const pending = client.askJson({ ...ask, signal: abort.signal })
+    abort.abort()
+    await expect(pending).rejects.toBeInstanceOf(LlmCancelledError)
+    // A cancelled call is not retried and not counted as a failure.
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(events.some((e) => e.kind === 'error')).toBe(false)
+  })
+
+  it('cancels at once when the signal is already aborted before the call starts', async () => {
+    const abort = new AbortController()
+    abort.abort()
+    const events: { kind: EventKind; data?: EventData }[] = []
+    const record = (kind: EventKind, data?: EventData) => {
+      events.push({ kind, data })
+      return { t: 0, kind, ...data }
+    }
+    const fetch = hangingFetch()
+    const client = createLlmClient({ settings: { ...base, cassette: tempCassette() }, record, clock, fetch })
+    await expect(client.askJson({ ...ask, signal: abort.signal })).rejects.toBeInstanceOf(LlmCancelledError)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(events.some((e) => e.kind === 'error')).toBe(false)
   })
 })
 

@@ -3,6 +3,7 @@ import { createBeliefTracker } from '../../src/agents/index.js'
 import { WorkerMindReplySchema, type Body } from '../../src/contracts/index.js'
 import { position, type Position } from '../../src/runtime/index.js'
 import { teamStubPolicy } from '../stubs/index.js'
+import { briefingLines } from './briefings.js'
 import { campAt } from './commander-part.js'
 import { perceive, perceivingRecord } from './perception.js'
 import { pickPersonas } from './personas.js'
@@ -60,6 +61,15 @@ describe('variant setup helpers', () => {
     expect(lines).toHaveLength(2)
     expect(lines[0]).toMatch(/^Bram has the hidden trait ".*" and the hidden motive ".*"\.$/)
     expect(personaTruthLines(new Map([['Bram', null]]))).toEqual([])
+  })
+
+  it('hands the speedrun route to the briefing variant and nothing to the baseline (#172)', () => {
+    const route = briefingLines('speedrun-route')
+    expect(route.length).toBeGreaterThan(0)
+    expect(route.join(' ')).toMatch(/portal/i)
+    expect(route.join(' ')).toMatch(/piglin/i)
+    expect(briefingLines(undefined)).toEqual([])
+    expect(briefingLines('none')).toEqual([])
   })
 })
 
