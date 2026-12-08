@@ -176,8 +176,8 @@ function bodyFor(
     lastPathError,
     goNear: (position, range, timeoutMs) =>
       runLegacy(prototype.goNear, { position, range, timeoutMs }, false),
-    approachPlayer: (name, range, timeoutMs) =>
-      runLegacy(prototype.approachPlayer, { name, range, timeoutMs }, false),
+    approachPlayer: (name, range, timeoutMs, near) =>
+      runLegacy(prototype.approachPlayer, { name, range, timeoutMs, near }, false),
     followEntity: (entity, ms) => runLegacy(prototype.followEntity, { id: entity.id, ms }, undefined),
     // While a reflex runs it owns the pathfinder: a background goal set now would cancel its flight.
     holdNear: (pos, range) => {

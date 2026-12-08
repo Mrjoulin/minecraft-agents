@@ -29,6 +29,23 @@ export const MissionPacketSchema = z.object({
   standing: z.boolean().default(false),
 })
 
+export const MEET_KINDS = ['come_to_me', 'wait_for_me'] as const
+
+/** The longest and shortest wait a meeting request may ask for, in ms. */
+export const HOLD_RANGE_MS = { min: 1_000, max: 60_000 } as const
+export const DEFAULT_HOLD_MS = 20_000
+
+/**
+ * A request, never an order, to meet in person. `come_to_me`: walk to `at`, where the speaker waits.
+ * `wait_for_me`: stay where you are, the speaker is on its way. `at` is where the speaker stands.
+ */
+export const MeetRequestSchema = z.object({
+  kind: z.enum(MEET_KINDS),
+  at: z.object({ x: z.number(), y: z.number(), z: z.number() }),
+  /** How long the addressee is asked to wait for the speaker, in ms. */
+  holdMs: z.number().int().min(HOLD_RANGE_MS.min).max(HOLD_RANGE_MS.max).default(DEFAULT_HOLD_MS),
+})
+
 export const MISSION_ANSWERS = ['accept', 'negotiate', 'refuse'] as const
 
 export const MissionResponseSchema = z
@@ -39,6 +56,8 @@ export const MissionResponseSchema = z
   })
   .refine((r) => r.answer === 'accept' || r.reason !== null, { error: 'negotiate and refuse need a reason' })
 
+export type MeetRequest = z.infer<typeof MeetRequestSchema>
+export type MeetKind = (typeof MEET_KINDS)[number]
 export type Rendezvous = z.infer<typeof RendezvousSchema>
 export type Reward = z.infer<typeof RewardSchema>
 export type MissionPacket = z.infer<typeof MissionPacketSchema>

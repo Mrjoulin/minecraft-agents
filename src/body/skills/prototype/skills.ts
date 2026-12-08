@@ -80,11 +80,19 @@ function registerMovement(registry: Registry, travel: typeof goNear) {
     }),
     approachPlayer: register(registry, {
       name: 'approach_player',
-      description: 'Walk to within range of a visible player',
-      args: z.object({ name: z.string(), range: z.number().optional(), timeoutMs: TimeoutSchema }),
+      description:
+        'Walk to within range of a player and follow them while they move. A player out of sight is looked for at `near`, a position (where they were last seen or said they were)',
+      args: z.object({
+        name: z.string(),
+        range: z.number().optional(),
+        timeoutMs: TimeoutSchema,
+        near: PositionSchema.optional(),
+      }),
       estimate: (_, { timeoutMs }) => ({ seconds: (timeoutMs ?? APPROACH_TIMEOUT_MS) / MS_PER_SECOND }),
-      perform: (ctx, { name, range, timeoutMs }) => approachPlayer(ctx, name, range, timeoutMs),
-      failure: (reached) => (reached ? undefined : failed('NO_PATH', 'Could not reach player', 0)),
+      perform: (ctx, { name, range, timeoutMs, near }) =>
+        approachPlayer(ctx, name, { range, ms: timeoutMs, near }),
+      failure: (reached) =>
+        reached ? undefined : failed('NO_PATH', 'Could not reach player (out of sight or too far)', 0),
     }),
     followEntity: register(registry, {
       name: 'follow_entity',

@@ -42,6 +42,11 @@ export interface AgentRuntime {
   /** Runs until the mind is done and the queue is empty, or until `signal` aborts. */
   run(signal?: AbortSignal): Promise<RuntimeSummary>
   state(): RuntimeState
+  /**
+   * Wakes the mind with `reason` as an alert, ending any wait. With `interrupt` the running skill is
+   * cancelled too (its outcome is a `CANCELLED` failure), so an urgent event is not stuck behind it.
+   */
+  alert(reason: string, interrupt?: boolean): void
 }
 
 function startSkill(core: Core): void {
@@ -178,5 +183,9 @@ export function createAgentRuntime(deps: RuntimeDeps): AgentRuntime {
     await core.skill?.promise
     return { startedAt, endedAt: deps.clock.now(), state: core.state }
   }
-  return Object.freeze({ run, state: () => core.state })
+  function alert(reason: string, interrupt = true): void {
+    core.state = { ...core.state, alert: reason, waitUntil: 0, done: false }
+    if (interrupt) core.skill?.abort.abort()
+  }
+  return Object.freeze({ run, state: () => core.state, alert })
 }

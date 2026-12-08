@@ -12,6 +12,7 @@ import {
   workerPlanOf,
   type MissionState,
 } from './mission-state.js'
+import { settleStep } from './errand.js'
 import { PlanRejectedError } from './step-check.js'
 import type { MindCore } from './types.js'
 
@@ -22,43 +23,57 @@ interface Failure {
   readonly code: string
 }
 
-function describeMission(packet: MissionPacket): string {
+export function describeMission(packet: MissionPacket): string {
   const { task } = packet
   const constraints = packet.constraints.length > 0 ? ` Constraints: ${packet.constraints.join('; ')}.` : ''
   return `${task.objective} (task ${task.id}; done when ${JSON.stringify(task.doneWhen)}; report to ${packet.reportTo}).${constraints}`
 }
 
-function publishPlan(core: MindCore, mission: MissionState): void {
+export function publishPlan(core: MindCore, mission: MissionState): void {
   const at = `${Math.round(core.deps.clock.now() / 1000)} s`
   core.deps.record('plan.worker', { agent: core.deps.agent, plan: workerPlanOf(mission, at) })
 }
 
-function heard(core: MindCore, reply: WorkerMindReply): void {
+export function heard(core: MindCore, reply: WorkerMindReply): void {
   if (reply.thought) core.deps.record('thought', { agent: core.deps.agent, text: reply.thought })
   if (reply.say) core.says.push(reply.say)
 }
 
 /** The steps the body can run; unknown skills are dropped and remembered. */
-function usable(core: MindCore, steps: readonly PlannedStep[]): readonly PlannedStep[] {
+export function usable(core: MindCore, steps: readonly PlannedStep[]): readonly PlannedStep[] {
   const { skills, memory } = core.deps
   for (const s of steps) if (!skills.has(s.skill)) memory?.note('note', `I have no skill called ${s.skill}`)
   return steps.filter((s) => skills.has(s.skill))
 }
 
+interface SendOptions {
+  readonly alarm?: boolean
+  /** Defaults to whoever the mission names. */
+  readonly to?: string
+  /** How many times this report went unheard before. */
+  readonly tries?: number
+}
+
 /**
  * Reports to whoever the mission names. A report nobody heard (the commander out of talk range) is kept
- * with its addressee and sent again on later decisions, even after the mission is over.
+ * with its addressee and sent again, a little later each time, even after the mission is over.
  */
-function sendReport(
+export function sendReport(
   core: MindCore,
   report: StatusReport,
-  alarm = false,
-  to = core.mission?.packet.reportTo,
+  { alarm = false, to = core.mission?.packet.reportTo, tries = 0 }: SendOptions = {},
 ): void {
   if (!to) return
   const sent = core.deps.missions.report(core.deps.agent, to, report, { alarm })
   if (sent.ok) core.deps.record('plan.report', { agent: core.deps.agent, to, report })
-  core.pendingReport = sent.ok ? null : { report, alarm, to }
+  const { reportRetryMs, reportRetryMaxMs } = core.options
+  const retryAt = core.deps.clock.now() + retryDelay(tries + 1, reportRetryMs, reportRetryMaxMs)
+  core.pendingReport = sent.ok ? null : { report, alarm, to, tries: tries + 1, retryAt }
+}
+
+/** Pure: the wait before the next try of a report nobody heard; it doubles up to `maxMs`. */
+export function retryDelay(tries: number, baseMs: number, maxMs: number): number {
+  return Math.min(maxMs, baseMs * 2 ** Math.max(0, tries - 1))
 }
 
 /** Escalation: the worker cannot go on and tells the commander what it needs. */
@@ -66,8 +81,19 @@ function block(core: MindCore, reason: string, alarm: boolean): void {
   if (!core.mission) return
   core.mission = withStatus(core.mission, 'blocked', [reason])
   publishPlan(core, core.mission)
-  sendReport(core, statusReportOf(core.mission, [reason]), alarm)
+  sendReport(core, statusReportOf(core.mission, [reason]), { alarm })
   core.deps.memory?.note('mission', `blocked: ${reason}`)
+}
+
+/** Takes in how the errand step the worker started last ended; a failed errand is dropped, not re-planned. */
+function absorbErrand(core: MindCore, last: NonNullable<AgentView['last']>): void {
+  const errand = core.errand
+  if (!errand) return
+  const { result } = last
+  core.errand = settleStep(errand, result.ok)
+  if (result.ok && !core.errand) core.holdUntil = core.deps.clock.now() + errand.holdMs
+  const note = result.ok ? `${last.skill} worked` : `${last.skill} failed: ${result.detail}`
+  core.deps.memory?.note(result.ok ? 'skill' : 'failure', `going to ${errand.from}: ${note}`)
 }
 
 /** Takes in how the step the worker started last ended. */
@@ -75,10 +101,20 @@ export function absorb(core: MindCore, view: AgentView): void {
   const last = view.last
   if (!last || last === core.seenOutcome) return
   core.seenOutcome = last
+  const interrupted = core.interrupted
+  core.interrupted = false
+  if (core.errand?.running) {
+    absorbErrand(core, last)
+    return
+  }
   const i = core.runningStep
   if (!core.mission || i < 0) return
   core.runningStep = -1
   const { memory } = core.deps
+  if (!last.result.ok && last.result.code === 'CANCELLED' && interrupted) {
+    core.mission = markStep(core.mission, i, 'todo')
+    return
+  }
   if (last.result.ok) {
     core.mission = markStep(core.mission, i, 'done')
     core.stepsSinceReport += 1
@@ -93,6 +129,10 @@ export function absorb(core: MindCore, view: AgentView): void {
 export function collectMissions(core: MindCore): void {
   for (const d of core.deps.missions.take(core.deps.agent)) {
     if (d.type === 'mission') core.waiting.push(d.packet)
+    if (d.type === 'meet') {
+      core.meets.push({ from: d.from, meet: d.meet })
+      core.interrupted = core.interrupted || core.runningStep >= 0
+    }
     if (d.type === 'rendezvous') {
       core.deps.memory?.note('note', `${d.from}: meet at ${d.rendezvous.place} at ${d.rendezvous.at}`)
     }
@@ -219,5 +259,6 @@ export async function next(core: MindCore): Promise<Decision> {
 
 export function flushReport(core: MindCore): void {
   const pending = core.pendingReport
-  if (pending) sendReport(core, pending.report, pending.alarm, pending.to)
+  if (!pending || core.deps.clock.now() < pending.retryAt) return
+  sendReport(core, pending.report, pending)
 }

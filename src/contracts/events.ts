@@ -36,6 +36,8 @@ export const EVENT_KINDS = [
   'mission.done',
   'mission.failed',
   'briefing',
+  'meet.request',
+  'order.failed',
   // plans (docs/dragon/03-planning-and-status.md §3.7)
   'plan.strategy',
   'plan.task',

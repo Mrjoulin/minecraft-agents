@@ -52,7 +52,8 @@ export interface Body {
   lastPathError(): string
 
   goNear(pos: Position, range?: number, timeoutMs?: number): Promise<boolean>
-  approachPlayer(name: string, range?: number, timeoutMs?: number): Promise<boolean>
+  /** Follows a moving player until within `range`; a player out of sight is looked for at `near` first. */
+  approachPlayer(name: string, range?: number, timeoutMs?: number, near?: Position): Promise<boolean>
   followEntity(entity: EntityRef, ms: number): Promise<void>
   /** Keeps walking towards `pos` in the background until another movement replaces it. */
   holdNear(pos: Position, range: number): void

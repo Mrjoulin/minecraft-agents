@@ -71,6 +71,10 @@ describe('createSpeechBus', () => {
     expect(heard).toEqual(['C'])
   })
 
+  it('tells how close an order has to be', () => {
+    expect(createSpeechBus({ radii, orderRadius: 6, clock }).orderRadius).toBe(6)
+  })
+
   it('rejects speakers without a position', () => {
     const bus = createSpeechBus({ radii, orderRadius: 6, clock })
     expect(() => bus.say('Nobody', 'hi')).toThrow(/not registered/)

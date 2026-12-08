@@ -1,6 +1,11 @@
 import { z } from 'zod'
 import type { Position } from '../runtime/index.js'
-import { MissionPacketSchema, MissionResponseSchema, RendezvousSchema } from './missions.js'
+import {
+  MeetRequestSchema,
+  MissionPacketSchema,
+  MissionResponseSchema,
+  RendezvousSchema,
+} from './missions.js'
 import { StatusReportSchema } from './plans.js'
 
 export const VOLUMES = ['whisper', 'talk', 'shout'] as const
@@ -19,6 +24,7 @@ export const SpeechPayloadSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('answer'), response: MissionResponseSchema }),
   z.object({ type: z.literal('report'), report: StatusReportSchema, alarm: z.boolean() }),
   z.object({ type: z.literal('rendezvous'), rendezvous: RendezvousSchema }),
+  z.object({ type: z.literal('meet'), meet: MeetRequestSchema }),
 ])
 
 export type SpeechPayload = z.infer<typeof SpeechPayloadSchema>
@@ -51,4 +57,6 @@ export interface SpeechBus {
   say(speaker: string, text: string, options?: SayOptions): SpeechMessage
   /** True when `a` stands close enough to `b` to give an order in person. */
   canOrder(a: string, b: string): boolean
+  /** How close two agents must stand for an order to count, in blocks. */
+  readonly orderRadius: number
 }
