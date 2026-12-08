@@ -14,7 +14,8 @@ function startSeconds(ms: number | null): string {
 }
 
 function label(job: JobRecord): string {
-  return `${job.scenario} ${job.variant}${job.seed === null ? '' : ` seed=${job.seed}`}`
+  const world = job.world === null ? '' : ` world=${job.world}`
+  return `${job.scenario} ${job.variant}${world}${job.seed === null ? '' : ` seed=${job.seed}`}`
 }
 
 /** `[2/6] job-002 craft-planks baseline seed=2: passed in 41s (success predicate)`. */
@@ -35,11 +36,23 @@ function row(cells: readonly string[], widths: readonly number[]): string {
 
 /** The final table: scenario, variant, seed, status, game minutes, wall time, server start time and memory. */
 export function formatSummary(batch: BatchFile): string {
-  const header = ['job', 'scenario', 'variant', 'seed', 'status', 'game min', 'wall', 'start', 'server MB']
+  const header = [
+    'job',
+    'scenario',
+    'variant',
+    'world',
+    'seed',
+    'status',
+    'game min',
+    'wall',
+    'start',
+    'server MB',
+  ]
   const body = batch.jobs.map((j) => [
     j.id,
     j.scenario,
     j.variant,
+    j.world ?? '-',
     j.seed === null ? '-' : String(j.seed),
     j.status,
     j.gameMinutes === null ? '-' : j.gameMinutes.toFixed(MINUTE_DECIMALS),

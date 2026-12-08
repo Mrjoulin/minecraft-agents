@@ -61,6 +61,7 @@ async function execute(spec: JobSpec, deps: JobDeps, ports: RunPorts): Promise<E
     scenario: spec.scenario,
     variant: spec.variant,
     seed: spec.seed,
+    world: spec.worldOverride,
     ports,
     paths: deps.paths,
     mcVersion: deps.mcVersion,

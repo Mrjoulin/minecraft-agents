@@ -10,12 +10,14 @@ import {
   type Scenario,
 } from '../../src/contracts/index.js'
 import type { RunEnd } from './end-state.js'
+import type { WorldRef } from './types.js'
 
 export interface ResultInputs {
   readonly runId: string
   readonly scenario: Pick<Scenario, 'id' | 'kind'>
   readonly variant: string
   readonly seed: number | null
+  readonly world: WorldRef
   readonly end: RunEnd
   readonly startedAtMs: number
   readonly endedAtMs: number
@@ -34,6 +36,8 @@ export function buildResult(i: ResultInputs): RunResult {
     kind: i.scenario.kind,
     variant: i.variant,
     seed: i.seed,
+    world: i.world.id,
+    worldSeed: i.world.seed,
     status: i.end.status,
     reason: i.end.reason,
     startedAt: new Date(i.startedAtMs).toISOString(),

@@ -106,6 +106,8 @@ export const EVENT_PAYLOADS = {
     scenarioKind: z.enum(['milestone', 'task', 'skill']),
     variant: z.string().min(1),
     seed: z.number().int().nullable(),
+    /** World template the run starts in (the `--world` choice or the scenario's own); older logs have none. */
+    world: z.string().min(1).nullable().default(null),
   }),
   'run.end': z.object({ runId: z.string().min(1), status: z.enum(RUN_STATUSES), reason: z.string() }),
 } as const satisfies Partial<Record<EventKind, z.ZodType>>

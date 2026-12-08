@@ -24,7 +24,10 @@ const ARENA_ENTRY_COLUMNS = [
   [ARENA_ENTRY_RADIUS, 0],
 ] as const
 
+// The bridging step expects a stretch of air west of the arrival platform, as in `local`; in generated worlds the
+// End island can reach the platform (pool-1: end stone at 97, 49, 0), so the scenario stays in its own world.
 export default skillScenario({
+  fixedWorld: true,
   id: 'dragon-from-end-arrival',
   phase: 'm8',
   skills: ['go_to', 'bridge', 'destroy_crystal', 'fight_dragon'],

@@ -8,6 +8,8 @@ export const USAGE = `Usage: npm run sim -- run <scenario id or path> [options]
 Options:
   --variant <name>      label stored in the result (default: baseline)
   --seed <n>            seed stored in the result
+  --world <id>          start in this world template instead of the scenario's own (sim/worlds/<id>.json);
+                        every place the scenario names must exist there
   --port <n>            game port of the run's server (default: ${DEFAULT_PORTS.game})
   --rcon-port <n>       RCON port of the run's server (default: ${DEFAULT_PORTS.rcon})
   --flavour <name>      server to run on: ${SERVER_FLAVOURS.join(' or ')} (default: MC_SERVER_FLAVOUR, else vanilla)
@@ -20,6 +22,8 @@ export interface RunArgs {
   readonly scenario: string
   readonly variant: string | undefined
   readonly seed: number | null
+  /** Null means the scenario's own world. */
+  readonly world: string | null
   readonly ports: { readonly game: number; readonly rcon: number }
   /** Null means "MC_SERVER_FLAVOUR". */
   readonly flavour: ServerFlavour | null
@@ -48,6 +52,7 @@ interface Draft {
   scenario: string | null
   variant: string | undefined
   seed: number | null
+  world: string | null
   game: number
   rcon: number
   flavour: ServerFlavour | null
@@ -72,6 +77,10 @@ function applyFlag(draft: Draft, flag: string, value: string | undefined): strin
       return 2
     case '--seed':
       return number(0, Number.MAX_SAFE_INTEGER, (n) => (draft.seed = n))
+    case '--world':
+      if (!value) return '--world needs a world id'
+      draft.world = value
+      return 2
     case '--port':
       return number(1, MAX_PORT, (n) => (draft.game = n))
     case '--rcon-port':
@@ -112,6 +121,7 @@ export function parseRunArgs(argv: readonly string[]): ParsedArgs {
     scenario: null,
     variant: undefined,
     seed: null,
+    world: null,
     game: DEFAULT_PORTS.game,
     rcon: DEFAULT_PORTS.rcon,
     flavour: null,
@@ -140,6 +150,7 @@ export function parseRunArgs(argv: readonly string[]): ParsedArgs {
       scenario: draft.scenario,
       variant: draft.variant,
       seed: draft.seed,
+      world: draft.world,
       ports: { game: draft.game, rcon: draft.rcon },
       flavour: draft.flavour,
       llm: draft.llm,

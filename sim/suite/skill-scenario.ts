@@ -3,6 +3,7 @@
 // scenario shares (the world template, an LLM-free team, explicit difficulty and rules) and the tags that
 // suites and reports filter on.
 import { defineScenario, type Scenario, type ScenarioPredicate } from '../../src/contracts/index.js'
+import { FIXED_WORLD_TAG } from '../runner/index.js'
 import { worldRules, type WorldRules } from './setup.js'
 
 /** Quiet world by default: no natural mobs, no day or night changes, so only what the scenario sets up acts. */
@@ -23,6 +24,11 @@ export interface SkillScenarioSpec {
   readonly timeoutMinutes: number
   /** Suites besides `skills`, such as `smoke` or `nightly`. */
   readonly suites?: readonly string[]
+  /**
+   * True when the scenario hard-codes coordinates of `local`, so `--worlds` must never move it to another
+   * world (the tag `world:fixed`). Scenarios that only name places such as `camp` leave it off.
+   */
+  readonly fixedWorld?: boolean
 }
 
 const anyDeath: ScenarioPredicate = ({ team }) => team.deaths > 0
@@ -40,6 +46,7 @@ export function skillScenario(spec: SkillScenarioSpec): Scenario {
       ...spec.skills.map((s) => `skill:${s}`),
       'suite:skills',
       ...(spec.suites ?? []).map((s) => `suite:${s}`),
+      ...(spec.fixedWorld ? [FIXED_WORLD_TAG] : []),
     ],
     success: spec.success,
     fail: spec.fail ?? anyDeath,

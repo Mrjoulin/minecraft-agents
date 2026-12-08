@@ -83,6 +83,8 @@ function queuedRecord(spec: JobSpec): JobRecord {
     scenario: spec.scenario.scenario.id,
     variant: spec.variant,
     seed: spec.seed,
+    world: spec.world,
+    worldSeed: spec.worldSeed,
     status: 'queued',
     reason: null,
     runId: null,

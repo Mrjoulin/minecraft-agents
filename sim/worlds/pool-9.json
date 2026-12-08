@@ -1,0 +1,113 @@
+{
+  "folder": "worlds/pool-9",
+  "seed": "8363883376303312479",
+  "tags": ["pool:good"],
+  "stats": {
+    "stronghold": 1506,
+    "village": 80,
+    "ruined-portal": 0,
+    "fortress": 328,
+    "bastion": 311,
+    "forest": 12
+  },
+  "mcVersion": "1.21.4",
+  "generatedAt": "2026-12-08T13:19:30.524Z",
+  "places": {
+    "stronghold": {
+      "x": 1472,
+      "z": 320,
+      "dimension": "overworld"
+    },
+    "village": {
+      "x": 0,
+      "z": 80,
+      "dimension": "overworld"
+    },
+    "ruined-portal": {
+      "x": 0,
+      "z": 0,
+      "dimension": "overworld"
+    },
+    "fortress": {
+      "x": -240,
+      "z": -224,
+      "dimension": "the_nether"
+    },
+    "bastion": {
+      "x": 256,
+      "z": 176,
+      "dimension": "the_nether"
+    },
+    "spawn": {
+      "x": 0,
+      "z": 0,
+      "dimension": "overworld"
+    },
+    "camp": {
+      "x": 0,
+      "z": 0,
+      "dimension": "overworld"
+    },
+    "forest": {
+      "x": -12,
+      "z": 0,
+      "dimension": "overworld"
+    },
+    "nether-entry": {
+      "x": 0,
+      "z": 0,
+      "y": 36,
+      "dimension": "the_nether"
+    },
+    "end-arrival": {
+      "x": 100,
+      "z": 0,
+      "y": 49,
+      "dimension": "the_end"
+    }
+  },
+  "pregen": [
+    {
+      "x": 1472,
+      "z": 320,
+      "radiusChunks": 4,
+      "dimension": "overworld"
+    },
+    {
+      "x": -240,
+      "z": -224,
+      "radiusChunks": 4,
+      "dimension": "the_nether"
+    },
+    {
+      "x": 256,
+      "z": 176,
+      "radiusChunks": 4,
+      "dimension": "the_nether"
+    },
+    {
+      "x": 0,
+      "z": 80,
+      "radiusChunks": 4,
+      "dimension": "overworld"
+    },
+    {
+      "x": 0,
+      "z": 0,
+      "radiusChunks": 4,
+      "dimension": "overworld"
+    },
+    {
+      "x": -12,
+      "z": 0,
+      "radiusChunks": 4,
+      "dimension": "overworld"
+    },
+    {
+      "x": 0,
+      "z": 0,
+      "radiusChunks": 4,
+      "dimension": "the_nether"
+    }
+  ]
+}

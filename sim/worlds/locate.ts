@@ -1,14 +1,7 @@
 // /locate replies and commands for the structures a world template records: stronghold, fortress,
-// bastion and the nearest village (any biome type).
+// bastion, the nearest village (any biome type) and the nearest ruined portal.
 import type { Dimension } from './manifest.js'
-
-export const VILLAGE_STRUCTURES = [
-  'village_plains',
-  'village_desert',
-  'village_savanna',
-  'village_snowy',
-  'village_taiga',
-] as const
+import type { Point2 } from './place-rules.js'
 
 export interface LocatedPosition {
   readonly x: number
@@ -19,18 +12,47 @@ export interface LocatedPosition {
 
 export interface StructureQuery {
   readonly place: string
-  readonly structure: string
+  /**
+   * Structure ids without namespace; the nearest one found is the place. Villages come as one id per biome
+   * type: `locate structure #minecraft:village` was seen returning a village 454 blocks away when a plains
+   * village stood 182 blocks away, so each type is asked on its own.
+   */
+  readonly structures: readonly string[]
   readonly dimension: Dimension
+  /** Recorded in manifests of built worlds; a screening needs only the required ones. */
+  readonly required: boolean
 }
 
-/** Structures recorded in every template; villages are queried per biome and reduced to one place. */
-export const STRUCTURE_QUERIES: readonly StructureQuery[] = Object.freeze([
-  { place: 'stronghold', structure: 'stronghold', dimension: 'overworld' },
-  { place: 'fortress', structure: 'fortress', dimension: 'the_nether' },
-  { place: 'bastion', structure: 'bastion_remnant', dimension: 'the_nether' },
+const VILLAGE_TYPES: readonly string[] = Object.freeze([
+  'village_plains',
+  'village_desert',
+  'village_savanna',
+  'village_snowy',
+  'village_taiga',
 ])
 
-const LOCATE_PATTERN = /at \[(-?\d+), ~, (-?\d+)\](?: \((\d+) blocks? away\))?/
+const RUINED_PORTAL_TYPES: readonly string[] = Object.freeze([
+  'ruined_portal',
+  'ruined_portal_desert',
+  'ruined_portal_jungle',
+  'ruined_portal_mountain',
+  'ruined_portal_ocean',
+  'ruined_portal_swamp',
+])
+
+/** Structures recorded in every template and screened for. Nether ones are searched from the portal exit under spawn. */
+export const STRUCTURE_QUERIES: readonly StructureQuery[] = Object.freeze([
+  { place: 'stronghold', structures: ['stronghold'], dimension: 'overworld', required: true },
+  { place: 'village', structures: VILLAGE_TYPES, dimension: 'overworld', required: true },
+  { place: 'ruined-portal', structures: RUINED_PORTAL_TYPES, dimension: 'overworld', required: false },
+  { place: 'fortress', structures: ['fortress'], dimension: 'the_nether', required: true },
+  { place: 'bastion', structures: ['bastion_remnant'], dimension: 'the_nether', required: true },
+])
+
+/** Structures answer `[x, ~, z]`; biomes answer `[x, y, z]`. */
+const LOCATE_PATTERN = /at \[(-?\d+), (?:~|-?\d+), (-?\d+)\](?: \((\d+) blocks? away\))?/
+/** y of the search origin in the Nether; /locate ignores it, but `positioned` wants three coordinates. */
+const SEARCH_ORIGIN_Y = 64
 
 /** `The nearest minecraft:stronghold is at [1712, ~, 768] (1905 blocks away)` → x, z, distance. */
 export function parseLocate(reply: string): LocatedPosition | null {
@@ -43,24 +65,17 @@ export function parseLocate(reply: string): LocatedPosition | null {
   }
 }
 
-/** Queries in the structure's dimension, because /locate only searches where the command runs. */
-export function locateCommand(structure: string, dimension: Dimension): string {
-  const command = `locate structure minecraft:${structure}`
-  return dimension === 'overworld' ? command : `execute in minecraft:${dimension} run ${command}`
+function structureId(structure: string): string {
+  return structure.startsWith('#') ? `#minecraft:${structure.slice(1)}` : `minecraft:${structure}`
 }
 
-/** The candidate closest to the command source; uses the reply distance or the origin when absent. */
-export function nearestByDistance<T extends { readonly located: LocatedPosition }>(
-  candidates: readonly T[],
-): T | null {
-  let nearest: T | null = null
-  let nearestDistance = Number.POSITIVE_INFINITY
-  for (const candidate of candidates) {
-    const distance = candidate.located.distanceBlocks ?? Math.hypot(candidate.located.x, candidate.located.z)
-    if (distance < nearestDistance) {
-      nearest = candidate
-      nearestDistance = distance
-    }
-  }
-  return nearest
+/**
+ * Queries in the structure's dimension, because /locate only searches where the command runs. With an
+ * `origin` the search starts there (the same x and z in that dimension) instead of at the world spawn.
+ */
+export function locateCommand(structure: string, dimension: Dimension, origin?: Point2): string {
+  const command = `locate structure ${structureId(structure)}`
+  const from = origin ? ` positioned ${origin.x} ${SEARCH_ORIGIN_Y} ${origin.z}` : ''
+  if (dimension === 'overworld' && !origin) return command
+  return `execute in minecraft:${dimension}${from} run ${command}`
 }

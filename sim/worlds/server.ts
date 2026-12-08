@@ -18,7 +18,8 @@ const MAX_HEAP_MB = 2048
 export interface WorldServerOptions {
   readonly serverDir: string
   readonly jarPath: string
-  readonly seed: number
+  /** Decimal text: Minecraft seeds are 64-bit and overflow JS numbers. */
+  readonly seed: string
   readonly gamePort: number
   readonly rconPort: number
 }
@@ -31,7 +32,8 @@ export interface WorldServer {
 }
 
 export interface ServerPropertiesOptions {
-  readonly seed: number
+  /** Decimal text: Minecraft seeds are 64-bit and overflow JS numbers. */
+  readonly seed: string
   readonly gamePort: number
   readonly rconPort: number
   readonly rconPassword: string

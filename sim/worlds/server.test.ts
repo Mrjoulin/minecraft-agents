@@ -16,7 +16,7 @@ function asRecord(properties: string): Record<string, string> {
 describe('renderServerProperties', () => {
   const parsed = asRecord(
     renderServerProperties({
-      seed: 42,
+      seed: '42',
       gamePort: 25577,
       rconPort: 25578,
       rconPassword: 'not-a-real-password',

@@ -9,6 +9,7 @@ const FOUND_WITHIN = 64
 const NETHER_RULES = { mobs: true, daylightCycle: false, time: 'day' } as const
 
 export default skillScenario({
+  fixedWorld: true,
   id: 'find-fortress',
   phase: 'm5',
   skills: ['find_fortress'],

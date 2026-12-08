@@ -28,6 +28,10 @@ export const RunResultSchema = z.object({
   kind: z.enum(['milestone', 'task', 'skill']),
   variant: z.string().min(1).default('baseline'),
   seed: z.number().int().nullable().default(null),
+  /** Id of the world template the run started in (`sim/worlds/<id>.json`); null in results written before worlds were recorded. */
+  world: z.string().min(1).nullable().default(null),
+  /** Minecraft seed of that world as decimal text; null for hand-made worlds and checkpoint starts. */
+  worldSeed: z.string().nullable().default(null),
   status: z.enum(RUN_STATUSES),
   /** Why the run ended, in a few words ("success predicate", "fail predicate", "timeout", an error). */
   reason: z.string(),

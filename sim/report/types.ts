@@ -64,6 +64,8 @@ export interface RunMetrics {
   readonly runId: string
   readonly scenario: string
   readonly variant: string
+  /** World template id; `unknown` for runs logged before worlds were recorded. */
+  readonly world: string
   readonly status: string
   /** Passed with no Game Master assist. */
   readonly success: boolean

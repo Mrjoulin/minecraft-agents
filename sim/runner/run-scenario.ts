@@ -32,6 +32,7 @@ const failed = (reason: string): Outcome => ({ end: errorEnd(reason), gameMinute
 async function drive(ctx: RunContext, handles: Handles): Promise<Outcome> {
   const start = await resolveStart(ctx)
   if (!start.ok) return failed(start.message)
+  handles.world = start.world
   const booted = await bootServer(ctx, start)
   if (!booted.ok) return failed(booted.message)
   handles.server = booted.server
@@ -147,6 +148,7 @@ async function createContext(
     scenarioKind: scenario.kind,
     variant: options.variant ?? 'baseline',
     seed: options.seed ?? null,
+    world: options.world ?? scenario.world,
   })
   const tracker = trackRun(log)
   const abort = new AbortController()
@@ -194,6 +196,7 @@ export async function runScenario(
     scenario: ctx.loaded.scenario,
     variant: options.variant ?? 'baseline',
     seed: options.seed ?? null,
+    world: handles.world ?? { id: options.world ?? ctx.loaded.scenario.world, seed: null },
     end,
     startedAtMs,
     endedAtMs: services.clock.now(),

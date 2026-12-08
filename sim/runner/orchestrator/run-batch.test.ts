@@ -22,6 +22,7 @@ function plan(over: Partial<BatchPlan['args']> = {}, seeds = 4, scenarios = ['al
       tags: [],
       variants: ['baseline'],
       seeds,
+      worlds: [],
       parallel: 2,
       retries: 1,
       flavour: 'vanilla',

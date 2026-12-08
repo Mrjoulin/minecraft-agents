@@ -1,0 +1,1252 @@
+{
+  "candidates": [
+    {
+      "seed": "7311929229522424735",
+      "source": "https://www.minecraft-guides.com/seeds/1-21/speedrun/",
+      "claimed": "Taiga; ruined portal 51 S; village 148 SE; stronghold 1817 NW; fortress 132, bastion 163",
+      "worldId": "pool-4",
+      "screening": {
+        "pass": true,
+        "failures": [],
+        "score": 2.488,
+        "spawn": {
+          "x": 0,
+          "z": 0
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1811,
+          "village": 148,
+          "ruined-portal": 51,
+          "fortress": 132,
+          "bastion": 163
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "382008044140127510",
+      "source": "https://www.minecraft-guides.com/seeds/1-21/speedrun/",
+      "claimed": "Plains; ruined portal 51 S; village 129 E; stronghold 1824 N; fortress 117, bastion 205",
+      "worldId": "pool-3",
+      "screening": {
+        "pass": true,
+        "failures": [],
+        "score": 2.477,
+        "spawn": {
+          "x": 16,
+          "z": 32
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1824,
+          "village": 129,
+          "ruined-portal": 51,
+          "fortress": 117,
+          "bastion": 205
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "3541336324715204874",
+      "source": "https://www.minecraft-guides.com/seeds/1-21/speedrun/",
+      "claimed": "Meadow; village 210 N; ruined portal 205 SE; stronghold 1643 E; fortress 138, bastion 0",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["village 521 > 200"],
+        "score": 3.821,
+        "spawn": {
+          "x": 0,
+          "z": 0
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1643,
+          "village": 521,
+          "ruined-portal": 205,
+          "fortress": 138,
+          "bastion": 0
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "6627297546038352353",
+      "source": "https://www.minecraft-guides.com/seeds/1-21/speedrun/",
+      "claimed": "Sunflower plains; ruined portal 32 E; village 167 S; stronghold 1619 E; fortress 247, bastion 86",
+      "worldId": "pool-5",
+      "screening": {
+        "pass": true,
+        "failures": [],
+        "score": 2.596,
+        "spawn": {
+          "x": 32,
+          "z": 80
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1619,
+          "village": 167,
+          "ruined-portal": 32,
+          "fortress": 247,
+          "bastion": 86
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "-5321749643246355024",
+      "source": "https://www.minecraft-guides.com/seeds/1-21/speedrun/",
+      "claimed": "Taiga; village 58 SE; ruined portal 51 E; stronghold 1852 E; fortress 182, bastion 200",
+      "worldId": "pool-2",
+      "screening": {
+        "pass": true,
+        "failures": [],
+        "score": 2.307,
+        "spawn": {
+          "x": 0,
+          "z": 0
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1852,
+          "village": 58,
+          "ruined-portal": 51,
+          "fortress": 182,
+          "bastion": 200
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "-6989634898748192214",
+      "source": "https://www.minecraft-guides.com/seeds/1-21/speedrun/",
+      "claimed": "Plains; ruined portal 4 N; village 314 SE; stronghold 1532 NE; fortress 113, bastion 206",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["spawn is not dry land", "village 314 > 200"],
+        "score": 3.247,
+        "spawn": {
+          "x": 0,
+          "z": 36
+        },
+        "spawnDry": false,
+        "stats": {
+          "stronghold": 1532,
+          "village": 314,
+          "ruined-portal": 4,
+          "fortress": 113,
+          "bastion": 206
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "1574401798547740790",
+      "source": "https://www.minecraft-guides.com/seeds/1-21/speedrun/",
+      "claimed": "Sparse jungle; ruined portal 72 SE; village 262 SW; stronghold 1555 E; fortress 113, bastion 173",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["village 262 > 200"],
+        "score": 2.905,
+        "spawn": {
+          "x": 0,
+          "z": 0
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1555,
+          "village": 262,
+          "ruined-portal": 72,
+          "fortress": 113,
+          "bastion": 173
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "-8599661863500601538",
+      "source": "https://www.minecraft-guides.com/seeds/1-21/speedrun/",
+      "claimed": "Desert; ruined portal 160 E; village 208 E; stronghold 1609 NW; fortress 137, bastion 97",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["village 208 > 200"],
+        "score": 2.513,
+        "spawn": {
+          "x": 0,
+          "z": 0
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1609,
+          "village": 208,
+          "ruined-portal": 160,
+          "fortress": 137,
+          "bastion": 97
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "-359039293873024423",
+      "source": "https://www.minecraft-guides.com/seeds/1-21/speedrun/",
+      "claimed": "Bamboo jungle; ruined portal 86 E; village 294 SE; stronghold 1652 W; fortress 215, bastion 58",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["village 294 > 200"],
+        "score": 3.076,
+        "spawn": {
+          "x": 0,
+          "z": 0
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1652,
+          "village": 294,
+          "ruined-portal": 86,
+          "fortress": 215,
+          "bastion": 58
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "-5036816581863574063",
+      "source": "https://www.minecraft-guides.com/seeds/1-21/speedrun/",
+      "claimed": "Old growth birch forest; ruined portal 115 SE; village 187 W; stronghold 1630 E; fortress 204, bastion 149",
+      "worldId": "pool-7",
+      "screening": {
+        "pass": true,
+        "failures": [],
+        "score": 2.759,
+        "spawn": {
+          "x": 0,
+          "z": -32
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1630,
+          "village": 187,
+          "ruined-portal": 588,
+          "fortress": 204,
+          "bastion": 149
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "2643542272131503067",
+      "source": "https://xgamingserver.com/blog/best-minecraft-speedrun-seeds/",
+      "claimed": "Plains; ruined portal at spawn; village 160; trial chambers 192",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["bastion 374 > 350"],
+        "score": 3.628,
+        "spawn": {
+          "x": 0,
+          "z": 32
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1509,
+          "village": 161,
+          "ruined-portal": 0,
+          "fortress": 350,
+          "bastion": 374
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "8363883376303312479",
+      "source": "https://xgamingserver.com/blog/best-minecraft-speedrun-seeds/",
+      "claimed": "Old growth pine taiga; ruined portal at spawn; village 80; trial chambers 227",
+      "worldId": "pool-9",
+      "screening": {
+        "pass": true,
+        "failures": [],
+        "score": 2.979,
+        "spawn": {
+          "x": 0,
+          "z": 0
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1506,
+          "village": 80,
+          "ruined-portal": 0,
+          "fortress": 328,
+          "bastion": 311
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "-440472133329981616",
+      "source": "https://xgamingserver.com/blog/best-minecraft-speedrun-seeds/",
+      "claimed": "Plains; ruined portal at spawn; village 107; trial chambers 170",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["stronghold 2034 > 2000", "fortress 380 > 350"],
+        "score": 2.901,
+        "spawn": {
+          "x": 0,
+          "z": 32
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 2034,
+          "village": 107,
+          "ruined-portal": 0,
+          "fortress": 380,
+          "bastion": 92
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "-7022391147313087402",
+      "source": "https://xgamingserver.com/blog/best-minecraft-speedrun-seeds/",
+      "claimed": "Snowy plains; ruined portal at spawn; village 71; trial chambers 128",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["bastion 802 > 350"],
+        "score": 4.3,
+        "spawn": {
+          "x": -400,
+          "z": -384
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1748,
+          "village": 72,
+          "ruined-portal": 0,
+          "fortress": 271,
+          "bastion": 802
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "8131646228639523493",
+      "source": "https://xgamingserver.com/blog/best-minecraft-speedrun-seeds/",
+      "claimed": "Forest; ruined portal at spawn; ocean ruin 71; village 97",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["bastion 702 > 350"],
+        "score": 4.215,
+        "spawn": {
+          "x": -336,
+          "z": -304
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1705,
+          "village": 97,
+          "ruined-portal": 0,
+          "fortress": 305,
+          "bastion": 702
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "-7111810036737204144",
+      "source": "https://xgamingserver.com/blog/best-minecraft-speedrun-seeds/",
+      "claimed": "Forest; ruined portal at spawn; trial chambers 176; village 192",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["stronghold 2001 > 2000"],
+        "score": 3.603,
+        "spawn": {
+          "x": 0,
+          "z": 0
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 2001,
+          "village": 193,
+          "ruined-portal": 0,
+          "fortress": 294,
+          "bastion": 279
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "3156037144607818502",
+      "source": "https://xgamingserver.com/blog/best-minecraft-speedrun-seeds/",
+      "claimed": "Forest; ruined portal at spawn; village 158; ocean ruin 240",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["spawn is not dry land", "fortress 1030 > 350"],
+        "score": 4.796,
+        "spawn": {
+          "x": 16,
+          "z": 117
+        },
+        "spawnDry": false,
+        "stats": {
+          "stronghold": 1767,
+          "village": 155,
+          "ruined-portal": 5,
+          "fortress": 1030,
+          "bastion": 68
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "9034078504",
+      "source": "https://xgamingserver.com/blog/best-minecraft-speedrun-seeds/",
+      "claimed": "Plains; village built on a lake with a floating ruined portal and a lava fall (1.20 to 1.21.11)",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["spawn is not dry land", "fortress 425 > 350"],
+        "score": 3.939,
+        "spawn": {
+          "x": 0,
+          "z": 14
+        },
+        "spawnDry": false,
+        "stats": {
+          "stronghold": 1656,
+          "village": 197,
+          "ruined-portal": 227,
+          "fortress": 425,
+          "bastion": 319
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "47849012232314",
+      "source": "https://mcseedview.com/blog/best-speedrun-seeds-2026",
+      "claimed": "Village at spawn; ruined portal to a fortress with two blaze spawners; bastion with diamond armor",
+      "worldId": "pool-10",
+      "screening": {
+        "pass": true,
+        "failures": [],
+        "score": 3.006,
+        "spawn": {
+          "x": 0,
+          "z": 0
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1875,
+          "village": 72,
+          "ruined-portal": 182,
+          "fortress": 345,
+          "bastion": 253
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "873416853027626382",
+      "source": "https://mcseedview.com/blog/best-speedrun-seeds-2026",
+      "claimed": "Sub-20 record seed; fortress and bastion aligned",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["fortress 487 > 350", "bastion 894 > 350"],
+        "score": 5.162,
+        "spawn": {
+          "x": -32,
+          "z": 0
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1953,
+          "village": 48,
+          "ruined-portal": 345,
+          "fortress": 487,
+          "bastion": 894
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "3009602938971673",
+      "source": "https://mcseedview.com/blog/best-speedrun-seeds-2026",
+      "claimed": "Diamonds near spawn, lava pool; village, stronghold, fortress, bastion close together",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["spawn is not dry land", "village 215 > 200", "bastion 557 > 350"],
+        "score": 3.661,
+        "spawn": {
+          "x": 0,
+          "z": 0
+        },
+        "spawnDry": false,
+        "stats": {
+          "stronghold": 1783,
+          "village": 215,
+          "ruined-portal": 215,
+          "fortress": 36,
+          "bastion": 557
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "4712581270652701994",
+      "source": "https://mcseedview.com/blog/best-speedrun-seeds-2026",
+      "claimed": "Bastion with good loot, fortress, jungle temple, shipwreck with diamond",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["village 956 > 200", "bastion 365 > 350"],
+        "score": 7.055,
+        "spawn": {
+          "x": 0,
+          "z": 0
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1819,
+          "village": 956,
+          "ruined-portal": 408,
+          "fortress": 113,
+          "bastion": 365
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "-9212611331103927513",
+      "source": "https://mcseedview.com/blog/best-speedrun-seeds-2026",
+      "claimed": "Village at spawn with a portal inside leading to a fortress",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["village 1123 > 200", "bastion 976 > 350"],
+        "score": 9.962,
+        "spawn": {
+          "x": -64,
+          "z": -384
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1786,
+          "village": 1123,
+          "ruined-portal": 346,
+          "fortress": 233,
+          "bastion": 976
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "-4941536150307667067",
+      "source": "https://www.seeds.gg/speedrun",
+      "claimed": "Java 1.21.8; plains; village, mansion, outpost; fortress 380, bastion 361, stronghold 1660",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["village 272 > 200", "fortress 397 > 350", "bastion 422 > 350"],
+        "score": 4.532,
+        "spawn": {
+          "x": 0,
+          "z": 0
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1664,
+          "village": 272,
+          "ruined-portal": 32,
+          "fortress": 397,
+          "bastion": 422
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "6682883896065113651",
+      "source": "https://www.seeds.gg/speedrun",
+      "claimed": "Java 1.21.11; jungle; 2+ villages, 2+ ruined portals; fortress 254, bastion 36, stronghold 1521",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["fortress 353 > 350"],
+        "score": 2.706,
+        "spawn": {
+          "x": 992,
+          "z": 240
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1520,
+          "village": 167,
+          "ruined-portal": 107,
+          "fortress": 353,
+          "bastion": 36
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "2141285828002996603",
+      "source": "https://www.seeds.gg/speedrun",
+      "claimed": "Plains; village, lava near spawn, 2+ ruined portals; fortress 65, bastion 65, stronghold 1414",
+      "worldId": "pool-1",
+      "screening": {
+        "pass": true,
+        "failures": [],
+        "score": 2.092,
+        "spawn": {
+          "x": 32,
+          "z": 48
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1410,
+          "village": 122,
+          "ruined-portal": 229,
+          "fortress": 65,
+          "bastion": 207
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "-7893346438124821455",
+      "source": "https://www.seeds.gg/speedrun",
+      "claimed": "Meadow; cave spawn, village, 2+ ruined portals, ancient city; fortress 209, bastion 320, stronghold 1718",
+      "worldId": "pool-6",
+      "screening": {
+        "pass": true,
+        "failures": [],
+        "score": 3.049,
+        "spawn": {
+          "x": 0,
+          "z": 0
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1715,
+          "village": 136,
+          "ruined-portal": 253,
+          "fortress": 209,
+          "bastion": 320
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "-4199765946925876692",
+      "source": "https://www.seeds.gg/speedrun",
+      "claimed": "Java 1.19; village spawn, lava pool, 2+ villages, desert temple; fortress 147, bastion 104, stronghold 1861",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["village 272 > 200", "fortress 845 > 350"],
+        "score": 5.001,
+        "spawn": {
+          "x": -512,
+          "z": -320
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1860,
+          "village": 272,
+          "ruined-portal": 138,
+          "fortress": 845,
+          "bastion": 104
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "526739259139227593",
+      "source": "https://www.seeds.gg/speedrun",
+      "claimed": "Forest; village, outpost, ruined portal; fortress 173, bastion 173, stronghold 1536",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["village 279 > 200", "fortress 455 > 350"],
+        "score": 4.124,
+        "spawn": {
+          "x": 0,
+          "z": 0
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1537,
+          "village": 279,
+          "ruined-portal": 129,
+          "fortress": 455,
+          "bastion": 231
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "2483313382402348964",
+      "source": "https://www.seeds.gg/speedrun",
+      "claimed": "Windswept hills; village, ruined portal; fortress 41, bastion 41, stronghold 1433",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["spawn is not dry land", "village 565 > 200", "bastion 426 > 350"],
+        "score": 4.873,
+        "spawn": {
+          "x": 0,
+          "z": 48
+        },
+        "spawnDry": false,
+        "stats": {
+          "stronghold": 1427,
+          "village": 565,
+          "ruined-portal": 227,
+          "fortress": 41,
+          "bastion": 426
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "2468085491202137055",
+      "source": "https://www.seeds.gg/speedrun",
+      "claimed": "Forest; 2+ villages, outpost; fortress 299, bastion 187, stronghold 1947",
+      "worldId": null,
+      "screening": {
+        "pass": true,
+        "failures": [],
+        "score": 3.14,
+        "spawn": {
+          "x": 0,
+          "z": 0
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1949,
+          "village": 145,
+          "ruined-portal": 173,
+          "fortress": 299,
+          "bastion": 205
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": "Passed screening; not built (the pool is the best 10 plus the seed from issue 172). Spare."
+    },
+    {
+      "seed": "-272724432929759237",
+      "source": "https://www.seeds.gg/speedrun",
+      "claimed": "Forest; ruined portal; fortress 155, bastion 63, stronghold 1326",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["spawn is not dry land", "village 550 > 200", "bastion 902 > 350"],
+        "score": 6.845,
+        "spawn": {
+          "x": 80,
+          "z": -112
+        },
+        "spawnDry": false,
+        "stats": {
+          "stronghold": 1332,
+          "village": 550,
+          "ruined-portal": 464,
+          "fortress": 298,
+          "bastion": 902
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "7685358253460648663",
+      "source": "https://www.seeds.gg/speedrun",
+      "claimed": "Savanna; village, outpost, ruined portal, shipwreck; fortress 234, bastion 234, stronghold 1795",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["spawn is not dry land", "village 360 > 200", "bastion 556 > 350"],
+        "score": 4.956,
+        "spawn": {
+          "x": 560,
+          "z": 336
+        },
+        "spawnDry": false,
+        "stats": {
+          "stronghold": 1798,
+          "village": 360,
+          "ruined-portal": 497,
+          "fortress": 234,
+          "bastion": 556
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "-2494895049932891699",
+      "source": "random",
+      "claimed": "Random 64-bit seed drawn to fill the list; nothing claimed",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["spawn is not dry land", "fortress 388 > 350", "bastion 799 > 350"],
+        "score": 5.104,
+        "spawn": {
+          "x": -208,
+          "z": 64
+        },
+        "spawnDry": false,
+        "stats": {
+          "stronghold": 1666,
+          "village": 176,
+          "ruined-portal": 113,
+          "fortress": 388,
+          "bastion": 799
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "2159069653496820206",
+      "source": "random",
+      "claimed": "Random 64-bit seed drawn to fill the list; nothing claimed",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["village 903 > 200", "fortress 450 > 350", "bastion 747 > 350"],
+        "score": 8.683,
+        "spawn": {
+          "x": 48,
+          "z": -128
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1496,
+          "village": 903,
+          "ruined-portal": 353,
+          "fortress": 450,
+          "bastion": 747
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "2434318193864820690",
+      "source": "random",
+      "claimed": "Random 64-bit seed drawn to fill the list; nothing claimed",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["village 908 > 200", "fortress 705 > 350", "bastion 413 > 350"],
+        "score": 8.592,
+        "spawn": {
+          "x": -64,
+          "z": 48
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1716,
+          "village": 908,
+          "ruined-portal": 508,
+          "fortress": 705,
+          "bastion": 413
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "-7996538086275428867",
+      "source": "random",
+      "claimed": "Random 64-bit seed drawn to fill the list; nothing claimed",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["spawn is not dry land", "village 320 > 200", "fortress 852 > 350"],
+        "score": 5.642,
+        "spawn": {
+          "x": 0,
+          "z": 0
+        },
+        "spawnDry": false,
+        "stats": {
+          "stronghold": 1467,
+          "village": 320,
+          "ruined-portal": 382,
+          "fortress": 852,
+          "bastion": 306
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "-5417583844150413795",
+      "source": "random",
+      "claimed": "Random 64-bit seed drawn to fill the list; nothing claimed",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["village 1187 > 200", "stronghold 2199 > 2000"],
+        "score": 7.903,
+        "spawn": {
+          "x": 32,
+          "z": 448
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 2199,
+          "village": 1187,
+          "ruined-portal": 187,
+          "fortress": 100,
+          "bastion": 204
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "3988235726004121107",
+      "source": "random",
+      "claimed": "Random 64-bit seed drawn to fill the list; nothing claimed",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["fortress 525 > 350"],
+        "score": 4.099,
+        "spawn": {
+          "x": 48,
+          "z": 0
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1635,
+          "village": 158,
+          "ruined-portal": 225,
+          "fortress": 525,
+          "bastion": 347
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "-6354474656445114776",
+      "source": "random",
+      "claimed": "Random 64-bit seed drawn to fill the list; nothing claimed",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["village 250 > 200", "fortress 470 > 350"],
+        "score": 3.846,
+        "spawn": {
+          "x": 176,
+          "z": 64
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1775,
+          "village": 250,
+          "ruined-portal": 129,
+          "fortress": 470,
+          "bastion": 128
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "-8687910521919907073",
+      "source": "random",
+      "claimed": "Random 64-bit seed drawn to fill the list; nothing claimed",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["village 1165 > 200", "fortress 394 > 350", "bastion 931 > 350"],
+        "score": 10.17,
+        "spawn": {
+          "x": -544,
+          "z": -80
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1118,
+          "village": 1165,
+          "ruined-portal": 528,
+          "fortress": 394,
+          "bastion": 931
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "6029971893391961973",
+      "source": "random",
+      "claimed": "Random 64-bit seed drawn to fill the list; nothing claimed",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["village 667 > 200", "stronghold 2229 > 2000", "fortress 819 > 350"],
+        "score": 7.161,
+        "spawn": {
+          "x": 176,
+          "z": -112
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 2229,
+          "village": 667,
+          "ruined-portal": 286,
+          "fortress": 819,
+          "bastion": 130
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "6506872898304727940",
+      "source": "random",
+      "claimed": "Random 64-bit seed drawn to fill the list; nothing claimed",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["village 361 > 200", "fortress 456 > 350"],
+        "score": 4.45,
+        "spawn": {
+          "x": 16,
+          "z": -48
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1438,
+          "village": 361,
+          "ruined-portal": 408,
+          "fortress": 456,
+          "bastion": 218
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "-1636184816530957259",
+      "source": "random",
+      "claimed": "Random 64-bit seed drawn to fill the list; nothing claimed",
+      "worldId": null,
+      "screening": {
+        "pass": false,
+        "failures": ["village 606 > 200"],
+        "score": 5.093,
+        "spawn": {
+          "x": 0,
+          "z": 0
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1789,
+          "village": 606,
+          "ruined-portal": 182,
+          "fortress": 284,
+          "bastion": 125
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "-2195295318582791963",
+      "source": "random",
+      "claimed": "Drawn at random in a search of 240 seeds (worlds/.screen); nothing claimed",
+      "worldId": null,
+      "screening": {
+        "pass": true,
+        "failures": [],
+        "score": 2.71,
+        "spawn": {
+          "x": 0,
+          "z": 0
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1516,
+          "village": 151,
+          "ruined-portal": 179,
+          "fortress": 91,
+          "bastion": 328
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": "Passed screening but not built: no standable Nether floor with room within 72 blocks of the portal exit under spawn."
+    },
+    {
+      "seed": "1263696633930655048",
+      "source": "random",
+      "claimed": "Drawn at random in a search of 240 seeds (worlds/.screen); nothing claimed",
+      "worldId": "pool-8",
+      "screening": {
+        "pass": true,
+        "failures": [],
+        "score": 2.891,
+        "spawn": {
+          "x": 0,
+          "z": 0
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1746,
+          "village": 107,
+          "ruined-portal": 242,
+          "fortress": 319,
+          "bastion": 200
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    },
+    {
+      "seed": "-3654739891318866178",
+      "source": "random",
+      "claimed": "Drawn at random in a search of 240 seeds (worlds/.screen); nothing claimed",
+      "worldId": null,
+      "screening": {
+        "pass": true,
+        "failures": [],
+        "score": 3.229,
+        "spawn": {
+          "x": 0,
+          "z": 0
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1680,
+          "village": 151,
+          "ruined-portal": 137,
+          "fortress": 258,
+          "bastion": 314
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": "Passed screening; not built (the pool is the best 10 plus the seed from issue 172). Spare."
+    },
+    {
+      "seed": "6391130274229160289",
+      "source": "https://github.com/Mrjoulin/minecraft-agents/issues/172",
+      "claimed": "Teammate probe on 1.21.4 over RCON: dry plains at spawn, forest 115, village_plains 182, river 143, fortress 345, bastion 301, stronghold 1744",
+      "worldId": "pool-11",
+      "screening": {
+        "pass": true,
+        "failures": [],
+        "score": 3.631,
+        "spawn": {
+          "x": 0,
+          "z": 0
+        },
+        "spawnDry": true,
+        "stats": {
+          "stronghold": 1744,
+          "village": 182,
+          "ruined-portal": 371,
+          "fortress": 345,
+          "bastion": 302
+        },
+        "error": null,
+        "screenedAt": "2026-12-08T13:15:49.380Z"
+      },
+      "note": ""
+    }
+  ]
+}

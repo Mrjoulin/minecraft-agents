@@ -2,7 +2,7 @@
 import { GROUP_BYS, type GroupBy } from './aggregate.js'
 
 export const REPORT_USAGE =
-  'Usage: npm run sim -- report <batch folder | run folder | runs folder>... [--by variant|scenario|variant+scenario] [--json]'
+  'Usage: npm run sim -- report <batch folder | run folder | runs folder>... [--by variant|scenario|world|variant+scenario|variant+world|scenario+world|variant+scenario+world] [--json]'
 
 export type ReportArgs =
   | { readonly ok: true; readonly inputs: readonly string[]; readonly by: GroupBy; readonly json: boolean }

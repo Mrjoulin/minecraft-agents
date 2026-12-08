@@ -12,6 +12,7 @@ import type {
   RunServices,
   ServerHandle,
   TeamSession,
+  WorldRef,
 } from './types.js'
 
 export const DEFAULT_LIMITS: RunLimits = Object.freeze({
@@ -49,6 +50,8 @@ export interface Handles {
   startTicks: number
   checkpoint: string | null
   checkpointCount: number
+  /** Set once the start is resolved; the result records it. */
+  world: WorldRef | null
 }
 
 export function createHandles(): Handles {
@@ -60,6 +63,7 @@ export function createHandles(): Handles {
     startTicks: 0,
     checkpoint: null,
     checkpointCount: 0,
+    world: null,
   }
 }
 

@@ -73,6 +73,8 @@ function result(over: Partial<RunResult> = {}): RunResult {
     kind: 'skill',
     variant: 'baseline',
     seed: null,
+    world: 'local',
+    worldSeed: null,
     status: 'passed',
     reason: 'success predicate',
     startedAt: '2026-01-01T00:00:00.000Z',
