@@ -130,25 +130,25 @@ scenario written today runs on SimBody and later on the real skill. Quantities a
 lands one of them, that pull request changes the real schema, the SimBody spec, the scenario calls, this table and
 `sim/suite/provisional-shapes.ts` together (its test fails when a scenario call drifts from the table).
 
-| Skill (lane)                                  | Shared arguments                                              | Scenario call                        |
-| --------------------------------------------- | ------------------------------------------------------------- | ------------------------------------ |
-| `explore` (S5)                                | `{ target, radius? }`, `target` is a place or feature         | `{ target: 'village', radius: 700 }` |
-| `return_to` (S5)                              | `{ place }`, a known place name                               | `{ place: 'test-area' }`             |
-| `place_block`                                 | `{ item, position? }`                                         | not called                           |
-| `use_portal`                                  | `{}`, the portal the agent stands at                          | `{}`                                 |
-| `mine_block` (S3)                             | `{ block, count }`                                            | `{ block: 'stone', count }`          |
-| `branch_mine` (S3)                            | `{ ore, count, y? }`, `ore` is `coal`/`iron`/`gold`/`diamond` | `{ ore: 'iron', y, count }`          |
-| `dig_down_safe` (S3)                          | `{ y }`                                                       | `{ y }`                              |
-| `fill_bucket` (S3)                            | `{ liquid }`, `water` or `lava`                               | not called                           |
-| `hunt` (S8)                                   | `{ animal, count }`                                           | `{ animal: 'cow', count }`           |
-| `shear` (S8)                                  | `{ count }`, sheep to shear                                   | `{ count }`                          |
-| `farm_crops` (S8)                             | `{}`                                                          | `{}`                                 |
-| `kill_blaze` (S10)                            | `{ blazeId }`, locally observed target                        | `{ blazeId }`                        |
-| `kill_enderman` (S10)                         | `{ count }`, mobs to kill                                     | `{ count }`                          |
-| `build_portal_obsidian`, `cast_portal_bucket` | `{}`                                                          | `{}`                                 |
-| `throw_eye`, `triangulate`, `open_end_portal` | `{}`                                                          | `{}`                                 |
-| `fight_dragon` (S12)                          | `{}`                                                          | `{}`                                 |
-| `survive_night` (S2)                          | `{}`; returns at dawn                                         | `{}`                                 |
+| Skill (lane)                                       | Shared arguments                                              | Scenario call                        |
+| -------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------ |
+| `explore` (S5)                                     | `{ target, radius? }`, `target` is a place or feature         | `{ target: 'village', radius: 700 }` |
+| `return_to` (S5)                                   | `{ place }`, a known place name                               | `{ place: 'test-area' }`             |
+| `place_block`                                      | `{ item, position? }`                                         | not called                           |
+| `use_portal` (S9)                                  | `{}`, the nearest lit portal (remembered one if none seen)    | `{}`                                 |
+| `mine_block` (S3)                                  | `{ block, count }`                                            | `{ block: 'stone', count }`          |
+| `branch_mine` (S3)                                 | `{ ore, count, y? }`, `ore` is `coal`/`iron`/`gold`/`diamond` | `{ ore: 'iron', y, count }`          |
+| `dig_down_safe` (S3)                               | `{ y }`                                                       | `{ y }`                              |
+| `fill_bucket` (S3)                                 | `{ liquid }`, `water` or `lava`                               | not called                           |
+| `hunt` (S8)                                        | `{ animal, count }`                                           | `{ animal: 'cow', count }`           |
+| `shear` (S8)                                       | `{ count }`, sheep to shear                                   | `{ count }`                          |
+| `farm_crops` (S8)                                  | `{}`                                                          | `{}`                                 |
+| `kill_blaze` (S10)                                 | `{ blazeId }`, locally observed target                        | `{ blazeId }`                        |
+| `kill_enderman` (S10)                              | `{ count }`, mobs to kill                                     | `{ count }`                          |
+| `build_portal_obsidian` (S9), `cast_portal_bucket` | `{}`                                                          | `{}`                                 |
+| `throw_eye`, `triangulate`, `open_end_portal`      | `{}`                                                          | `{}`                                 |
+| `fight_dragon` (S12)                               | `{}`                                                          | `{}`                                 |
+| `survive_night` (S2)                               | `{}`; returns at dawn                                         | `{}`                                 |
 
 `dig_down_safe` and `survive_night` exist only in the catalogue; SimBody has no spec for them yet. `pillar_up` has
 no shape yet because no scenario calls it.
