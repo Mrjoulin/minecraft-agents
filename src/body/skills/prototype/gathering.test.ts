@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { EventData } from '../../../contracts/index.js'
 import { systemClock } from '../../../runtime/index.js'
 import type { BodyContext } from '../../context.js'
-import { collectLogs } from './gathering.js'
+import { collectLogs, collectShortfall } from './gathering.js'
 
 function makeGatheringContext() {
   const blockPosition = new Vec3(0, 65, 1)
@@ -86,5 +86,17 @@ describe('prototype log gathering', () => {
       kit.finishCancelling()
       await collecting
     }
+  })
+})
+
+describe('collectShortfall', () => {
+  it('is a failure when a caller without a stop callback gets fewer logs than asked', () => {
+    expect(collectShortfall(0, 4, false)).toBe('found no reachable logs (asked for 4)')
+    expect(collectShortfall(2, 4, false)).toBe('collected 2 of 4 logs; no more reachable logs')
+  })
+  it('is no failure when enough logs came in or the caller stopped the run on purpose', () => {
+    expect(collectShortfall(4, 4, false)).toBeNull()
+    expect(collectShortfall(5, 4, false)).toBeNull()
+    expect(collectShortfall(1, 4, true)).toBeNull()
   })
 })

@@ -33,11 +33,12 @@ type Launched = Awaited<ReturnType<TeamLauncher['launch']>>
 function connect(
   ctx: TeamLaunchContext,
   record: RecordEvent,
-  name: string,
-  persona: Persona | null,
+  who: { readonly name: string; readonly persona: Persona | null; readonly sightBlocks: number },
 ): BotBody {
+  const { name, persona, sightBlocks } = who
   return createBotBody(name, {
     server: ctx.server,
+    sightBlocks,
     record,
     clock: ctx.clock,
     hooks: persona
@@ -120,7 +121,9 @@ async function joinTeam(o: TeamLauncherOptions, ctx: TeamLaunchContext): Promise
   const personas = pickPersonas(ctx.scenario.team.personas, workers, o.random ?? Math.random)
   const tracker = createBeliefTracker()
   const commanderHandle =
-    commanderName && ctx.names.includes(commanderName) ? connect(ctx, ctx.record, commanderName, null) : null
+    commanderName && ctx.names.includes(commanderName)
+      ? connect(ctx, ctx.record, { name: commanderName, persona: null, sightBlocks: o.sightRadius })
+      : null
   const record =
     commanderHandle && commanderName
       ? perceivingRecord(ctx.record, {
@@ -130,7 +133,9 @@ async function joinTeam(o: TeamLauncherOptions, ctx: TeamLaunchContext): Promise
           tracker,
         })
       : ctx.record
-  const workerHandles = workers.map((name) => connect(ctx, record, name, personas.get(name) ?? null))
+  const workerHandles = workers.map((name) =>
+    connect(ctx, record, { name, persona: personas.get(name) ?? null, sightBlocks: o.sightRadius }),
+  )
   const failed = await joinAll([...(commanderHandle ? [commanderHandle] : []), ...workerHandles])
   if (failed) return `the team could not join: ${failed}`
   return { commanderName, commanderHandle, workerHandles, personas, tracker, record }
@@ -143,7 +148,12 @@ async function launchTeam(o: TeamLauncherOptions, ctx: TeamLaunchContext): Promi
   const { scenario, clock } = ctx
   const all = [...(commanderHandle ? [commanderHandle] : []), ...workerHandles]
   const { speech, missions } = buses(o, ctx, new Map(all.map((h) => [h.body.name, h])))
-  const llm = createLlmClient({ settings: { ...o.llm, mode: scenario.llm }, record, clock, stub: o.stub })
+  const llm = createLlmClient({
+    settings: { ...o.llm, mode: scenario.llm, cassette: ctx.cassette },
+    record,
+    clock,
+    stub: o.stub,
+  })
   const mcVersion = ctx.server.version
   const units = workerHandles.map((handle) => {
     const name = handle.body.name

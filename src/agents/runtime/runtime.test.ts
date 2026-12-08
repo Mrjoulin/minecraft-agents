@@ -32,6 +32,8 @@ function fakeSkills(
   return {
     list: () => Object.keys(plan).map((name) => ({ name, description: name, args: {} })),
     has: (name) => name in plan,
+    places: () => [],
+    check: (name) => (name in plan ? { ok: true } : { ok: false, problem: `no skill called ${name}` }),
     estimate: (name) => (plan[name] ? { seconds: (plan[name].estimateMs ?? plan[name].ms) / 1000 } : null),
     async run(name, _args, { signal } = {}): Promise<SkillResult<unknown>> {
       const spec = plan[name]
