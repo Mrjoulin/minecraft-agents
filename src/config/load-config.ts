@@ -59,6 +59,9 @@ const EnvSchema = z.object({
   LLM_RATE_PER_MIN: z.coerce.number().int().positive().default(60),
   LLM_CONCURRENCY: z.coerce.number().int().positive().default(4),
   LLM_STUB_LATENCY_MS: z.coerce.number().int().min(0).default(1500),
+  // lane 5: ablation model slots (E4 commander model size)
+  LLM_MODEL_SMALL: z.string().min(1).optional(),
+  LLM_MODEL_STRONG: z.string().min(1).optional(),
   VIEWER_PORT: port(3007),
   DASHBOARD_PORT: port(3100),
   // lane 1: Mission Control
@@ -97,6 +100,10 @@ export interface AppConfig {
     ratePerMinute: number
     concurrency: number
     stubLatencyMs: number
+    /** Null until set: the model the commander-model-small ablation slot resolves to. */
+    modelSmall: string | null
+    /** Null until set: the model the commander-model-strong ablation slot resolves to. */
+    modelStrong: string | null
   }>
   readonly hearing: Readonly<{ whisper: number; talk: number; shout: number }>
   readonly sightRadius: number
@@ -120,6 +127,25 @@ export function readProcessEnv(): Env {
   return process.env
 }
 
+function llmConfigOf(e: z.infer<typeof EnvSchema>): AppConfig['llm'] {
+  return Object.freeze({
+    mode: e.LLM_MODE,
+    baseUrl: e.LLM_BASE_URL,
+    model: e.LLM_MODEL,
+    agentModels: e.LLM_AGENT_MODELS,
+    timeoutMs: e.LLM_TIMEOUT_MS,
+    apiKey: e.OPENCODE_API_KEY ?? null,
+    cassette: e.LLM_CASSETTE ?? path.join(ROOT, 'logs', 'cassettes', 'default.jsonl'),
+    maxCalls: e.LLM_MAX_CALLS ?? null,
+    maxTokens: e.LLM_MAX_TOKENS ?? null,
+    ratePerMinute: e.LLM_RATE_PER_MIN,
+    concurrency: e.LLM_CONCURRENCY,
+    stubLatencyMs: e.LLM_STUB_LATENCY_MS,
+    modelSmall: e.LLM_MODEL_SMALL ?? null,
+    modelStrong: e.LLM_MODEL_STRONG ?? null,
+  })
+}
+
 /** Validates the environment and builds the frozen application config. Throws on invalid values. */
 export function loadConfig(env: Env): AppConfig {
   const parsed = EnvSchema.safeParse(env)
@@ -141,20 +167,7 @@ export function loadConfig(env: Env): AppConfig {
         : defaultServerJar(ROOT, e.MC_SERVER_FLAVOUR),
       jarIsExplicit: e.MC_SERVER_JAR !== undefined,
     }),
-    llm: Object.freeze({
-      mode: e.LLM_MODE,
-      baseUrl: e.LLM_BASE_URL,
-      model: e.LLM_MODEL,
-      agentModels: e.LLM_AGENT_MODELS,
-      timeoutMs: e.LLM_TIMEOUT_MS,
-      apiKey: e.OPENCODE_API_KEY ?? null,
-      cassette: e.LLM_CASSETTE ?? path.join(ROOT, 'logs', 'cassettes', 'default.jsonl'),
-      maxCalls: e.LLM_MAX_CALLS ?? null,
-      maxTokens: e.LLM_MAX_TOKENS ?? null,
-      ratePerMinute: e.LLM_RATE_PER_MIN,
-      concurrency: e.LLM_CONCURRENCY,
-      stubLatencyMs: e.LLM_STUB_LATENCY_MS,
-    }),
+    llm: llmConfigOf(e),
     hearing: HEARING_RADII,
     sightRadius: SIGHT_RADIUS_BLOCKS,
     orderRadius: ORDER_RADIUS_BLOCKS,

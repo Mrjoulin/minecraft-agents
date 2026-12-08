@@ -53,6 +53,7 @@ export const EVENT_KINDS = [
   // scenario runs (docs/dragon/06-simulation-and-testing.md §6.5)
   'run.start',
   'run.end',
+  'team.setup',
 ] as const
 
 export type EventKind = (typeof EVENT_KINDS)[number]

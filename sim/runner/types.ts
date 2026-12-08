@@ -180,6 +180,8 @@ export interface TeamLaunchContext {
   readonly signal: AbortSignal
   /** The tape the team's LLM client records to (live, record) or replays from (replay, replay-or-live). */
   readonly cassette: string
+  /** The run's variant name; the launcher applies its agent-setup overrides (sim/variants.ts). */
+  readonly variant?: string
 }
 
 /** Connected team, minds not yet running. */

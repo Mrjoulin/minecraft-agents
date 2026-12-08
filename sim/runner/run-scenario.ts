@@ -6,6 +6,7 @@ import { RUN_FILES } from '../../src/contracts/index.js'
 import { assertInside } from './clone-folder.js'
 import { errorMessage } from '../../src/runtime/index.js'
 import { createRunLog } from '../../src/telemetry/index.js'
+import { overridesOf, workerNames } from '../variants.js'
 import { fetchGameTicks } from './game-state.js'
 import { runPollLoop } from './poll-loop.js'
 import {
@@ -36,9 +37,15 @@ async function drive(ctx: RunContext, handles: Handles): Promise<Outcome> {
   handles.server = booted.server
   const base = await applyBaseSetup(ctx, booted.server)
   if (!base.ok) return failed(base.message)
-  const joined = await joinAgents(ctx, handles, start.names)
+  // A variant's worker count only means something on a team run; skill scenarios keep every agent.
+  const teamRun = ctx.loaded.scenario.kind !== 'skill'
+  const names = teamRun
+    ? workerNames(start.names, ctx.loaded.scenario.team.commander, overridesOf(ctx.options.variant))
+    : start.names
+  const plans = teamRun && start.plans ? start.plans.filter((plan) => names.includes(plan.name)) : start.plans
+  const joined = await joinAgents(ctx, handles, names)
   if (!joined.ok) return failed(joined.message)
-  const prepared = await prepareWorld(ctx, handles, start.plans)
+  const prepared = await prepareWorld(ctx, handles, plans)
   if (!prepared.ok) return failed(prepared.message)
   return measure(ctx, handles, booted.server)
 }

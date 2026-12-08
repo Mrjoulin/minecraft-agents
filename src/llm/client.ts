@@ -29,6 +29,10 @@ export interface LlmSettings {
   readonly concurrency: number
   /** Simulated thinking time in stub mode, so agents do not spin faster than with a real model. */
   readonly stubLatencyMs: number
+  /** Null until set: the model the commander-model-small ablation slot resolves to. */
+  readonly modelSmall: string | null
+  /** Null until set: the model the commander-model-strong ablation slot resolves to. */
+  readonly modelStrong: string | null
 }
 
 export interface AskJsonOptions<T> {

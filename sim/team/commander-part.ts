@@ -7,11 +7,12 @@ import {
   type PlanningCommander,
 } from '../../src/agents/index.js'
 import type { BotBody } from '../../src/body/index.js'
-import type { Belief, Camp, RecordEvent, Scenario, SpeechBus } from '../../src/contracts/index.js'
+import type { Belief, Camp, Persona, RecordEvent, Scenario, SpeechBus } from '../../src/contracts/index.js'
 import type { MissionBus } from '../../src/coordination/index.js'
 import { createFacts } from '../../src/knowledge/index.js'
 import type { LlmClient } from '../../src/llm/index.js'
 import { offset, type Clock, type Position } from '../../src/runtime/index.js'
+import { personaTruthLines } from './variant-setup.js'
 
 /** Wall-clock allowance per game minute of the scenario's timeout, for the commander's own loop. */
 const WALL_MS_PER_GAME_MINUTE = 120_000
@@ -35,6 +36,13 @@ export interface CommanderDeps {
   readonly clock: Clock
   readonly mcVersion: string
   readonly tracker: BeliefTracker
+  /** Overrides of the commander's own loop limits (E4 `revisionLimits` axis); absent keys stay default. */
+  readonly limits?: Partial<{
+    readonly minRevisionMs: number
+    readonly stallMs: number
+  }>
+  /** Set by the `personas: 'oracle'` variant: the workers' hidden traits and motives as given facts. */
+  readonly personaTruth?: ReadonlyMap<string, Persona | null>
 }
 
 /** A camp around where the commander stands: the chest and table where the M0 fixtures put them. */
@@ -61,7 +69,11 @@ function planningCommander(deps: CommanderDeps, handle: BotBody): CommanderPart 
         llm: deps.llm,
         record: deps.record,
         clock: deps.clock,
-        evidence: () => deps.tracker.evidenceLines(deps.clock.now()),
+        limits: deps.limits,
+        evidence: () => [
+          ...(deps.personaTruth ? personaTruthLines(deps.personaTruth) : []),
+          ...deps.tracker.evidenceLines(deps.clock.now()),
+        ],
         missions: deps.missions,
       })
       const durationMs = deps.scenario.timeout.gameMinutes * WALL_MS_PER_GAME_MINUTE

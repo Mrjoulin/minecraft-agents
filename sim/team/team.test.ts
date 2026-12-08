@@ -6,8 +6,62 @@ import { teamStubPolicy } from '../stubs/index.js'
 import { campAt } from './commander-part.js'
 import { perceive, perceivingRecord } from './perception.js'
 import { pickPersonas } from './personas.js'
+import {
+  commanderModelOf,
+  commanderModelSettings,
+  personaTruthLines,
+  revisionLimitsOf,
+} from './variant-setup.js'
 
 const fixed = (values: number[]) => () => values.shift() ?? 0
+
+describe('variant setup helpers', () => {
+  const settings = {
+    mode: 'live' as const,
+    baseUrl: 'http://localhost',
+    model: 'base-model',
+    agentModels: {},
+    timeoutMs: 1000,
+    apiKey: null,
+    cassette: 'c.jsonl',
+    maxCalls: null,
+    maxTokens: null,
+    ratePerMinute: 10,
+    concurrency: 1,
+    stubLatencyMs: 0,
+    modelSmall: 'small-model',
+    modelStrong: 'strong-model',
+  }
+
+  it('maps the revision-limits axis onto the commander loop limits', () => {
+    expect(revisionLimitsOf(undefined)).toEqual({})
+    expect(revisionLimitsOf('default')).toEqual({})
+    expect(revisionLimitsOf('loose')).toEqual({ minRevisionMs: 30_000, stallMs: 5 * 60_000 })
+    expect(revisionLimitsOf('off')).toEqual({ minRevisionMs: 0, stallMs: 0 })
+  })
+
+  it('puts the slot model in the commander agent models, only when configured', () => {
+    expect(commanderModelSettings(settings, 'X', 'small').agentModels['X']).toBe('small-model')
+    expect(commanderModelSettings(settings, 'X', 'strong').agentModels['X']).toBe('strong-model')
+    expect(commanderModelSettings(settings, 'X', 'default')).toEqual(settings)
+    expect(commanderModelSettings(settings, 'X', undefined)).toEqual(settings)
+    const noSlots = { ...settings, modelSmall: null, modelStrong: null }
+    expect(commanderModelSettings(noSlots, 'X', 'small')).toEqual(noSlots)
+  })
+
+  it('reads back the effective commander model', () => {
+    expect(commanderModelOf(settings, 'X')).toBe('base-model')
+    expect(commanderModelOf(commanderModelSettings(settings, 'X', 'small'), 'X')).toBe('small-model')
+  })
+
+  it('states the oracle truth for every persona there is', () => {
+    const personas = pickPersonas('demo', ['Bram', 'Zed'], fixed([0, 0]))
+    const lines = personaTruthLines(new Map([...personas, ['Nobody', null]]))
+    expect(lines).toHaveLength(2)
+    expect(lines[0]).toMatch(/^Bram has the hidden trait ".*" and the hidden motive ".*"\.$/)
+    expect(personaTruthLines(new Map([['Bram', null]]))).toEqual([])
+  })
+})
 
 describe('personas for a team run', () => {
   it('gives none, the demo roster or random personas', () => {

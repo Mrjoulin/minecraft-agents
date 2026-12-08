@@ -37,7 +37,7 @@ describe('ablation matrix', () => {
     const byId = new Map(conditions.map((c) => [c.id, c]))
     expect(conditions).toHaveLength(10)
     expect(new Set(conditions.map((c) => c.id)).size).toBe(10)
-    expect(byId.get('baseline-hidden-personas')).toEqual(BASELINE)
+    expect(byId.get('baseline')).toEqual(BASELINE)
     const axes = conditions
       .filter((c) => c.id !== BASELINE.id)
       .map((c) => {
@@ -111,9 +111,9 @@ describe('experiment runner', () => {
     const results = await runner.run()
 
     expect(seen).toEqual([
-      'baseline-hidden-personas#1',
-      'baseline-hidden-personas#2',
-      'baseline-hidden-personas#3',
+      'baseline#1',
+      'baseline#2',
+      'baseline#3',
       'personas-none#1',
       'personas-none#2',
       'personas-none#3',
@@ -150,15 +150,12 @@ describe('aggregation and table', () => {
   })
 
   it('renders one markdown row per condition with the interval', () => {
-    const results = [
-      cell('baseline-hidden-personas', [outcome({})]),
-      cell('fact-tools-off', [outcome({ ok: false })]),
-    ]
+    const results = [cell('baseline', [outcome({})]), cell('fact-tools-off', [outcome({ ok: false })])]
     const text = renderExperimentTable(aggregateExperiment(results))
     expect(text).toContain(
       '| condition | runs | assisted | success | 95 % CI | median game min | deaths/run | revisions/run | tokens/run |',
     )
-    expect(text).toContain('| baseline-hidden-personas | 1 | 0 | 100 % | 21–100 % |')
+    expect(text).toContain('| baseline | 1 | 0 | 100 % | 21–100 % |')
     expect(text).toContain('| fact-tools-off | 1 | 0 | 0 % | 0–79 % |')
   })
 
