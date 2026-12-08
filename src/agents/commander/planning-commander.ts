@@ -14,8 +14,7 @@ import {
   type Task,
 } from '../../contracts/index.js'
 import type { MissionBus } from '../../coordination/index.js'
-import { EMERALD } from '../../knowledge/index.js'
-import type { Facts } from '../../knowledge/index.js'
+import { describeTimeOfDay, EMERALD, type Facts } from '../../knowledge/index.js'
 import type { LlmClient } from '../../llm/index.js'
 import { distance, errorMessage, position, type Clock, type Position } from '../../runtime/index.js'
 import {
@@ -63,7 +62,12 @@ export interface PlanningBody extends OrderBody {
   readChest(chest: Position, pattern: RegExp): Promise<number>
   giveToPlayer(name: string, pattern: RegExp, count: number): Promise<number>
   isDark(): boolean
+  /** Time of day in ticks (0–23999); the commander's prompts state it as a fact when given. */
+  readonly timeOfDay?: () => number
 }
+
+const timeSeen = (body: { readonly timeOfDay?: () => number }) =>
+  body.timeOfDay ? describeTimeOfDay(body.timeOfDay()) : undefined
 
 /** Every limit is a setting so E4 ablations can vary them (docs/dragon/03 §3.4). */
 interface PlanningLimits {
@@ -147,6 +151,7 @@ function buildSituation(state: CommanderState, deps: PlanningDeps, reason: strin
     audits: state.audits,
     beliefs: state.beliefs,
     reason,
+    time: timeSeen(deps.body),
   }
 }
 
@@ -377,6 +382,7 @@ class PlanningCommanderAgent implements PlanningCommander {
       heard: this.state.heard,
       beliefs: this.state.beliefs,
       final,
+      time: timeSeen(this.deps.body),
     }
     const schema = commanderReviewSchema(team)
     const d = await llm.askJson({

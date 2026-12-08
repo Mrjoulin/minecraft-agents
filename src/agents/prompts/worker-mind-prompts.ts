@@ -45,6 +45,8 @@ export interface WorkerMindSituation {
   readonly lookups: readonly string[]
   /** True when the mission is new and the worker still has to accept, negotiate or refuse it. */
   readonly mustAnswer: boolean
+  /** The time of day the worker sees in the sky, when its body can tell. */
+  readonly time?: string
 }
 
 /** The places the worker knows by name, as facts: what `return_to` accepts, with where each one is. */
@@ -57,8 +59,9 @@ export function workerMindPrompt(s: WorkerMindSituation, places: readonly PlaceI
   const answer = s.mustAnswer
     ? `First decide: "answer" is ${MISSION_ANSWERS.join(' | ')} with a "reason" unless you accept.`
     : 'You already answered this mission: "answer" is null.'
+  const time = s.time === undefined ? '' : `Time of day: ${s.time}\n`
   return `Your mission: ${s.mission}
-You carry: ${JSON.stringify(s.inventory)}
+${time}You carry: ${JSON.stringify(s.inventory)}
 Places you know by name (you saw them or were there; return_to takes these names):\n${placeLines(places)}
 You remember:\n${s.memory.map((m) => `- ${m}`).join('\n') || '- nothing yet'}
 Your plan so far:\n${s.plan?.join('\n') ?? '(no plan yet)'}

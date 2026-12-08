@@ -22,6 +22,7 @@ function createCore(deps: WorkerMindDeps): MindCore {
     tools,
     skills: deps.skills,
     lookupRounds: options.lookupRounds,
+    timeOfDay: deps.timeOfDay,
   }
   return {
     deps,

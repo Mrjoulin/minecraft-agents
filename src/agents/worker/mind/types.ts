@@ -68,6 +68,8 @@ export interface WorkerMindDeps {
   readonly skills: SkillPort
   readonly missions: MissionPort
   readonly inventory: () => Readonly<Record<string, number>>
+  /** The body's time of day in ticks (0–23999); prompts state it as a fact when given. */
+  readonly timeOfDay?: () => number
   /** Where the worker stands, so a request to come can say how far away it is. */
   readonly position?: () => Position | null
   readonly record: RecordEvent

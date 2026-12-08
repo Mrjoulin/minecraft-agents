@@ -2,7 +2,7 @@
 // a wiki), gets the results, and then answers with its steps. Tool arguments are validated, and so are
 // the steps: a plan the body would refuse is rejected here, so the LLM's retry can correct it.
 import { WorkerMindReplySchema, type SkillPort, type WorkerMindReply } from '../../../contracts/index.js'
-import type { LookupTool } from '../../../knowledge/index.js'
+import { describeTimeOfDay, type LookupTool } from '../../../knowledge/index.js'
 import { LlmFatalError, type LlmClient } from '../../../llm/index.js'
 import { workerMindPrompt, type WorkerMindSituation } from '../../prompts/index.js'
 import { PlanRejectedError, stepProblems } from './step-check.js'
@@ -18,6 +18,8 @@ export interface AskDeps {
   readonly tools: readonly LookupTool<unknown>[]
   readonly skills: SkillPort
   readonly lookupRounds: number
+  /** The body's `timeOfDay` in ticks; each prompt then states the time of day as a fact. */
+  readonly timeOfDay?: () => number
 }
 
 /** Runs one lookup and returns a line for the next prompt; bad tool names and arguments are facts too. */
@@ -43,7 +45,10 @@ async function askOnce(deps: AskDeps, situation: WorkerMindSituation): Promise<W
     return await deps.llm.askJson({
       agent: deps.agent,
       system: deps.system,
-      user: workerMindPrompt(situation, deps.skills.places()),
+      user: workerMindPrompt(
+        deps.timeOfDay ? { ...situation, time: describeTimeOfDay(deps.timeOfDay()) } : situation,
+        deps.skills.places(),
+      ),
       parse: (raw) => {
         rejected = []
         const reply = WorkerMindReplySchema.parse(raw)
