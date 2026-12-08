@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { WorkerPlanSchema, StatusReportSchema, type MissionPacket } from '../../../contracts/index.js'
 import {
   markStep,
+  nextRound,
   nextStep,
   planLines,
   replan,
@@ -64,5 +65,24 @@ describe('mission state', () => {
     const plan = WorkerPlanSchema.parse(workerPlanOf(startMission(packet, []), '0 s'))
     expect(plan.steps).toHaveLength(1)
     expect(nextStep(startMission(packet, []))).toBe(-1)
+  })
+
+  it('starts the next round of a standing mission fresh, dropping the finished round', () => {
+    let s = startMission(packet, [step('a'), step('b')])
+    s = markStep(s, 0, 'done')
+    s = withStatus(s, 'blocked', ['stuck'])
+    s = replan(s, [step('c')], 'b failed')
+    const round = nextRound(s, [step('x'), step('y')], 'next round of a standing mission')
+    expect(round.version).toBe(s.version + 1)
+    // The finished round is gone: only the new steps remain, all todo, and the counters restart.
+    expect(round.steps.map((x) => [x.skill, x.status])).toEqual([
+      ['x', 'todo'],
+      ['y', 'todo'],
+    ])
+    expect(round.status).toBe('running')
+    expect(round.replans).toBe(0)
+    expect(round.blockers).toEqual([])
+    expect(round.revisionReason).toBe('next round of a standing mission')
+    expect(nextStep(round)).toBe(0)
   })
 })

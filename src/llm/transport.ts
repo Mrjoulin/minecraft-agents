@@ -30,6 +30,14 @@ export class LlmFatalError extends Error {
   override readonly name = 'LlmFatalError'
 }
 
+/** Thrown when the caller's signal cancels the call: the asker no longer needs the reply. */
+export class LlmCancelledError extends Error {
+  override readonly name = 'LlmCancelledError'
+  constructor(agent: string) {
+    super(`LLM call for ${agent} was cancelled`)
+  }
+}
+
 const CompletionSchema = z.object({
   choices: z.array(z.object({ message: z.object({ content: z.string().nullish() }) })).min(1),
   usage: z.object({ total_tokens: z.number() }).partial().nullish(),
@@ -39,12 +47,16 @@ export async function postChat(
   settings: HttpSettings,
   fetch: typeof globalThis.fetch,
   request: CompletionRequest,
+  signal?: AbortSignal,
 ): Promise<Completion> {
   if (!settings.apiKey)
     throw new LlmFatalError('Missing required env var OPENCODE_API_KEY (see .env.example)')
+  const timeout = AbortSignal.timeout(settings.timeoutMs)
   const res = await fetch(`${settings.baseUrl}/chat/completions`, {
     method: 'POST',
-    signal: AbortSignal.timeout(settings.timeoutMs),
+    // The caller can cancel a call that is no longer needed (an agent woken by an urgent event);
+    // the request dies with it instead of running to its timeout.
+    signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
     headers: {
       Authorization: `Bearer ${settings.apiKey}`,
       'Content-Type': 'application/json',

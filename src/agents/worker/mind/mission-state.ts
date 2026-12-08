@@ -64,6 +64,22 @@ export function withStatus(
   return { ...state, status, blockers: blockers.map(clip) }
 }
 
+/**
+ * The next round of a standing mission: fresh steps replace the old ones (nothing is kept, the round is
+ * over), the version grows and the re-plan counter starts again, because the previous round is done.
+ */
+export function nextRound(state: MissionState, steps: readonly PlannedStep[], reason: string): MissionState {
+  return {
+    ...state,
+    version: state.version + 1,
+    steps: steps.map((s): StepState => ({ ...s, status: 'todo' })),
+    status: 'running',
+    replans: 0,
+    blockers: [],
+    revisionReason: clip(reason),
+  }
+}
+
 /** The worker plan document (plan.worker events and the Plan view). */
 export function workerPlanOf(state: MissionState, at: string): WorkerPlan {
   const steps = state.steps.length > 0 ? state.steps : [{ do: 'decide what to do', status: 'todo' as const }]

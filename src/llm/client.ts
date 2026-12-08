@@ -6,7 +6,13 @@ import { describeIssues, errorMessage, hasIssues, type Clock } from '../runtime/
 import { createBudget, type Budget } from './budget.js'
 import { cassetteKey, openCassette, type Cassette } from './cassette.js'
 import { parseJsonReply } from './parse-json.js'
-import { LlmFatalError, postChat, type Completion, type CompletionRequest } from './transport.js'
+import {
+  LlmCancelledError,
+  LlmFatalError,
+  postChat,
+  type Completion,
+  type CompletionRequest,
+} from './transport.js'
 
 const MAX_ATTEMPTS = 3
 const REPLY_ERROR_CHARS = 800
@@ -43,6 +49,8 @@ export interface AskJsonOptions<T> {
   readonly parse: (raw: unknown) => T
   readonly temperature?: number
   readonly maxTokens?: number
+  /** Cancels the call (and its retries) when the asker no longer needs the reply. */
+  readonly signal?: AbortSignal
 }
 
 export interface LlmClient {
@@ -72,18 +80,23 @@ interface Gateway {
   readonly queue: PQueue
 }
 
-async function complete(g: Gateway, request: CompletionRequest): Promise<Completion & { source: Source }> {
+async function complete(
+  g: Gateway,
+  request: CompletionRequest,
+  signal?: AbortSignal,
+): Promise<Completion & { source: Source }> {
   const { mode } = g.settings
   if (mode === 'stub') {
     if (!g.stub) throw new LlmFatalError('LLM_MODE=stub needs a stub policy')
     await g.clock.sleep(g.settings.stubLatencyMs)
+    signal?.throwIfAborted()
     return { content: JSON.stringify(g.stub(request)), tokens: 0, source: 'stub' }
   }
   const recorded =
     mode === 'replay' || mode === 'replay-or-live' ? g.cassette?.get(cassetteKey(request)) : undefined
   if (recorded !== undefined) return { content: recorded, tokens: 0, source: 'cassette' }
   if (mode === 'replay') throw new LlmFatalError(`No recorded reply for ${request.agent} (LLM_MODE=replay)`)
-  const live = await g.queue.add(() => postChat(g.settings, g.fetch, request))
+  const live = await g.queue.add(() => postChat(g.settings, g.fetch, request, signal))
   return { ...live, source: 'live' }
 }
 
@@ -124,11 +137,16 @@ function parseReply<T>(options: AskJsonOptions<T>, raw: unknown): T {
   }
 }
 
-async function attempt<T>(g: Gateway, budget: Budget, call: AttemptCall, options: AskJsonOptions<T>) {
+async function attempt<T>(
+  g: Gateway,
+  budget: Budget,
+  call: AttemptCall,
+  options: AskJsonOptions<T>,
+): Promise<{ parsed: T; ms: number; tokens: number | null; source: Source }> {
   const { request, originalKey } = call
   budget.check()
   const started = g.clock.now()
-  const { content, tokens, source } = await complete(g, request)
+  const { content, tokens, source } = await complete(g, request, options.signal)
   if (source === 'live') budget.spend(tokens)
   const parsed = parseReply(options, parseJsonReply(content))
   if (source === 'live' && g.cassette) {
@@ -177,6 +195,8 @@ export function createLlmClient(deps: LlmClientDeps): LlmClient {
         })
         return r.parsed
       } catch (err) {
+        // A cancelled call is not a failure to retry: the asker no longer needs the reply.
+        if (options.signal?.aborted) throw new LlmCancelledError(options.agent)
         lastError = errorMessage(err)
         record('error', { agent: options.agent, where: 'llm', attempt: n, message: lastError })
         if (err instanceof LlmFatalError) throw err

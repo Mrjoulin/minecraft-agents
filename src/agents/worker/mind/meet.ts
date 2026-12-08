@@ -33,17 +33,25 @@ function waitForThem(core: MindCore, from: string, meet: MeetRequest): void {
   core.deps.memory?.note('note', `${from} is coming to me; I wait where I am`)
 }
 
-async function considerComing(core: MindCore, from: string, meet: MeetRequest): Promise<void> {
+async function considerComing(
+  core: MindCore,
+  from: string,
+  meet: MeetRequest,
+  signal?: AbortSignal,
+): Promise<void> {
   const { deps } = core
-  const reply = await core.ask({
-    mission: core.mission ? describeMission(core.mission.packet) : '(no mission right now)',
-    inventory: deps.inventory(),
-    memory: deps.memory?.lines() ?? [],
-    plan: null,
-    trigger: meetTrigger(from, blocksAway(core, meet)),
-    lookups: [],
-    mustAnswer: true,
-  })
+  const reply = await core.ask(
+    {
+      mission: core.mission ? describeMission(core.mission.packet) : '(no mission right now)',
+      inventory: deps.inventory(),
+      memory: deps.memory?.lines() ?? [],
+      plan: null,
+      trigger: meetTrigger(from, blocksAway(core, meet)),
+      lookups: [],
+      mustAnswer: true,
+    },
+    signal,
+  )
   heard(core, reply)
   const answer = reply.answer ?? 'accept'
   if (answer !== 'accept') {
@@ -59,12 +67,12 @@ async function considerComing(core: MindCore, from: string, meet: MeetRequest): 
 }
 
 /** Answers every request to meet that has arrived; asking the mind is needed only for `come_to_me`. */
-export async function answerMeets(core: MindCore): Promise<void> {
+export async function answerMeets(core: MindCore, signal?: AbortSignal): Promise<void> {
   const requests = core.meets
   core.meets = []
   for (const { from, meet } of requests) {
     if (meet.kind === 'wait_for_me') waitForThem(core, from, meet)
-    else await considerComing(core, from, meet)
+    else await considerComing(core, from, meet, signal)
   }
 }
 
