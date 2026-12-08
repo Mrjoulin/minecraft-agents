@@ -52,6 +52,8 @@ const WATCH_DISTANCE = 6
 const AUDIT_REACH = 4
 const EVIDENCE_MEMORY = 40
 const HEARD_MEMORY = 20
+/** A worker asking for work (#185): matches the worker mind's ask text inside a heard line. */
+const ASK_FOR_WORK_RE = /no task right now|tell me what to do/i
 
 /** Narrow body surface the mind needs; the real Body satisfies it structurally. */
 export interface PlanningBody extends OrderBody {
@@ -137,6 +139,8 @@ interface CommanderState {
   briefPending: boolean
   doneFired: ReadonlySet<string>
   urgentFired: ReadonlySet<string>
+  /** Ask-for-work lines already turned into a revision (#185); consumed only when it may happen. */
+  askedFired: ReadonlySet<string>
   stallFired: boolean
 }
 
@@ -175,6 +179,7 @@ class PlanningCommanderAgent implements PlanningCommander {
     briefPending: false,
     doneFired: new Set(),
     urgentFired: new Set(),
+    askedFired: new Set(),
     stallFired: false,
   }
   private running = false
@@ -350,6 +355,18 @@ class PlanningCommanderAgent implements PlanningCommander {
     if (urgent) {
       this.state.urgentFired = new Set(this.state.urgentFired).add(urgent)
       return { reason: urgent, critical: true }
+    }
+    const asking = this.state.heard.find(
+      (line) => ASK_FOR_WORK_RE.test(line) && !this.state.askedFired.has(line),
+    )
+    if (asking) {
+      // Consume the ask only when a revision may actually happen: a throttled skip must not swallow
+      // it, or the worker's next identical ask would not fire either (#185).
+      const trigger: RevisionTrigger = { reason: asking, critical: false }
+      if (mayRevise(this.state.lastRevisionAt, clock.now(), trigger, this.limits.minRevisionMs)) {
+        this.state.askedFired = new Set(this.state.askedFired).add(asking)
+        return trigger
+      }
     }
     if (!this.state.stallFired && clock.now() - this.state.lastProgressAt >= this.limits.stallMs) {
       this.state.stallFired = true
