@@ -9,7 +9,7 @@ const SURVIVED_MINUTES = 48.5
 const RETRY_MS = 250
 const NIGHT_RULES = { mobs: true, daylightCycle: true, time: 'dusk' } as const
 const TIME_REPLY = /^The time is (\d+)$/
-const DawnReceipt = z.object({ method: z.enum(['sleep', 'shelter']), day: z.int().positive() })
+const DawnReceipt = z.object({ method: z.enum(['sleep', 'shelter', 'hole']), day: z.int().positive() })
 
 export default skillScenario({
   id: 'night-survival-3',

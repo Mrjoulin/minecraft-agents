@@ -8,7 +8,10 @@ import { digDownSafe } from './dig-down-safe.js'
 import { fillBucket } from './fill-bucket.js'
 import { mineBlock } from './mine-block.js'
 
-export { digAt, walkNear, withDryMovements } from './dig.js'
+export { canHarvest, digAt, walkNear, walkTo, withDryMovements } from './dig.js'
+export { isLiquid } from './blocks.js'
+export { checkFooting } from './dig-down-safe.js'
+export { tunnelFoot } from './tunnel.js'
 
 const SECONDS_PER_BLOCK = 8
 const SECONDS_PER_STAIR_STEP = 6

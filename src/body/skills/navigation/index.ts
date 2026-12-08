@@ -11,6 +11,8 @@ import { pillarUp } from './pillar-up.js'
 import { checkPlace, placeNamesOf, returnTo } from './return-to.js'
 
 export { travelTo } from './travel.js'
+export { pillarUp } from './pillar-up.js'
+export { equipPlaceable } from './placement.js'
 
 const SECONDS_PER_BLOCK = 0.75
 const TRAVEL_OVERHEAD_SECONDS = 5

@@ -34,7 +34,7 @@ export const PROVISIONAL_SKILL_KEYS: Readonly<Record<string, ArgumentKeys>> = Ob
   open_end_portal: NO_ARGUMENTS,
   fight_dragon: NO_ARGUMENTS,
   dig_down_safe: keys(['y']),
-  survive_night: NO_ARGUMENTS,
+  survive_night: keys([], ['mine']),
 })
 
 /** What is wrong with the argument names of a call to a provisional skill; empty when it fits (or is not provisional). */
