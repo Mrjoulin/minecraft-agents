@@ -4,7 +4,13 @@ import { withTimeout } from '../../../runtime/index.js'
 import { noteBodyIssue, toVec3, type Block, type BodyContext } from '../../context.js'
 import { goNear } from '../prototype/index.js'
 import { equipItem } from '../survival/index.js'
-import { pickPlacementSpot, type Cell, type PlacementSpot, type PlacementWorld } from './placement-spot.js'
+import {
+  pickPlacementSpot,
+  spotAt,
+  type Cell,
+  type PlacementSpot,
+  type PlacementWorld,
+} from './placement-spot.js'
 
 const PLACE_TIMEOUT_MS = 6_000
 const APPEAR_TIMEOUT_MS = 2_000
@@ -14,6 +20,8 @@ const UP = new Vec3(0, 1, 0)
 const DRY_GROUND_BLOCKS = 12
 const DRY_GROUND_HEIGHTS = [0, 1, -1, 2, 3]
 const DRY_GROUND_WALK_MS = 15_000
+/** How close the agent stands to a requested cell before it places a block there. */
+const WANTED_SPOT_REACH_BLOCKS = 3
 
 const isAir = (name: string) => name === 'air' || name === 'cave_air' || name === 'void_air'
 /** Plants and snow the server replaces when a block is placed into their cell (a meadow is full of them). */
@@ -43,10 +51,27 @@ async function waitForBlock(ctx: BodyContext, cell: Cell, name: string): Promise
   }
 }
 
-/** A spot beside the agent; if there is none (it stands in water), walks to dry ground nearby first. */
-async function reachSpot(ctx: BodyContext): Promise<PlacementSpot | null> {
+/** The requested cell as a spot, after walking close to it; null when it takes no block or is out of reach. */
+async function reachWantedSpot(
+  ctx: BodyContext,
+  wanted: Cell,
+  world: PlacementWorld,
+): Promise<PlacementSpot | null> {
+  const spot = spotAt(wanted, world)
+  if (!spot) return null
+  if (!(await goNear(ctx, spot.target, WANTED_SPOT_REACH_BLOCKS, DRY_GROUND_WALK_MS))) return null
+  return spotAt(wanted, world)
+}
+
+/**
+ * A spot beside the agent, or the `wanted` cell when it takes the block and can be reached; if there is
+ * none (it stands in water), walks to dry ground nearby first.
+ */
+async function reachSpot(ctx: BodyContext, wanted?: Cell): Promise<PlacementSpot | null> {
   const world = worldOf(ctx)
   const feet = () => ctx.bot.entity.position.floored()
+  const asked = wanted ? await reachWantedSpot(ctx, wanted, world) : null
+  if (asked) return asked
   const near = pickPlacementSpot(feet(), world)
   if (near) return near
   const dry = pickPlacementSpot(feet(), world, DRY_GROUND_BLOCKS, DRY_GROUND_HEIGHTS)
@@ -65,12 +90,19 @@ async function reachSpot(ctx: BodyContext): Promise<PlacementSpot | null> {
   return pickPlacementSpot(feet(), world)
 }
 
-/** Places one carried block called `name` on the ground beside the agent; null when nothing was placed. */
-export async function placeFromInventory(ctx: BodyContext, name: string): Promise<Block | null> {
+/**
+ * Places one carried block called `name` on the ground beside the agent (or in the `wanted` cell when that
+ * works); null when nothing was placed.
+ */
+export async function placeFromInventory(
+  ctx: BodyContext,
+  name: string,
+  wanted?: Cell,
+): Promise<Block | null> {
   const { bot } = ctx
   const item = bot.inventory.items().find((held) => held.name === name)
   if (!item) return null
-  const spot = await reachSpot(ctx)
+  const spot = await reachSpot(ctx, wanted)
   if (!spot) return null
   const reference = bot.blockAt(toVec3(spot.reference))
   if (!reference) return null

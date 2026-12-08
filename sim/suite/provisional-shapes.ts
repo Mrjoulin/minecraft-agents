@@ -17,7 +17,6 @@ const NO_ARGUMENTS = keys([])
 export const PROVISIONAL_SKILL_KEYS: Readonly<Record<string, ArgumentKeys>> = Object.freeze({
   explore: keys(['target'], ['radius']),
   return_to: keys(['place']),
-  place_block: keys(['item'], ['position']),
   use_portal: NO_ARGUMENTS,
   mine_block: keys(['block', 'count']),
   branch_mine: keys(['ore', 'count'], ['y']),
