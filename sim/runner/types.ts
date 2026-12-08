@@ -62,6 +62,8 @@ export interface RunOptions {
   readonly server?: ServerSpec
   /** Overrides the scenario's `llm` mode for a team run (e.g. `stub` or `replay` while no model is live). */
   readonly llm?: LlmMode
+  /** The LLM tape to replay from; without it a team run records to `llm-cassette.jsonl` in its run folder. */
+  readonly cassette?: string
   /** Keep `runs/<id>/server/` (the world clone) after the run; it is deleted by default. */
   readonly keepServer?: boolean
   /** Capture a checkpoint just before the server stops. */
@@ -176,6 +178,8 @@ export interface TeamLaunchContext {
   readonly record: RecordEvent
   readonly clock: Clock
   readonly signal: AbortSignal
+  /** The tape the team's LLM client records to (live, record) or replays from (replay, replay-or-live). */
+  readonly cassette: string
 }
 
 /** Connected team, minds not yet running. */
