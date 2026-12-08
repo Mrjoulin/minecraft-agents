@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest'
+import { pickPlacementSpot, type Cell, type PlacementWorld } from './placement-spot.js'
+
+const key = (c: Cell) => `${c.x},${c.y},${c.z}`
+
+/** A flat world: solid at y <= floorY, free above, with listed cells overridden. */
+function flatWorld(floorY: number, blocked: readonly Cell[] = []): PlacementWorld {
+  const blockedKeys = new Set(blocked.map(key))
+  return {
+    isSolid: (c) => c.y <= floorY && !blockedKeys.has(key(c)),
+    isFree: (c) => c.y > floorY && !blockedKeys.has(key(c)),
+  }
+}
+
+const feet = { x: 10, y: 64, z: 10 }
+
+describe('pickPlacementSpot', () => {
+  it('picks a cell next to the agent on flat ground, never the agent own cell', () => {
+    const spot = pickPlacementSpot(feet, flatWorld(63))
+    expect(spot).toEqual({ reference: { x: 9, y: 63, z: 10 }, target: { x: 9, y: 64, z: 10 } })
+  })
+
+  it('skips cells that are blocked and takes the next nearest', () => {
+    const blocked = [{ x: 9, y: 64, z: 10 }]
+    const spot = pickPlacementSpot(feet, flatWorld(63, blocked))
+    expect(spot?.target).toEqual({ x: 10, y: 64, z: 9 })
+  })
+
+  it('needs headroom above the target', () => {
+    const blocked = [{ x: 9, y: 65, z: 10 }]
+    const spot = pickPlacementSpot(feet, flatWorld(63, blocked))
+    expect(spot?.target).toEqual({ x: 10, y: 64, z: 9 })
+  })
+
+  it('needs solid ground to place against', () => {
+    const world: PlacementWorld = { isSolid: () => false, isFree: () => true }
+    expect(pickPlacementSpot(feet, world)).toBeNull()
+  })
+
+  it('reaches two cells away when the nearest ring is taken', () => {
+    const ring = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dz) => ({ x: 10 + dx, y: 64, z: 10 + dz })))
+    const spot = pickPlacementSpot(feet, flatWorld(63, ring))
+    expect(spot).not.toBeNull()
+    const target = spot?.target ?? feet
+    expect(Math.max(Math.abs(target.x - 10), Math.abs(target.z - 10))).toBe(2)
+  })
+})

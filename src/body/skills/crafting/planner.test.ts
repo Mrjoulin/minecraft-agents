@@ -9,12 +9,12 @@ describe('planCraft', () => {
     const plan = planCraft(facts, 'stick', 4)
     expect(plan.ok).toBe(true)
     if (!plan.ok) return
-    // The stick recipe minecraft-data lists first uses pale_oak_planks, so that log kind is planned.
+    // With nothing carried, the plain oak variant is planned.
     expect(plan.steps).toEqual([
-      { kind: 'craft', item: 'pale_oak_planks', crafts: 1, atTable: false },
+      { kind: 'craft', item: 'oak_planks', crafts: 1, atTable: false },
       { kind: 'craft', item: 'stick', crafts: 1, atTable: false },
     ])
-    expect(plan.raw).toEqual([{ item: 'pale_oak_log', count: 1 }])
+    expect(plan.raw).toEqual([{ item: 'oak_log', count: 1 }])
   })
 
   it('plans an iron pickaxe from raw materials: smelting, fuel, tools and a table', () => {
@@ -23,13 +23,13 @@ describe('planCraft', () => {
     if (!plan.ok) return
     expect(plan.steps).toEqual([
       { kind: 'smelt', item: 'iron_ingot', from: 'raw_iron', count: 3 },
-      { kind: 'craft', item: 'pale_oak_planks', crafts: 1, atTable: false },
+      { kind: 'craft', item: 'oak_planks', crafts: 1, atTable: false },
       { kind: 'craft', item: 'stick', crafts: 1, atTable: false },
       { kind: 'craft', item: 'iron_pickaxe', crafts: 1, atTable: true },
     ])
     expect(plan.raw).toEqual([
       { item: 'coal', count: 1 },
-      { item: 'pale_oak_log', count: 1 },
+      { item: 'oak_log', count: 1 },
       { item: 'raw_iron', count: 3 },
     ])
   })
@@ -88,7 +88,7 @@ describe('planCraft', () => {
   })
 
   it('spends carried items before planning new steps', () => {
-    const plan = planCraft(facts, 'stick', 4, { pale_oak_planks: 2 })
+    const plan = planCraft(facts, 'stick', 4, { oak_planks: 2 })
     expect(plan.ok).toBe(true)
     if (!plan.ok) return
     expect(plan.steps).toEqual([{ kind: 'craft', item: 'stick', crafts: 1, atTable: false }])
@@ -139,5 +139,51 @@ describe('planCraft', () => {
     if (!plan.ok) return
     expect(plan.steps).toEqual([{ kind: 'craft', item: 'a', crafts: 1, atTable: false }])
     expect(plan.raw).toEqual([{ item: 'b', count: 1 }])
+  })
+})
+
+describe('planCraft with carried items', () => {
+  it('picks the variant that is carried, not the first listed', () => {
+    const plan = planCraft(facts, 'stone_pickaxe', 1, { birch_log: 1, cobblestone: 3 })
+    expect(plan.ok).toBe(true)
+    if (!plan.ok) return
+    expect(plan.steps.map((s) => (s.kind === 'craft' ? s.item : s.kind))).toEqual([
+      'birch_planks',
+      'stick',
+      'stone_pickaxe',
+    ])
+    expect(plan.raw).toEqual([])
+  })
+
+  it('takes a lookup function as well as a record', () => {
+    const plan = planCraft(facts, 'iron_pickaxe', 1, (item) => (item === 'iron_ingot' ? 3 : 0))
+    expect(plan.ok).toBe(true)
+    if (!plan.ok) return
+    expect(plan.steps.some((s) => s.kind === 'smelt')).toBe(false)
+    expect(plan.raw).toEqual([{ item: 'oak_log', count: 1 }])
+  })
+
+  it('does not spend one carried item twice', () => {
+    // Two bucket crafts need six ingots; three carried cover only half.
+    const plan = planCraft(facts, 'bucket', 2, { iron_ingot: 3, raw_iron: 3, coal: 1 })
+    expect(plan.ok).toBe(true)
+    if (!plan.ok) return
+    expect(plan.steps[0]).toEqual({ kind: 'smelt', item: 'iron_ingot', from: 'raw_iron', count: 3 })
+    expect(plan.raw).toEqual([])
+  })
+
+  it('smelts from the ore form that is carried and counts charcoal as fuel', () => {
+    const plan = planCraft(facts, 'iron_ingot', 4, { iron_ore: 4, charcoal: 1 })
+    expect(plan.ok).toBe(true)
+    if (!plan.ok) return
+    expect(plan.steps).toEqual([{ kind: 'smelt', item: 'iron_ingot', from: 'iron_ore', count: 4 }])
+    expect(plan.raw).toEqual([])
+  })
+
+  it('reports only what is still missing', () => {
+    const plan = planCraft(facts, 'diamond_pickaxe', 1, { diamond: 1, oak_log: 4 })
+    expect(plan.ok).toBe(true)
+    if (!plan.ok) return
+    expect(plan.raw).toEqual([{ item: 'diamond', count: 2 }])
   })
 })

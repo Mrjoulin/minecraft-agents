@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createCraftSkill, createSmeltSkill, type CraftingContext } from './skill.js'
-import { createFacts } from '../../../knowledge/index.js'
+import { createFacts, type Recipe } from '../../../knowledge/index.js'
 
 const facts = createFacts('1.21.4')
 
@@ -12,14 +12,14 @@ function mockContext(initial: Record<string, number>, tableNearby = true) {
     countItem: (name) => inv.get(name) ?? 0,
     hasTableNearby: () => tableNearby,
     craft: (item, crafts) => {
-      const recipes = facts.recipe(item)
-      const recipe = (recipes ?? []).find((r) => {
+      const holds = (r: Recipe) =>
+        r.ingredients.every((ing) => (inv.get(ing.item) ?? 0) >= ing.count * crafts)
+      const recipe = (facts.recipe(item) ?? []).find((r) => {
         const first = r.ingredients[0]
-        return !(r.ingredients.length === 1 && first !== undefined && unpacks(first.item))
+        const unpack = r.ingredients.length === 1 && first !== undefined && unpacks(first.item)
+        return !unpack && holds(r)
       })
-      const enough =
-        recipe !== undefined &&
-        recipe.ingredients.every((ing) => (inv.get(ing.item) ?? 0) >= ing.count * crafts)
+      const enough = recipe !== undefined
       if (!enough) return Promise.resolve(false)
       for (const ing of recipe.ingredients) inv.set(ing.item, (inv.get(ing.item) ?? 0) - ing.count * crafts)
       inv.set(item, (inv.get(item) ?? 0) + recipe.makes * crafts)
@@ -38,7 +38,7 @@ function mockContext(initial: Record<string, number>, tableNearby = true) {
   return { ctx, inv }
 }
 
-const IronPickaxeMaterials = { raw_iron: 3, pale_oak_log: 1, coal: 1 }
+const IronPickaxeMaterials = { raw_iron: 3, oak_log: 1, coal: 1 }
 
 describe('craft skill preconditions', () => {
   it('passes when raw materials are held and the table is near', () => {
@@ -52,7 +52,7 @@ describe('craft skill preconditions', () => {
     const { ctx } = mockContext({ raw_iron: 1 })
     expect(skill.preconditions(ctx, { item: 'iron_pickaxe', count: 1 })).toEqual([
       { need: 'coal', count: 1 },
-      { need: 'pale_oak_log', count: 1 },
+      { need: 'oak_log', count: 1 },
       { need: 'raw_iron', count: 2 },
     ])
   })
@@ -95,7 +95,7 @@ describe('craft skill run', () => {
 
   it('fails with NO_MATERIAL when a raw material is missing', async () => {
     const skill = createCraftSkill(facts)
-    const { ctx } = mockContext({ pale_oak_log: 1 })
+    const { ctx } = mockContext({ oak_log: 1 })
     const result = await skill.run(ctx, { item: 'iron_pickaxe', count: 1 }, new AbortController().signal)
     expect(result.ok).toBe(false)
     if (result.ok) return
@@ -111,7 +111,7 @@ describe('craft skill run', () => {
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.code).toBe('NO_MATERIAL')
-    expect(result.detail).toContain('pale_oak_planks')
+    expect(result.detail).toContain('oak_planks')
   })
 
   it('fails with NO_MATERIAL when the furnace smelted less than asked', async () => {

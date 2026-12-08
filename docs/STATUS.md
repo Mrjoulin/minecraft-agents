@@ -11,7 +11,7 @@ commander and its workers on a real server. The commander writes its own strateg
 missions in person. Workers plan their own steps and act through registered skills with their hidden
 personas in effect; they remember and report back, and the run is measured and reported. The first
 live-model team runs (M2, iron age) worked end to end and showed the next problems: workers stall on
-missing skills (crafting has no Mineflayer adapter yet, #93) and stalled on orders without a mission
+missing skills (crafting had no Mineflayer adapter, now `craft` and `smelt`, #93) and stalled on orders without a mission
 packet (fixed in #125). Lane 2 still has the Nether portal and the stronghold to write. The End fight
 has destroyed all ten crystals in live runs but has not yet killed the dragon in one go. No
 milestone is reached by a team on its own yet.
@@ -105,7 +105,7 @@ behaviour-based beliefs working.
 | Server control (`src/gm`), RCON                 | Done; Paper profile (not for the End fight)                                                                                                |
 | LLM gateway (`src/llm`)                         | live / record / replay / stub, budgets, rate limit; rejected replies retried with the reason                                               |
 | Fact tools, plans (`src/knowledge`, `planning`) | K1 lookups, K2 `materials` and plan form checks, K3 plan store and Game Master measurement                                                 |
-| Body (`src/body`)                               | S1 registry and executor with persona hooks; every merged skill registered except craft/smelt (#93); S9 and S11 not written                |
+| Body (`src/body`)                               | S1 registry and executor with persona hooks; every merged skill registered, craft and smelt included (#93); S9 and S11 not written         |
 | Minds (`src/agents`)                            | A1 runtime, A3 worker mind, A4 commander (sends mission packets), A6 belief tracker                                                        |
 | Coordination, memory, personas                  | A2 mission bus over proximity speech; K4 memory on node:sqlite; A0/A5 persona hooks in every phase; non-disclosure guard on worker speech  |
 | Simulation (`sim/`)                             | Runner, orchestrator, team runs (`sim/team`), SimBody, 39 scenarios, seed templates, `sim report` (E2), chain and ablation tooling (E3/E4) |

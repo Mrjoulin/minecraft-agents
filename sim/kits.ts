@@ -50,6 +50,7 @@ export const KITS: Readonly<Record<string, readonly KitItem[]>> = Object.freeze(
     ['oak_log', 4],
     ['raw_iron', 8],
     ['coal', 8],
+    ['cobblestone', 8], // for the furnace the smelter sets down
   ],
   'diamond-craft': [
     ['oak_log', 4],
@@ -111,6 +112,7 @@ export const KITS: Readonly<Record<string, readonly KitItem[]>> = Object.freeze(
     ['oak_planks', 16],
     ['coal', 8],
     ['stick', 4],
+    ['cobblestone', 8], // for the furnace that cooks the meat
   ],
   'hungry-with-food': [['cooked_beef', 8]],
   'portal-obsidian': [

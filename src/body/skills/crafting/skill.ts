@@ -1,19 +1,20 @@
-// The craft and smelt skills (S4): temporary execution layer over a small CraftingContext, to be
-// reconciled with the real skill wiring when lane 3's S1 lands. The planner decides the steps; the
-// body only counts, crafts and smelts — the skill never gathers raw materials itself.
+// The craft and smelt skills (S4): the planner decides the steps; the body only counts, crafts and
+// smelts over a small CraftingContext (the Mineflayer adapter is `bot-crafting.ts`). The skill never
+// gathers raw materials itself.
 import { z } from 'zod'
 import { failed, succeeded, type SkillSpec, type Missing } from '../../../contracts/index.js'
-import { FUELS, SMELTING, type Facts } from '../../../knowledge/index.js'
-import { planCraft } from './planner.js'
+import { FUELS, type Facts } from '../../../knowledge/index.js'
+import { planSeconds, smeltSeconds } from './estimate.js'
+import { planCraft, smeltInputFor } from './planner.js'
 
-/**
- * What the executor provides. TEMPORARY shape until S1's shared skill context exists: an in-memory
- * mock satisfies it, and the real body can adapt to it with thin wrappers.
- */
+/** What the skills need from the body; an in-memory mock satisfies it in tests. */
 export interface CraftingContext {
   /** How many of the named item the agent holds. */
   countItem(name: string): number
-  /** True when a crafting table stands within reach. */
+  /**
+   * True when a crafting table is available for a table craft: one stands within reach, or the agent
+   * can set one down (holds one or can make one from carried wood).
+   */
   hasTableNearby(): boolean
   /** Crafts `crafts` single units of `item` (at a table when asked); false when it did not happen. */
   craft(item: string, crafts: number, atTable: boolean): Promise<boolean>
@@ -32,19 +33,12 @@ interface CraftOut {
   readonly steps: number
 }
 
-const stepSeconds = 4
-
-function rawShortfalls(
-  ctx: CraftingContext,
-  raw: readonly { readonly item: string; readonly count: number }[],
-): Missing[] {
-  const missing: Missing[] = []
-  for (const need of raw) {
-    const shortfall = need.count - ctx.countItem(need.item)
-    if (shortfall > 0) missing.push({ need: need.item, count: shortfall })
-  }
-  return missing
+/** The plan already spends what is carried, so what it lists as raw is exactly what is missing. */
+function rawShortfalls(raw: readonly { readonly item: string; readonly count: number }[]): Missing[] {
+  return raw.map(({ item, count }) => ({ need: item, count }))
 }
+
+const heldBy = (ctx: CraftingContext) => (item: string) => ctx.countItem(item)
 
 /** Crafts any item from raw materials: intermediates, furnace work and the table step included. */
 export function createCraftSkill(facts: Facts): SkillSpec<CraftingContext, CraftArgs, CraftOut> {
@@ -53,23 +47,20 @@ export function createCraftSkill(facts: Facts): SkillSpec<CraftingContext, Craft
     description: 'Craft count of item from raw materials, making intermediate items and smelting as needed',
     args: CraftArgsSchema,
     preconditions(ctx, args) {
-      const plan = planCraft(facts, args.item, args.count)
+      const plan = planCraft(facts, args.item, args.count, heldBy(ctx))
       if (!plan.ok) return [{ need: args.item }]
-      const missing = rawShortfalls(ctx, plan.raw)
+      const missing = rawShortfalls(plan.raw)
       if (plan.steps.some((s) => s.kind === 'craft' && s.atTable) && !ctx.hasTableNearby())
         missing.push({ need: 'crafting_table' })
       return missing
     },
-    estimate: (ctx, args) => {
-      const plan = planCraft(facts, args.item, args.count)
-      return { seconds: (plan.ok ? plan.steps.length : 1) * stepSeconds }
-    },
+    estimate: (ctx, args) => ({ seconds: planSeconds(planCraft(facts, args.item, args.count, heldBy(ctx))) }),
     async run(ctx, args, signal) {
       const started = Date.now()
       const took = () => Date.now() - started
-      const plan = planCraft(facts, args.item, args.count)
+      const plan = planCraft(facts, args.item, args.count, heldBy(ctx))
       if (!plan.ok) return failed('INTERNAL', plan.message, took())
-      const missing = rawShortfalls(ctx, plan.raw)
+      const missing = rawShortfalls(plan.raw)
       if (missing.length > 0)
         return failed(
           'NO_MATERIAL',
@@ -97,6 +88,7 @@ export function createCraftSkill(facts: Facts): SkillSpec<CraftingContext, Craft
 }
 
 const FUEL_ITEM = 'coal'
+const ALT_FUEL_ITEM = 'charcoal'
 const FUEL_EFFICIENCY = FUELS[FUEL_ITEM] ?? 8
 
 interface SmeltOut {
@@ -105,26 +97,25 @@ interface SmeltOut {
 
 /** Smelts count of an item in a furnace from its listed input, using coal as fuel. */
 export function createSmeltSkill(): SkillSpec<CraftingContext, CraftArgs, SmeltOut> {
-  const inputOf = (item: string): string | undefined => SMELTING[item]?.[0]
   return {
     name: 'smelt',
     description: 'Smelt count of item in a furnace from its raw input, burning coal as fuel',
     args: CraftArgsSchema,
     preconditions(ctx, args) {
       const missing: Missing[] = []
-      const from = inputOf(args.item)
+      const from = smeltInputFor(args.item, heldBy(ctx))
       if (from === undefined) return [{ need: args.item }]
       const short = args.count - ctx.countItem(from)
       if (short > 0) missing.push({ need: from, count: short })
       const fuel = Math.ceil(args.count / FUEL_EFFICIENCY)
-      const fuelShort = fuel - ctx.countItem(FUEL_ITEM)
+      const fuelShort = fuel - ctx.countItem(FUEL_ITEM) - ctx.countItem(ALT_FUEL_ITEM)
       if (fuelShort > 0) missing.push({ need: FUEL_ITEM, count: fuelShort })
       return missing
     },
-    estimate: () => ({ seconds: Math.max(stepSeconds, Math.ceil(stepSeconds / FUEL_EFFICIENCY) * 10) }),
+    estimate: (_ctx, args) => ({ seconds: smeltSeconds(args.count) }),
     async run(ctx, args, signal) {
       const started = Date.now()
-      const from = inputOf(args.item)
+      const from = smeltInputFor(args.item, heldBy(ctx))
       if (from === undefined)
         return failed('INTERNAL', `no furnace recipe for ${args.item}`, Date.now() - started)
       if (signal.aborted)

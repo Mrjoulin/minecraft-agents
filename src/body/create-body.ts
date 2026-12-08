@@ -39,6 +39,7 @@ import {
 import { registerFoodSkills } from './skills/food/index.js'
 import { registerNavigationSkills } from './skills/navigation/index.js'
 import { registerMiningSkills } from './skills/mining/index.js'
+import { registerCraftingSkills } from './skills/crafting/index.js'
 
 /** What a persona hook factory may look at: the finished body and the names of nearby entities. */
 export interface HookWorld {
@@ -85,6 +86,7 @@ function registerAllSkills(ctx: BodyContext, deps: Pick<BodyDeps, 'server' | 'en
   registerFoodSkills(registry)
   registerNavigationSkills(registry)
   registerMiningSkills(registry)
+  registerCraftingSkills(registry, deps.server.version)
   return { registry, prototype }
 }
 
