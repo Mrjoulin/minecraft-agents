@@ -17,6 +17,8 @@ export interface StageStart {
   readonly checkpoint: string | null
   /** The stage budget in in-game minutes, which replaces the scenario's own timeout. */
   readonly timeoutGameMin: number
+  /** Game Master commands run after the world rules and before any agent acts (the assisted hand-over). */
+  readonly extraSetup?: readonly string[]
 }
 
 function startOf(scenario: Scenario, checkpoint: string | null): Scenario['start'] {
@@ -36,8 +38,10 @@ export function stageScenario(loaded: LoadedScenario, start: StageStart): Loaded
     scenario: {
       ...scenario,
       start: startOf(scenario, start.checkpoint),
-      setup:
-        fromCheckpoint && scenario.kind === 'milestone' ? [...rulesOnly(scenario.setup)] : scenario.setup,
+      setup: [
+        ...(fromCheckpoint && scenario.kind === 'milestone' ? rulesOnly(scenario.setup) : scenario.setup),
+        ...(start.extraSetup ?? []),
+      ],
       timeout: { gameMinutes: start.timeoutGameMin },
     },
   }
