@@ -29,8 +29,11 @@ const NEVER_MELEE = new Set([
 export type Reaction =
   { readonly kind: 'fight'; readonly id: number } | { readonly kind: 'flee'; readonly from: Position }
 
+/** The body reactions the log remembers: the mob answers and swimming out of water. */
+export type ReactionKind = Reaction['kind'] | 'swim'
+
 /** A reaction that has just failed or gone nowhere, so the body must not pick it again yet. */
-export type ReactionBlocks = { readonly [K in Reaction['kind']]: boolean }
+export type ReactionBlocks = { readonly [K in ReactionKind]: boolean }
 
 export interface ReactionInput {
   /** Visible hostile mobs within `SHOOTER_REACH_BLOCKS`, nearest first. */

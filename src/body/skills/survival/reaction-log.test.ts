@@ -3,13 +3,22 @@ import { createReactionLog, FAIL_BACKOFF_MS, FLEE_WINDOW_MS } from './reaction-l
 
 describe('reaction log', () => {
   it('blocks nothing at first', () => {
-    expect(createReactionLog().blocked(0)).toEqual({ fight: false, flee: false })
+    expect(createReactionLog().blocked(0)).toEqual({ fight: false, flee: false, swim: false })
+  })
+
+  it('keeps a failed swim off the water without touching the mob reactions', () => {
+    const log = createReactionLog()
+    log.note('swim', 'TIMEOUT', 1_000)
+    expect(log.blocked(1_001)).toEqual({ fight: false, flee: false, swim: true })
+    expect(log.blocked(1_000 + FAIL_BACKOFF_MS).swim).toBe(false)
+    log.note('swim', null, 3_500)
+    expect(log.blocked(3_501).swim).toBe(false)
   })
 
   it('keeps a failed reaction off the table for the back-off, and only that kind', () => {
     const log = createReactionLog()
     log.note('flee', 'NO_PATH', 1_000)
-    expect(log.blocked(1_001)).toEqual({ fight: false, flee: true })
+    expect(log.blocked(1_001)).toEqual({ fight: false, flee: true, swim: false })
     expect(log.blocked(1_000 + FAIL_BACKOFF_MS - 1).flee).toBe(true)
     expect(log.blocked(1_000 + FAIL_BACKOFF_MS).flee).toBe(false)
   })

@@ -7,6 +7,9 @@ const { pathfinder, Movements } = pathfinderPkg
 
 const THINK_TIMEOUT_MS = 4000
 const PATH_SEARCH_RADIUS = 64
+// A wet crossing costs more per block than dry land, so planned paths keep to the shore when one
+// exists, without banning crossings; a bot that ends up in deep water swims out on its own.
+const LIQUID_PATH_COST = 4
 const PROTECTED_BLOCKS = /(_planks|_door|^crafting_table|^campfire|^chest)$/
 
 export interface ServerAddress {
@@ -16,7 +19,7 @@ export interface ServerAddress {
 }
 
 // Fields the pathfinder reads at runtime but its typings omit.
-type UntypedMovements = InstanceType<typeof Movements> & { scafoldingBlocks: number[] }
+type UntypedMovements = InstanceType<typeof Movements> & { scafoldingBlocks: number[]; liquidCost: number }
 type UntypedPathfinder = Bot['pathfinder'] & { searchRadius: number }
 
 function configureMovement(bot: Bot): void {
@@ -24,6 +27,7 @@ function configureMovement(bot: Bot): void {
   moves.canDig = true // lets bots climb out of holes; logs are only chopped at or above feet level
   moves.allow1by1towers = false
   moves.allowParkour = true
+  moves.liquidCost = LIQUID_PATH_COST
   moves.scafoldingBlocks = []
   // Bots may dig to get unstuck, but never through anything the team built or placed.
   bot.registry.blocksArray

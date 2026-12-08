@@ -1,9 +1,9 @@
-// Remembers how the body's recent reactions to mobs went (pure, time is passed in), so that a reaction that
+// Remembers how the body's recent reactions went (pure, time is passed in), so that a reaction that
 // fails or goes nowhere is not repeated at once: no tight retry loops, and no endless running from a mob
 // that keeps up.
-import type { Reaction, ReactionBlocks } from './reaction.js'
+import type { ReactionBlocks, ReactionKind } from './reaction.js'
 
-type Kind = Reaction['kind']
+type Kind = ReactionKind
 
 /** How long a failed reaction stays off the table (ms). */
 export const FAIL_BACKOFF_MS = 2_500
@@ -20,7 +20,7 @@ export interface ReactionLog {
 }
 
 export function createReactionLog(): ReactionLog {
-  const blockedUntil: Record<Kind, number> = { fight: 0, flee: 0 }
+  const blockedUntil: Record<Kind, number> = { fight: 0, flee: 0, swim: 0 }
   let fled: readonly number[] = []
   return {
     note(kind, code, now) {
@@ -32,6 +32,10 @@ export function createReactionLog(): ReactionLog {
         fled = []
       }
     },
-    blocked: (now) => ({ fight: now < blockedUntil.fight, flee: now < blockedUntil.flee }),
+    blocked: (now) => ({
+      fight: now < blockedUntil.fight,
+      flee: now < blockedUntil.flee,
+      swim: now < blockedUntil.swim,
+    }),
   }
 }

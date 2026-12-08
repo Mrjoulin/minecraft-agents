@@ -42,6 +42,7 @@ import {
   fleeSkill,
   sleepSkill,
   surviveNightSkill,
+  swimOutSkill,
 } from './skills/survival/index.js'
 import { registerFoodSkills } from './skills/food/index.js'
 import { registerNavigationSkills } from './skills/navigation/index.js'
@@ -101,6 +102,7 @@ function registerAllSkills(ctx: BodyContext, deps: Pick<BodyDeps, 'server' | 'en
   registry.register(eatSkill)
   registry.register(equipBestSkill)
   registry.register(fleeSkill)
+  registry.register(swimOutSkill)
   registry.register(sleepSkill)
   registry.register(surviveNightSkill)
   registry.register(fight)

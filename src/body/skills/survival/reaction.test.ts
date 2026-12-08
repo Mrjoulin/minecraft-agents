@@ -12,7 +12,7 @@ const input = (patch: Partial<ReactionInput>): ReactionInput => ({
   threats: [],
   sinceHurtMs: null,
   health: 20,
-  blocked: { fight: false, flee: false },
+  blocked: { fight: false, flee: false, swim: false },
   ...patch,
 })
 
@@ -37,7 +37,7 @@ describe('decideReaction', () => {
   })
 
   it('falls back to fighting when running has just failed, even when weak or against a creeper', () => {
-    const blocked = { fight: false, flee: true }
+    const blocked = { fight: false, flee: true, swim: false }
     expect(decideReaction(input({ threats: [threat(1, 'zombie', 2)], health: 4, blocked }))).toEqual({
       kind: 'fight',
       id: 1,
@@ -50,8 +50,12 @@ describe('decideReaction', () => {
 
   it('runs instead when fighting has just failed, and does nothing when both have', () => {
     const threats = [threat(1, 'zombie', 2)]
-    expect(decideReaction(input({ threats, blocked: { fight: true, flee: false } }))?.kind).toBe('flee')
-    expect(decideReaction(input({ threats, blocked: { fight: true, flee: true } }))).toBeUndefined()
+    expect(decideReaction(input({ threats, blocked: { fight: true, flee: false, swim: false } }))?.kind).toBe(
+      'flee',
+    )
+    expect(
+      decideReaction(input({ threats, blocked: { fight: true, flee: true, swim: false } })),
+    ).toBeUndefined()
   })
 
   it('goes for a shooter far away only just after being hurt', () => {
