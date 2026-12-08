@@ -103,7 +103,7 @@ was added on request and passes the same limits (it ranks eleventh). Spare seeds
 
 - **The limits were relaxed.** The first plan (stronghold 1,500; fortress and bastion 300; village 200) passed
   1 of 44 candidate seeds and none of 240 random seeds, so the stronghold limit is 2,000 and the fortress and
-  bastion limits are 350. With those limits 14 of 285 screened seeds pass: 10 of the 36 seeds from lists, 3 of 248 random
+  bastion limits are 350. With those limits 14 of 285 screened seeds pass: 10 of the 33 seeds from lists, 3 of 251 random
   seeds and the seed from issue 172. Random seeds pass about once in a hundred, which is why most of the pool
   comes from speedrun lists.
 - **Village distances come from five queries.** `locate structure #minecraft:village` returned a savanna
