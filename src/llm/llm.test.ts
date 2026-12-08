@@ -116,6 +116,14 @@ describe('live mode', () => {
     expect(second.messages[1]?.content).toContain('u')
   })
 
+  it('tells the model which field was wrong, what it sent and what is accepted', async () => {
+    const { client, fetch } = setup([reply('{"a": "x"}'), reply('{"a": 9}')])
+    await client.askJson(ask)
+    const feedback = sentBody(fetch, 1).messages[1]?.content ?? ''
+    expect(feedback).toContain('Invalid reply:')
+    expect(feedback).toContain('a: got "x"; expected number')
+  })
+
   it('fails at once without an API key or when the budget is spent', async () => {
     const noKey = setup([], { apiKey: null })
     await expect(noKey.client.askJson(ask)).rejects.toThrow(/OPENCODE_API_KEY/)

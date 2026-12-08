@@ -1,9 +1,11 @@
 // One planning exchange with the LLM (task A3): the worker may first ask for lookup tools (facts, like
-// a wiki), gets the results, and then answers with its steps. Tool arguments are validated.
-import { WorkerMindReplySchema, type WorkerMindReply } from '../../../contracts/index.js'
+// a wiki), gets the results, and then answers with its steps. Tool arguments are validated, and so are
+// the steps: a plan the body would refuse is rejected here, so the LLM's retry can correct it.
+import { WorkerMindReplySchema, type SkillPort, type WorkerMindReply } from '../../../contracts/index.js'
 import type { LookupTool } from '../../../knowledge/index.js'
-import type { LlmClient } from '../../../llm/index.js'
+import { LlmFatalError, type LlmClient } from '../../../llm/index.js'
 import { workerMindPrompt, type WorkerMindSituation } from '../../prompts/index.js'
+import { PlanRejectedError, stepProblems } from './step-check.js'
 
 const MAX_RESULT_CHARS = 600
 const PLAN_TEMPERATURE = 0.4
@@ -14,6 +16,7 @@ export interface AskDeps {
   readonly llm: LlmClient
   readonly system: string
   readonly tools: readonly LookupTool<unknown>[]
+  readonly skills: SkillPort
   readonly lookupRounds: number
 }
 
@@ -27,18 +30,42 @@ function runLookup(tools: readonly LookupTool<unknown>[], tool: string, args: un
   return `${tool}(${JSON.stringify(args)}) = ${text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)}…` : text}`
 }
 
+/** Steps only matter when the worker takes the mission or re-plans; a refusal's steps are never run. */
+function carriesPlan(reply: WorkerMindReply): boolean {
+  return reply.answer !== 'refuse' && reply.answer !== 'negotiate' && reply.steps.length > 0
+}
+
+/** One LLM call whose reply must parse and whose steps must pass the body's form check. */
+async function askOnce(deps: AskDeps, situation: WorkerMindSituation): Promise<WorkerMindReply> {
+  // The problems of the latest attempt, so exhausted retries end in a typed error.
+  let rejected: readonly string[] = []
+  try {
+    return await deps.llm.askJson({
+      agent: deps.agent,
+      system: deps.system,
+      user: workerMindPrompt(situation),
+      parse: (raw) => {
+        rejected = []
+        const reply = WorkerMindReplySchema.parse(raw)
+        rejected = carriesPlan(reply) ? stepProblems(deps.skills, reply.steps) : []
+        if (rejected.length > 0) throw new PlanRejectedError(rejected)
+        return reply
+      },
+      temperature: PLAN_TEMPERATURE,
+      maxTokens: PLAN_MAX_TOKENS,
+    })
+  } catch (err) {
+    // The client wraps its last complaint in a generic error; hand the caller the typed one.
+    if (rejected.length > 0 && !(err instanceof LlmFatalError)) throw new PlanRejectedError(rejected)
+    throw err
+  }
+}
+
 /** Asks for a reply; answers lookup requests up to `lookupRounds` times before the final reply. */
 export async function askPlan(deps: AskDeps, situation: WorkerMindSituation): Promise<WorkerMindReply> {
   let current = situation
   for (let round = 0; ; round++) {
-    const reply = await deps.llm.askJson({
-      agent: deps.agent,
-      system: deps.system,
-      user: workerMindPrompt(current),
-      parse: (raw) => WorkerMindReplySchema.parse(raw),
-      temperature: PLAN_TEMPERATURE,
-      maxTokens: PLAN_MAX_TOKENS,
-    })
+    const reply = await askOnce(deps, current)
     const wantsFacts = reply.lookups.length > 0 && reply.steps.length === 0
     if (!wantsFacts || round >= deps.lookupRounds) return reply
     const results = reply.lookups.map((l) => runLookup(deps.tools, l.tool, l.args))

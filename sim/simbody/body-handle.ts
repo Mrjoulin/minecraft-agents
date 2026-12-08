@@ -1,6 +1,6 @@
 // What an agent mind gets from SimBody: skills to call and a look at its own surroundings. It never
 // holds the ground-truth state or the Game Master's measurements (rule 3 and 4 in AGENTS.md).
-import { failed, type SkillResult } from '../../src/contracts/index.js'
+import { failed, type SkillCheck, type SkillResult } from '../../src/contracts/index.js'
 import type { Position } from '../../src/runtime/index.js'
 import { entitiesAt, type SimEntity } from './entities.js'
 import type { SimCtx } from './kit.js'
@@ -31,6 +31,8 @@ export interface SimBodyHandle {
   readonly skills: readonly { readonly name: string; readonly description: string }[]
   /** Validates `args` with the skill's schema and runs it; unknown skills and bad arguments are typed failures. */
   call(skill: string, args: unknown, signal?: AbortSignal): Promise<SkillResult<unknown>>
+  /** Form check without running: unknown skill or arguments that do not fit the schema. Places are not checked (they are discovered during play). */
+  check(skill: string, args: unknown): SkillCheck
   estimate(skill: string, args: unknown): { readonly seconds: number } | null
   look(): Look
 }
@@ -73,6 +75,13 @@ export function createBodyHandle({ ctx, skills }: BodyDeps): SimBodyHandle {
       const callable = skills.get(skill)
       if (!callable) return Promise.resolve(failed('INTERNAL', `unknown skill "${skill}"`, 0))
       return callable.call(ctx, args, signal)
+    },
+    check(skill: string, args: unknown): SkillCheck {
+      const callable = skills.get(skill)
+      if (!callable)
+        return { ok: false, problem: `no skill called "${skill}" (skills: ${[...skills.keys()].join(', ')})` }
+      const problem = callable.check(args)
+      return problem === null ? { ok: true } : { ok: false, problem }
     },
     estimate: (skill: string, args: unknown) => skills.get(skill)?.estimate(ctx, args) ?? null,
     look: () => lookAt(ctx.sim.state(), ctx.agent),
