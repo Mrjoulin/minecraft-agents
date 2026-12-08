@@ -79,7 +79,7 @@ function applyDecision(core: Core, decision: Decision): void {
       return
     }
     case 'say':
-      core.deps.say?.(decision.text, decision.to ?? null)
+      core.deps.say?.(decision.text, decision.to ?? null, decision.volume)
       return
     case 'wait':
       // At least 1 ms past now: with a mind that answers instantly, a `waitUntil` equal to now
