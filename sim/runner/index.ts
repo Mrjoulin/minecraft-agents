@@ -26,6 +26,7 @@ export {
   TEAM_RUNS_UNAVAILABLE,
 } from './services.js'
 export type {
+  DemoSettings,
   RunOptions,
   ServerSpec,
   RunPaths,

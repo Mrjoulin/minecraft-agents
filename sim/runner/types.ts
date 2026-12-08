@@ -56,7 +56,24 @@ export interface RunLimits {
   readonly wallCapMs: number | null
 }
 
+/**
+ * Settings of an assisted demo run (watched by people in spectator mode). The world rules are a Game Master
+ * assist: a run with them is logged as assisted and never counts as success.
+ */
+export interface DemoSettings {
+  /** Easy, keepInventory, always day, immediate respawn, no phantoms (logged as one `gm.assist`). */
+  readonly worldRules: boolean
+  /** Address the server listens on for spectators (`server-ip`); null keeps 127.0.0.1. */
+  readonly publicHost: string | null
+  /** `view-distance` for spectators; null keeps the lean profile's value. */
+  readonly viewDistance: number | null
+  /** Players who are not on the team are put into spectator mode when they join. */
+  readonly spectators: boolean
+}
+
 export interface RunOptions {
+  /** Assisted demo run: world rules and spectator support; absent for normal runs. */
+  readonly demo?: DemoSettings
   /** Scenario id (searched in `scenariosDir`), a path to a scenario module, or an already loaded scenario. */
   readonly scenario: string | LoadedScenario
   readonly variant?: string
