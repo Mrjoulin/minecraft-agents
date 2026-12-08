@@ -442,6 +442,45 @@ describe('revision triggers', () => {
     expect((revisions[0]?.data as { reason: string }).reason).toMatch(/propose something else/i)
   })
 
+  it('revises when a worker asks for work (#185)', async () => {
+    const { h } = await runWith({ iron_pickaxe: 0 }, 'I have no task right now. Tell me what to do.')
+    const revisions = h.events.filter((e) => e.kind === 'plan.revision')
+    // Exactly one: the ask line is consumed, so the loop's later passes do not re-fire it.
+    expect(revisions).toHaveLength(1)
+    expect((revisions[0]?.data as { reason: string }).reason).toMatch(/no task right now/i)
+  })
+
+  it('holds a throttled ask instead of swallowing it, and fires when the window opens (#185)', async () => {
+    // Two workers ask. The first fires immediately (lastRevisionAt is -Infinity); the second is
+    // throttled by it, held pending (not consumed), and fires once the anti-thrash window opens.
+    const h = harness({})
+    const { clock, bus, body, llm } = wire(h, stub)
+    const commander = createPlanningCommander({
+      goal: GOAL,
+      team: TEAM,
+      body,
+      bus,
+      camp,
+      facts,
+      llm,
+      record: (kind, data) => {
+        h.events.push({ kind, data })
+        return { t: clock.now(), kind, ...data }
+      },
+      clock,
+      limits: { ...limits, minRevisionMs: 30, stallMs: 100_000 },
+    })
+    const ask = 'I have no task right now. Tell me what to do.'
+    bus.say('Lina', ask, { to: 'Commander' })
+    bus.say('Bram', ask, { to: 'Commander' })
+    await commander.run(200)
+    const revisions = h.events.filter((e) => e.kind === 'plan.revision')
+    expect(revisions).toHaveLength(2)
+    const reasons = revisions.map((r) => (r.data as { reason: string }).reason)
+    expect(reasons[0]).toMatch(/Lina/)
+    expect(reasons[1]).toMatch(/Bram/)
+  })
+
   it('shouts a camp rendezvous for a worker it cannot reach', async () => {
     const { h } = await runWith({ iron_pickaxe: 0 }, null, 100, ['Lina'])
     const shouts = h.messages.filter((m) => m.volume === 'shout').map((m) => m.text)
