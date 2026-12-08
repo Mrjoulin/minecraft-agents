@@ -1,3 +1,4 @@
+import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from './load-config.js'
@@ -75,22 +76,25 @@ describe('server profile', () => {
   it('defaults to the vanilla jar in server/', () => {
     const { server } = loadConfig({})
     expect(server.flavour).toBe('vanilla')
-    expect(server.jar.endsWith('/server/server.jar')).toBe(true)
+    expect(server.jar.endsWith(path.join('server', 'server.jar'))).toBe(true)
     expect(server.jarIsExplicit).toBe(false)
   })
 
   it('uses server/paper.jar for Paper', () => {
     const { server } = loadConfig({ MC_SERVER_FLAVOUR: 'paper' })
     expect(server.flavour).toBe('paper')
-    expect(server.jar.endsWith('/server/paper.jar')).toBe(true)
+    expect(server.jar.endsWith(path.join('server', 'paper.jar'))).toBe(true)
   })
 
   it('takes an explicit jar path, resolved against the repository root', () => {
-    expect(loadConfig({ MC_SERVER_JAR: '/opt/mc/my.jar' }).server).toMatchObject({
-      jar: '/opt/mc/my.jar',
+    const absolute = path.join(os.tmpdir(), 'mc-explicit.jar')
+    expect(loadConfig({ MC_SERVER_JAR: absolute }).server).toMatchObject({
+      jar: absolute,
       jarIsExplicit: true,
     })
-    expect(loadConfig({ MC_SERVER_JAR: 'jars/p.jar' }).server.jar.endsWith('/jars/p.jar')).toBe(true)
+    expect(loadConfig({ MC_SERVER_JAR: 'jars/p.jar' }).server.jar.endsWith(path.join('jars', 'p.jar'))).toBe(
+      true,
+    )
   })
 
   it('rejects an unknown flavour', () => {
