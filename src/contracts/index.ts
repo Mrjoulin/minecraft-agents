@@ -83,8 +83,9 @@ export {
   type SkillResult,
   type SkillSpec,
   type Missing,
+  type KnownNames,
 } from './skills.js'
-export type { SkillInfo, SkillPort, SkillPortRunOptions } from './skill-port.js'
+export type { PlaceInfo, SkillCheck, SkillInfo, SkillPort, SkillPortRunOptions } from './skill-port.js'
 export {
   CriterionSchema,
   HolderSchema,

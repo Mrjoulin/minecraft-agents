@@ -57,15 +57,16 @@ contract.
 
 ### Movement and world
 
-| Skill                               | First needed | Notes                                                             |
-| ----------------------------------- | ------------ | ----------------------------------------------------------------- |
-| `go_to(pos, range)`                 | all          | Have. Hardened pathfinder, stuck detection, chunk-unload handling |
-| `explore(direction, radius, until)` | M1+          | Spiral/line search until a predicate (block, entity, biome)       |
-| `return_to(poi)`                    | all          | Uses memory; survives dimension changes                           |
-| `pillar_up(n)`, `bridge(dir, n)`    | M2+, M8      | Needed for End pillars and Nether gaps                            |
-| `dig_down_safe(y)`                  | M2+          | Staircase down, checks for lava and caves below                   |
-| `place_block`, `place_torch`        | all          | Have (placement), torches for the nyctophobe and caves            |
-| `use_door`, `use_portal`            | M4+          | Enter/leave Nether, record linked portal coordinates              |
+| Skill                               | First needed | Notes                                                                                                                                                                                                                                                     |
+| ----------------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `go_to(pos, range)`                 | all          | Have. Hardened pathfinder, stuck detection, chunk-unload handling                                                                                                                                                                                         |
+| `explore(direction, radius, until)` | M1+          | Spiral/line search until a predicate (block, entity, biome)                                                                                                                                                                                               |
+| `return_to(poi)`                    | all          | Uses memory; survives dimension changes                                                                                                                                                                                                                   |
+| `mark_place(name)`                  | all          | Names the spot the body stands on; `return_to` then takes the name. Each body also knows `spawn` and the chests, tables, furnaces and portals it saw (`chest-1`, `furnace-2`), listed to the worker as facts; places heard in speech are not added (#138) |
+| `pillar_up(n)`, `bridge(dir, n)`    | M2+, M8      | Needed for End pillars and Nether gaps                                                                                                                                                                                                                    |
+| `dig_down_safe(y)`                  | M2+          | Staircase down, checks for lava and caves below                                                                                                                                                                                                           |
+| `place_block`, `place_torch`        | all          | Have (placement), torches for the nyctophobe and caves                                                                                                                                                                                                    |
+| `use_door`, `use_portal`            | M4+          | Enter/leave Nether, record linked portal coordinates                                                                                                                                                                                                      |
 
 ### Resources
 

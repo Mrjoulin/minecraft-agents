@@ -11,8 +11,10 @@ export type Autonomy = z.infer<typeof AutonomySchema>
 export const StageSchema = z.object({
   id: z.enum(STAGE_IDS),
   title: z.string().min(1),
-  /** Measurement budget in in-game minutes; the real stage player enforces it (P5). */
+  /** Measurement budget in in-game minutes; the scenario stage player enforces it as the run's timeout. */
   timeoutGameMin: z.number().positive(),
+  /** Scenario that plays this stage; default is the milestone scenario of the stage id (`STAGE_SCENARIOS`). */
+  scenario: z.string().min(1).optional(),
 })
 export type Stage = z.infer<typeof StageSchema>
 
@@ -32,6 +34,10 @@ export interface StagePlayResult {
   /** In-game milliseconds the stage took. */
   readonly gameMs: number
   readonly note: string
+  /** The `runs/<id>` folder of the run that played the stage; null/absent for players that run nothing. */
+  readonly runId?: string | null
+  /** Checkpoint saved at the end of the stage, where the next stage starts; null/absent when none. */
+  readonly checkpoint?: string | null
 }
 
 const StageResultSchema = z.object({
@@ -44,6 +50,8 @@ const StageResultSchema = z.object({
   /** Wall-clock milliseconds the stage player ran. */
   tookMs: z.number().min(0),
   note: z.string(),
+  runId: z.string().nullable().default(null),
+  checkpoint: z.string().nullable().default(null),
 })
 export type StageResult = z.infer<typeof StageResultSchema>
 
@@ -57,6 +65,29 @@ export const ChainResultSchema = z.object({
   totalGameMs: z.number().min(0),
 })
 export type ChainResult = z.infer<typeof ChainResultSchema>
+
+/** The milestone scenario that plays each stage of the dragon chain (`sim/scenarios/milestones/`). */
+export const STAGE_SCENARIOS: Readonly<Record<StageId, string>> = Object.freeze({
+  m0: 'm0-camp',
+  m1: 'm1-stone-age',
+  m2: 'm2-iron-age',
+  m3: 'm3-diamonds',
+  m4: 'm4-nether-entry',
+  m5: 'm5-blaze-rods',
+  m6: 'm6-ender-pearls',
+  m7: 'm7-stronghold',
+  m8: 'm8-the-end',
+})
+
+/** Two skill scenarios chained through a checkpoint: proves the stage player without a team or a measurer. */
+export const SKILL_SMOKE_CHAIN: ChainConfig = {
+  id: 'skill-smoke',
+  autonomy: 'L2',
+  stages: [
+    { id: 'm0', title: 'Craft planks', timeoutGameMin: 3, scenario: 'craft-planks' },
+    { id: 'm1', title: 'Carry the planks on', timeoutGameMin: 3, scenario: 'craft-planks' },
+  ],
+}
 
 /** The dragon chain: camp to dead dragon, one stage per measured milestone (the L2 nightly run). */
 export const DRAGON_CHAIN: ChainConfig = {

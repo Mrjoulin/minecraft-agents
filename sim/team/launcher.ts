@@ -35,12 +35,17 @@ type Launched = Awaited<ReturnType<TeamLauncher['launch']>>
 function connect(
   ctx: TeamLaunchContext,
   record: RecordEvent,
-  name: string,
-  member: { readonly persona: Persona | null; readonly deaths: DeathLedger },
+  who: {
+    readonly name: string
+    readonly persona: Persona | null
+    readonly sightBlocks: number
+    readonly deaths: DeathLedger
+  },
 ): BotBody {
-  const { persona, deaths } = member
+  const { name, persona, sightBlocks, deaths } = who
   return createBotBody(name, {
     server: ctx.server,
+    sightBlocks,
     record,
     clock: ctx.clock,
     // Every member of a team gets the same body reflexes: flee or fight mobs, eat (issue #126).
@@ -133,7 +138,7 @@ async function joinTeam(o: TeamLauncherOptions, ctx: TeamLaunchContext): Promise
   const deaths = createDeathLedger()
   const commanderHandle =
     commanderName && ctx.names.includes(commanderName)
-      ? connect(ctx, ctx.record, commanderName, { persona: null, deaths })
+      ? connect(ctx, ctx.record, { name: commanderName, persona: null, sightBlocks: o.sightRadius, deaths })
       : null
   const record =
     commanderHandle && commanderName
@@ -145,7 +150,7 @@ async function joinTeam(o: TeamLauncherOptions, ctx: TeamLaunchContext): Promise
         })
       : ctx.record
   const workerHandles = workers.map((name) =>
-    connect(ctx, record, name, { persona: personas.get(name) ?? null, deaths }),
+    connect(ctx, record, { name, persona: personas.get(name) ?? null, sightBlocks: o.sightRadius, deaths }),
   )
   const failed = await joinAll([...(commanderHandle ? [commanderHandle] : []), ...workerHandles])
   if (failed) return `the team could not join: ${failed}`
@@ -159,7 +164,12 @@ async function launchTeam(o: TeamLauncherOptions, ctx: TeamLaunchContext): Promi
   const { scenario, clock } = ctx
   const all = [...(commanderHandle ? [commanderHandle] : []), ...workerHandles]
   const { speech, missions } = buses(o, ctx, new Map(all.map((h) => [h.body.name, h])))
-  const llm = createLlmClient({ settings: { ...o.llm, mode: scenario.llm }, record, clock, stub: o.stub })
+  const llm = createLlmClient({
+    settings: { ...o.llm, mode: scenario.llm, cassette: ctx.cassette },
+    record,
+    clock,
+    stub: o.stub,
+  })
   const mcVersion = ctx.server.version
   const units = workerHandles.map((handle) => {
     const name = handle.body.name
