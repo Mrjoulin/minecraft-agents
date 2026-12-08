@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { systemClock } from '../../src/runtime/index.js'
 import { connectBotAgents } from './agents.js'
 import { cloneFolder } from './clone-folder.js'
+import { createGameMeasurer } from './measurer.js'
 import { connectedSkillInvokerFactory } from './skill-invoker.js'
 import { startServerProcess } from './server-process.js'
 import type { AgentStateStore, Measurer, RunServices, TeamLauncher } from './types.js'
@@ -21,7 +22,7 @@ export const unavailableTeamLauncher: TeamLauncher = Object.freeze({
   launch: () => Promise.resolve({ ok: false as const, reason: TEAM_RUNS_UNAVAILABLE }),
 })
 
-/** Reports no milestones; lane 5 builds the real measurement. */
+/** Reports no milestones; for tests and runs that must not read the game state. */
 export const silentMeasurer: Measurer = Object.freeze({ poll: () => Promise.resolve([]) })
 
 /** Saves nothing; lane 4's memory store replaces it. */
@@ -38,7 +39,7 @@ export function createDefaultServices(): RunServices {
     connectAgents: connectBotAgents,
     cloneFolder: (from: string, to: string) => cloneFolder(from, to),
     teamLauncher: unavailableTeamLauncher,
-    measurer: silentMeasurer,
+    measurer: createGameMeasurer(),
     agentState: noAgentState,
     createSkillInvoker: connectedSkillInvokerFactory,
   })

@@ -67,6 +67,7 @@ async function measure(
       wallCapMs: ctx.limits.wallCapMs,
       startTicks: handles.startTicks,
       act: act.state,
+      deathCause: handles.team?.deathCause,
       capture: () => saveCheckpoint(ctx, handles, null),
     })
   } finally {

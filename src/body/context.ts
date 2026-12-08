@@ -1,6 +1,7 @@
 import { Vec3 } from 'vec3'
 import type { Bot } from 'mineflayer'
 import type { EventData, RecordEvent, SkillHooks } from '../contracts/index.js'
+import type { PlaceBook } from './places/place-book.js'
 import { errorMessage, position, withTimeout, type Clock, type Position } from '../runtime/index.js'
 
 /** Everything a skill needs: the bot, telemetry and time. One context per body. */
@@ -13,6 +14,8 @@ export interface BodyContext {
   readonly reportProgress?: (data: EventData) => void
   /** Persona effects on skills; null or absent means no persona. */
   readonly hooks?: SkillHooks | null
+  /** The places this body has seen or named; absent when the wiring gives none (only x, y, z work then). */
+  readonly places?: PlaceBook
 }
 
 export const SKILL_TIMEOUT_MS = 30000

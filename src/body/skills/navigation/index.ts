@@ -1,13 +1,14 @@
 // Navigation skills: explore, return_to, pillar_up and bridge. The long-travel core is travel.ts;
 // placement math is pure and unit-tested.
 import { z } from 'zod'
+import type { KnownNames } from '../../../contracts/index.js'
 import type { BodyContext } from '../../context.js'
 import type { SkillRegistry } from '../../skill-registry.js'
 import { bridge } from './bridge.js'
 import { explore } from './explore.js'
 import { DIRECTIONS } from './math.js'
 import { pillarUp } from './pillar-up.js'
-import { returnTo } from './return-to.js'
+import { checkPlace, placeNamesOf, returnTo } from './return-to.js'
 
 const SECONDS_PER_BLOCK = 0.25
 const TRAVEL_OVERHEAD_SECONDS = 5
@@ -40,6 +41,11 @@ const BridgeArgs = z.object({
   lengthBlocks: z.number().int().min(1).max(64),
 })
 
+/** The names this body can resolve, for plan-time form checks of skill calls. */
+export function knownNamesOf(ctx: BodyContext): KnownNames {
+  return { places: placeNamesOf(ctx) }
+}
+
 /** Registers the navigation skills on the body's skill registry. */
 export function registerNavigationSkills(registry: SkillRegistry<BodyContext>) {
   return {
@@ -58,6 +64,7 @@ export function registerNavigationSkills(registry: SkillRegistry<BodyContext>) {
       description: 'Walk back to a known place or an explicit position',
       args: ReturnToArgs,
       preconditions: () => [],
+      check: checkPlace,
       estimate: (ctx, args) => {
         if ('place' in args) return { seconds: TRAVEL_OVERHEAD_SECONDS + 600 }
         const here = ctx.bot.entity.position

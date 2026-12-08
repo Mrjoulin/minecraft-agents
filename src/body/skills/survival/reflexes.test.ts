@@ -22,7 +22,7 @@ function fixture() {
     entities: {},
     blockAt: vi.fn().mockReturnValue({ name: 'air' }),
     world: { raycast: vi.fn().mockReturnValue(null) },
-    game: { gameMode: 'survival' },
+    game: { gameMode: 'survival', dimension: 'overworld' },
     health: 20,
     food: 20,
     isSleeping: false,

@@ -101,6 +101,20 @@ Orders still only count within 6 blocks. To make that workable over hours:
   commander can punish abuse.
 - **Briefings.** When the strategy changes, the commander tells each worker it meets what changed
   and why. Workers learn the strategy only this way.
+- **Converging (#128).** Orders count only within 6 blocks, and workers walk off, so reaching a worker
+  is part of delivering an order. The commander shouts a `meet` request (`wait_for_me`: stay, I am
+  coming), follows the worker with `approach_player` (it follows a moving player and looks at a hinted
+  position, such as where it last saw it, when the player is out of sight), and if that fails shouts
+  `come_to_me` and waits where it stands. These are requests on the speech bus (40 blocks), never
+  orders: a worker hears them as an urgent input that interrupts its running skill, a `wait_for_me`
+  makes it wait in place for a while, and a `come_to_me` goes to its mind, which may decline (the
+  persona hooks may also refuse the walk, a `REFUSED` result). When the order still cannot land, the
+  commander's next decision input says so with the distance (`Order to Lina not delivered: Lina is 23
+blocks away`) or that the worker is out of sight.
+- **Words from afar.** Speech addressed to a worker that it hears (talk 14, shout 40) is information:
+  the worker thinks about it at its next decision, and a blocked worker may re-plan from it. It never
+  counts as an order or a mission; only a mission handed over within 6 blocks does. A report nobody
+  heard is sent again with a doubling wait (10 s up to 2 min), not every 10 s.
 - **Couriers.** A worker can carry a message to another worker. The message is still delivered in
   person, so the rule holds, and a courier with a motive may change it, which is something the
   commander can catch.

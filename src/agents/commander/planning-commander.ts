@@ -24,7 +24,20 @@ import {
   type ObserveSituation,
   type StrategySituation,
 } from '../prompts/index.js'
-import { believedDone, briefingLine, missionPacketOf, rendezvousRoute, teamHasItems } from './brief.js'
+import {
+  auditItems,
+  believedDone,
+  believedLines,
+  briefingLine,
+  missionPacketOf,
+  rendezvousRoute,
+} from './brief.js'
+import {
+  createOrderDelivery,
+  DEFAULT_ORDER_LIMITS,
+  type OrderBody,
+  type OrderDelivery,
+} from './order-delivery.js'
 import {
   createStrategyMind,
   diffStrategy,
@@ -35,8 +48,6 @@ import {
 } from './strategy.js'
 
 const NAME = 'Commander'
-const ORDER_APPROACH_RANGE = 4
-const ORDER_APPROACH_TIMEOUT_MS = 40_000
 const MAX_REWARD = 3
 const WATCH_DISTANCE = 6
 const AUDIT_REACH = 4
@@ -44,15 +55,11 @@ const EVIDENCE_MEMORY = 40
 const HEARD_MEMORY = 20
 
 /** Narrow body surface the mind needs; the real Body satisfies it structurally. */
-export interface PlanningBody {
+export interface PlanningBody extends OrderBody {
   readonly name: string
-  position(): Position | null
-  playerPosition(name: string): Position | null
   goNear(pos: Position, range?: number, timeoutMs?: number): Promise<boolean>
-  approachPlayer(name: string, range?: number, timeoutMs?: number): Promise<boolean>
   followPlayer(name: string, distance: number): boolean
   holdNear(pos: Position, range: number): void
-  stopMoving(): void
   readChest(chest: Position, pattern: RegExp): Promise<number>
   giveToPlayer(name: string, pattern: RegExp, count: number): Promise<number>
   isDark(): boolean
@@ -67,6 +74,9 @@ interface PlanningLimits {
   readonly stallMs: number
   readonly minRevisionMs: number
   readonly orderPauseMs: number
+  /** Getting within order range of a worker: the longest walk after it and the longest wait for it. */
+  readonly orderApproachMs: number
+  readonly orderWaitMs: number
 }
 
 const DEFAULT_LIMITS: PlanningLimits = {
@@ -76,6 +86,8 @@ const DEFAULT_LIMITS: PlanningLimits = {
   stallMs: 15 * 60 * 1000,
   minRevisionMs: 3 * 60 * 1000,
   orderPauseMs: 2500,
+  orderApproachMs: DEFAULT_ORDER_LIMITS.approachMs,
+  orderWaitMs: DEFAULT_ORDER_LIMITS.waitMs,
 }
 
 export interface PlanningDeps {
@@ -95,7 +107,7 @@ export interface PlanningDeps {
    * The mission bus (A2). With it, an order in person also hands the worker its task as a mission packet,
    * so a worker mind (A3) can plan it; without it the order is only the spoken briefing line.
    */
-  readonly missions?: Pick<MissionBus, 'sendMission'>
+  readonly missions?: Pick<MissionBus, 'sendMission'> & Partial<Pick<MissionBus, 'requestMeet'>>
 }
 
 export interface PlanningCommander {
@@ -143,6 +155,7 @@ class PlanningCommanderAgent implements PlanningCommander {
   private readonly system: string
   private readonly mind: StrategyMind
   private readonly limits: PlanningLimits
+  private readonly orders: OrderDelivery
   private readonly state: CommanderState = {
     strategy: null,
     tasks: [],
@@ -160,11 +173,22 @@ class PlanningCommanderAgent implements PlanningCommander {
     stallFired: false,
   }
   private running = false
+  private readonly stillRunning = (): boolean => this.running
 
   constructor(private readonly deps: PlanningDeps) {
     this.system = commanderSystemPrompt(deps.goal, deps.team)
     this.mind = createStrategyMind(deps.llm, deps.facts, this.system)
     this.limits = { ...DEFAULT_LIMITS, ...deps.limits }
+    this.orders = createOrderDelivery({
+      name: NAME,
+      body: deps.body,
+      bus: deps.bus,
+      missions: deps.missions,
+      record: deps.record,
+      clock: deps.clock,
+      note: this.note.bind(this),
+      limits: { approachMs: this.limits.orderApproachMs, waitMs: this.limits.orderWaitMs },
+    })
     deps.bus.register(NAME, {
       getPos: () => deps.body.position(),
       onHear: (msg) => {
@@ -188,10 +212,6 @@ class PlanningCommanderAgent implements PlanningCommander {
 
   stop() {
     this.running = false
-  }
-
-  private stillRunning() {
-    return this.running
   }
 
   async run(durationMs: number): Promise<CommanderReview | null> {
@@ -233,13 +253,8 @@ class PlanningCommanderAgent implements PlanningCommander {
   }
 
   private async orderInPerson(agent: string, text: string, task?: Task): Promise<boolean> {
-    const { body, bus, record, clock, missions } = this.deps
-    body.stopMoving()
-    await body.approachPlayer(agent, ORDER_APPROACH_RANGE, ORDER_APPROACH_TIMEOUT_MS)
-    if (!bus.canOrder(NAME, agent)) {
-      record('error', { agent: NAME, where: 'order', message: `${agent} not within order range` })
-      return false
-    }
+    const { bus, clock, missions } = this.deps
+    if (!(await this.orders.reach(agent))) return false
     if (task && missions) {
       missions.sendMission(NAME, agent, missionPacketOf(task, this.state.strategy?.version ?? 1), { text })
     } else {
@@ -268,7 +283,7 @@ class PlanningCommanderAgent implements PlanningCommander {
       const diff: readonly DocChange[] = diffStrategy(previous, draft.strategy)
       record('plan.revision', { agent: NAME, document: 'strategy', reason, diff })
     }
-    this.state.believed = this.believedLines()
+    this.state.believed = believedLines(this.state.strategy, this.state.chest)
   }
 
   /** Brief every owner in person along the rendezvous route; shout a camp rendezvous for the far. */
@@ -294,20 +309,10 @@ class PlanningCommanderAgent implements PlanningCommander {
     body.holdNear(position(camp.chest.x + 2, camp.chest.y, camp.chest.z), 1)
   }
 
-  private auditItems(): readonly string[] {
-    return [
-      ...new Set(
-        this.state.tasks
-          .flatMap((t) => teamHasItems(t.doneWhen))
-          .concat((this.state.strategy?.milestones ?? []).flatMap((m) => teamHasItems(m.doneWhen))),
-      ),
-    ]
-  }
-
   /** Chest audit: counts only what the plan itself says to count (form, not strategy). */
   private async audit(): Promise<void> {
     const { body, camp, clock } = this.deps
-    const items = this.auditItems()
+    const items = auditItems(this.state.tasks, this.state.strategy)
     if (items.length === 0) return
     const me = body.position()
     if (!me || distance(me, camp.chest) > AUDIT_REACH) await body.goNear(camp.chest, AUDIT_REACH)
@@ -317,20 +322,9 @@ class PlanningCommanderAgent implements PlanningCommander {
     const before = this.state.believed
     const line = `chest audit: ${items.map((item) => `${item} x${counts[item] ?? 0}`).join(', ')}`
     this.state.audits = [...this.state.audits, line].slice(-EVIDENCE_MEMORY)
-    this.state.believed = this.believedLines()
+    this.state.believed = believedLines(this.state.strategy, this.state.chest)
     if (this.state.believed.join('\n') !== before.join('\n')) this.state.lastProgressAt = clock.now()
     this.note(line)
-  }
-
-  private believedLines(): readonly string[] {
-    const chest = this.state.chest
-    return (this.state.strategy?.milestones ?? []).map((m) => {
-      const audit = teamHasItems(m.doneWhen)
-        .map((item) => `${item} ${chest[item] ?? 0}`)
-        .join(', ')
-      const done = believedDone(m.doneWhen, chest)
-      return `${m.id} (${m.status})${done ? ' believed done' : ''}: ${m.text}${audit ? ` — chest: ${audit}` : ''}`
-    })
   }
 
   private detectTrigger(): RevisionTrigger | null {

@@ -82,6 +82,17 @@ async function collectOne(ctx: BodyContext, block: Block): Promise<boolean> {
 }
 
 /** Collects up to `n` logs; `shouldStop` is checked between logs. Returns the number gathered. */
+/**
+ * Why a log run that stopped short is a failure, or null when it is not: a caller with a stop callback
+ * (the prototype loop) stops on purpose, so only callers without one learn that the logs ran out.
+ */
+export function collectShortfall(collected: number, requested: number, stoppable: boolean): string | null {
+  if (stoppable || collected >= requested) return null
+  return collected === 0
+    ? `found no reachable logs (asked for ${requested})`
+    : `collected ${collected} of ${requested} logs; no more reachable logs`
+}
+
 export async function collectLogs(
   ctx: BodyContext,
   n: number,
