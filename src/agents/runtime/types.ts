@@ -27,6 +27,13 @@ export interface LastOutcome {
   readonly result: SkillResult<unknown>
 }
 
+/** Whether the agent's latest spoken line reached anyone (#186): an ask nobody heard retries sooner. */
+export interface SaidDelivery {
+  readonly heard: boolean
+  /** When the line was spoken (clock ms). */
+  readonly at: number
+}
+
 /** What the runtime tells the mind each time it asks for a decision. */
 export interface AgentView {
   readonly agent: string
@@ -40,6 +47,8 @@ export interface AgentView {
   readonly failStreak: Readonly<Record<string, number>>
   /** Set when a watchdog fired since the last decision: the mind should reconsider. */
   readonly alert: string | null
+  /** How the agent's latest spoken line was received, if it spoke one. */
+  readonly lastSaid: SaidDelivery | null
 }
 
 export interface Mind {
@@ -80,7 +89,10 @@ export interface RuntimeDeps {
   readonly skills: SkillPort
   readonly clock: Clock
   readonly record: RecordEvent
-  /** Speaks for the agent (through the speech bus and its guard); absent: `say` decisions are dropped. */
-  readonly say?: (text: string, to: string | null, volume?: Volume) => void
+  /**
+   * Speaks for the agent (through the speech bus and its guard) at `volume` and reports whether the
+   * line reached anyone (#186); absent: `say` decisions are dropped and count as unheard.
+   */
+  readonly say?: (text: string, to: string | null, volume?: Volume) => boolean
   readonly options?: Partial<RuntimeOptions>
 }

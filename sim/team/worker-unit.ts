@@ -70,7 +70,9 @@ export function createWorkerUnit(deps: WorkerUnitDeps): WorkerUnit {
   const say = (text: string, to: string | null, volume?: Volume) => {
     const checked = guard?.(text)
     if (checked?.leaked) record('guard', { agent: name, matched: checked.matched })
-    deps.speech.say(name, checked?.text ?? text, { to, volume })
+    const message = deps.speech.say(name, checked?.text ?? text, { to, volume })
+    // The runtime records delivery so the mind can tell an unheard ask from a heard one (#186).
+    return message.heardBy.length > 0
   }
   const skills = skillPortOf(handle)
   const mind = createWorkerMind({

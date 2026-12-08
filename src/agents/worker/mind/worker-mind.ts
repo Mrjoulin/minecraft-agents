@@ -44,6 +44,7 @@ function createCore(deps: WorkerMindDeps): MindCore {
     // Seeded in the past so the first ask for work and the first ask for a way around fire at once.
     askedForWorkAt: deps.clock.now() - options.askWorkMs,
     asksForWork: 0,
+    lastSaid: null,
     blockedAskedAt: deps.clock.now() - options.blockedReplanMs,
     blockedAsks: 0,
   }
@@ -57,6 +58,7 @@ export function createWorkerMind(deps: WorkerMindDeps): WorkerMind {
     },
     async decide(view: AgentView, signal: AbortSignal): Promise<Decision> {
       // Collect first: whether a request to meet arrived tells `absorb` why a step was cancelled.
+      core.lastSaid = view.lastSaid
       collectMissions(core)
       absorb(core, view)
       const say = core.says.shift()

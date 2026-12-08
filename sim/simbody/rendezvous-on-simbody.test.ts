@@ -155,7 +155,7 @@ function setup({ replies, callAtMs, sightBlocks = SIGHT_BLOCKS, structuredCalls 
     skills,
     clock: world.clock,
     record,
-    say: (text, to) => speech.say(WORKER, text, { to }),
+    say: (text, to) => speech.say(WORKER, text, { to }).heardBy.length > 0,
     options: WORKER_RUNTIME_OPTIONS,
   })
   wakeOnMeet(missions, WORKER, runtime)

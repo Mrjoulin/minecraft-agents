@@ -81,6 +81,7 @@ const view: AgentView = {
   last: null,
   failStreak: {},
   alert: null,
+  lastSaid: null,
 }
 
 const settings: LlmSettings = {

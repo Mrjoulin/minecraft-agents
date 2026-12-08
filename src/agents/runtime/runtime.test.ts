@@ -295,10 +295,35 @@ describe('agent runtime', () => {
       record: (kind, data = {}) => ({ ...data, t: clock.now(), kind }),
       say: (text, to, volume) => {
         spoken.push([text, to, volume])
+        return true
       },
       options: { tickMs: 500 },
     })
     await clock.run(runtime.run())
     expect(spoken).toEqual([['I have no task right now.', null, 'shout']])
+  })
+
+  it('records whether a spoken line was heard and shows it to the mind (#186)', async () => {
+    const clock = createTestClock()
+    const views: AgentView[] = []
+    const runtime = createAgentRuntime({
+      agent: 'Odo',
+      mind: createScriptedMind(
+        [
+          { kind: 'say', text: 'I have no task right now.', to: null },
+          { kind: 'done', why: 'script finished' },
+        ],
+        { clock, onView: (v) => views.push(v) },
+      ),
+      skills: fakeSkills(clock, () => undefined, {}),
+      clock,
+      record: (kind, data = {}) => ({ ...data, t: clock.now(), kind }),
+      say: () => false, // nobody in earshot
+      options: { tickMs: 500 },
+    })
+    await clock.run(runtime.run())
+    // The decision after the spoken line sees its delivery: spoken, unheard.
+    expect(views.length).toBeGreaterThanOrEqual(2)
+    expect(views[views.length - 1]?.lastSaid).toMatchObject({ heard: false })
   })
 })

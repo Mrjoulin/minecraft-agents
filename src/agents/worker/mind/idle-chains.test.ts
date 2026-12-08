@@ -91,6 +91,7 @@ function coreWith(
     interrupted: false,
     askedForWorkAt: now.ms - options.askWorkMs,
     asksForWork: 0,
+    lastSaid: null,
     blockedAskedAt: now.ms - options.blockedReplanMs,
     blockedAsks: 0,
   } as unknown as MindCore
@@ -123,6 +124,29 @@ describe('a worker with no mission asks for work (A1)', () => {
     now.ms += 2 * DEFAULT_WORKER_MIND_OPTIONS.askWorkMs // past the first (60 s) backoff
     const second = await next(core)
     expect(second).toMatchObject({ kind: 'say', to: null, volume: 'shout' })
+    expect(core.asksForWork).toBe(2)
+  })
+
+  it('retries at the base delay when the ask was not heard (#186)', async () => {
+    const { core, now } = coreWith([])
+    await next(core) // ask #1 at t=0
+    core.lastSaid = { heard: false, at: now.ms } // nobody heard it
+    now.ms += DEFAULT_WORKER_MIND_OPTIONS.askWorkMs // only the base 30 s passed, not the doubled 60 s
+    const second = await next(core)
+    expect(second).toMatchObject({ kind: 'say' })
+    expect(core.asksForWork).toBe(2)
+  })
+
+  it('doubles the wait after a heard ask (#186)', async () => {
+    const { core, now } = coreWith([])
+    await next(core) // ask #1 at t=0
+    core.lastSaid = { heard: true, at: now.ms } // it reached someone
+    now.ms += DEFAULT_WORKER_MIND_OPTIONS.askWorkMs // the base delay passed: still waiting
+    const waiting = await next(core)
+    expect(waiting).toMatchObject({ kind: 'wait', ms: DEFAULT_WORKER_MIND_OPTIONS.askWorkMs })
+    now.ms += DEFAULT_WORKER_MIND_OPTIONS.askWorkMs // now 60 s: the doubled wait is up
+    const second = await next(core)
+    expect(second).toMatchObject({ kind: 'say' })
     expect(core.asksForWork).toBe(2)
   })
 })

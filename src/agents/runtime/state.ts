@@ -1,7 +1,7 @@
 // Pure state of one agent's runtime: what runs, what is queued, what the mind should hear next.
 // Every transition returns a new state.
 import type { SkillResult } from '../../contracts/index.js'
-import type { ActDecision, AgentView, LastOutcome } from './types.js'
+import type { ActDecision, AgentView, LastOutcome, SaidDelivery } from './types.js'
 
 interface Running {
   readonly decision: ActDecision
@@ -19,6 +19,8 @@ export interface RuntimeState {
   /** No decision before this time (a `wait` decision). */
   readonly waitUntil: number
   readonly done: boolean
+  /** How the agent's latest spoken line was received (#186). */
+  readonly lastSaid: SaidDelivery | null
 }
 
 export const INITIAL_STATE: RuntimeState = Object.freeze({
@@ -29,6 +31,7 @@ export const INITIAL_STATE: RuntimeState = Object.freeze({
   alert: null,
   waitUntil: 0,
   done: false,
+  lastSaid: null,
 })
 
 /** Adds an action; an interrupt replaces the queue. A full queue drops the new action (returns null). */
@@ -71,6 +74,7 @@ export function viewOf(state: RuntimeState, agent: string, now: number): AgentVi
     last: state.last,
     failStreak: state.failStreak,
     alert: state.alert,
+    lastSaid: state.lastSaid,
   }
 }
 
