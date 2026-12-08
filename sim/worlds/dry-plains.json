@@ -1,0 +1,58 @@
+{
+  "folder": "worlds/dry-plains",
+  "seed": 47849012232314,
+  "mcVersion": "1.21.4",
+  "generatedAt": "2026-12-08T13:26:09.886Z",
+  "places": {
+    "stronghold": {
+      "x": 864,
+      "z": 1664,
+      "dimension": "overworld"
+    },
+    "fortress": {
+      "x": 128,
+      "z": 320,
+      "dimension": "the_nether"
+    },
+    "bastion": {
+      "x": -240,
+      "z": -80,
+      "dimension": "the_nether"
+    },
+    "village": {
+      "x": 64,
+      "z": 32,
+      "dimension": "overworld"
+    },
+    "forest": {
+      "x": 176,
+      "z": -152
+    }
+  },
+  "pregen": [
+    {
+      "x": 864,
+      "z": 1664,
+      "radiusChunks": 4,
+      "dimension": "overworld"
+    },
+    {
+      "x": 128,
+      "z": 320,
+      "radiusChunks": 4,
+      "dimension": "the_nether"
+    },
+    {
+      "x": -240,
+      "z": -80,
+      "radiusChunks": 4,
+      "dimension": "the_nether"
+    },
+    {
+      "x": 64,
+      "z": 32,
+      "radiusChunks": 4,
+      "dimension": "overworld"
+    }
+  ]
+}

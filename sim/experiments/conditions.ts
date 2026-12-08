@@ -23,6 +23,8 @@ export const ConditionSchema = z.object({
   workers: z.number().int().min(2).max(5),
   /** Strategy-revision limits: the anti-thrash window and stall watchdog settings. */
   revisionLimits: RevisionLimitsSchema,
+  /** Route knowledge a briefing variant hands the commander (#172); the baseline gets none. */
+  commanderBriefing: z.enum(['none', 'speedrun-route']),
 })
 export type Condition = z.infer<typeof ConditionSchema>
 
@@ -33,11 +35,12 @@ const AXIS_DEFAULTS = {
   commanderModel: 'default',
   workers: 3,
   revisionLimits: 'default',
+  commanderBriefing: 'none',
 } as const
 
 export const BASELINE: Condition = ConditionSchema.parse({ id: BASELINE_VARIANT, ...AXIS_DEFAULTS })
 
-/** One axis at a time away from the baseline: the five ablation dimensions of issue #46. */
+/** One axis at a time away from the baseline: the six ablation dimensions of issue #46. */
 export function ablationMatrix(): readonly Condition[] {
   const others = Object.entries(VARIANTS)
     .filter(([id]) => id !== BASELINE_VARIANT)

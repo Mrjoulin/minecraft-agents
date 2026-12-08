@@ -241,6 +241,7 @@ async function launchTeam(o: TeamLauncherOptions, ctx: TeamLaunchContext): Promi
     tracker,
     limits: revisionLimitsOf(overrides.revisionLimits),
     personaTruth: overrides.personas === 'oracle' ? personas : undefined,
+    commanderBriefing: overrides.commanderBriefing,
   })
   recordSetup(record, ctx, {
     name,

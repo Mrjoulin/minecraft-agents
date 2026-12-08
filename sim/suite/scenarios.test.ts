@@ -128,7 +128,7 @@ describe('kits and places', () => {
       scenarios()
         .filter((s) => s.world !== 'local')
         .map((s) => s.id),
-    ).toEqual(['craft-planks-seed-42'])
+    ).toEqual(['m0-camp', 'craft-planks-seed-42'])
   })
 })
 
