@@ -64,9 +64,12 @@ describe('errand', () => {
 
 describe('requests to meet', () => {
   it('waits for someone who is coming, in short slices, until the time is up', async () => {
-    const { core, now } = coreWith([])
+    const { core, asked, now } = coreWith([reply({ answer: 'accept' })])
     core.meets.push({ from: 'Commander', meet: wait })
     await answerMeets(core)
+    expect(asked[0]).toMatch(
+      /Commander is coming to you .*about 10 blocks .*wait where you are for up to 8 seconds/,
+    )
     expect(errandDecision(core)).toMatchObject({ kind: 'wait', ms: 2_000 })
     now.ms += 7_000
     expect(errandDecision(core)).toMatchObject({ kind: 'wait', ms: 1_000 })
@@ -74,8 +77,17 @@ describe('requests to meet', () => {
     expect(errandDecision(core)).toBeNull()
   })
 
+  it('may decline the wait: it then has no hold and what it was doing goes on', async () => {
+    const { core, notes } = coreWith([reply({ answer: 'refuse', reason: 'Mid-task.' })])
+    core.meets.push({ from: 'Commander', meet: wait })
+    await answerMeets(core)
+    expect(core.holdUntil).toBe(0)
+    expect(errandDecision(core)).toBeNull()
+    expect(notes[0]).toMatch(/Commander asked me to wait; I did not: Mid-task/)
+  })
+
   it('stops waiting when the mission it waited for is handed over', async () => {
-    const { core } = coreWith([])
+    const { core } = coreWith([reply({ answer: 'accept' })])
     core.meets.push({ from: 'Commander', meet: wait })
     await answerMeets(core)
     core.waiting.push({} as never)

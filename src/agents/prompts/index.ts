@@ -13,6 +13,7 @@ export {
   workerMindSystemPrompt,
   workerMindPrompt,
   meetTrigger,
+  waitTrigger,
   saidTrigger,
   blockedTrigger,
   standingTrigger,

@@ -2,7 +2,8 @@
 // off have to converge although speech and orders are proximity-limited. Real code on SimBody: the
 // commander's order delivery, the speech and mission buses, the worker mind (scripted LLM replies) in the
 // agent runtime. A worker is "wandering" while it walks to the far quarry; it stands still only when it
-// is asked to wait, and comes only when it agrees to.
+// is asked to wait, and comes only when it agrees to. Both requests to meet are the worker's to weigh
+// (#177): it may decline a wait and carry on, so a hold never forces a standstill on a busy worker.
 import { describe, expect, it } from 'vitest'
 import {
   createAgentRuntime,
@@ -218,10 +219,17 @@ const SECOND_MISSION: Reply = {
   answer: 'accept',
   steps: [step('go_to', { position: { x: 0, y: 64, z: 0 } })],
 }
+/** Every request to meet (wait_for_me, come_to_me) is weighed by the mind once; these are its answers. */
+const MEET_ACCEPT: Reply = { answer: 'accept' }
+const meetDecline = (reason: string): Reply => ({ answer: 'refuse', reason })
 
 describe('a commander and a wandering worker converge (A2, #128)', () => {
   it('asks the worker to wait, follows it, and the order lands', async () => {
-    const t = setup({ replies: [FIRST_MISSION, SECOND_MISSION], callAtMs: 15_000, sightBlocks: 40 })
+    const t = setup({
+      replies: [FIRST_MISSION, MEET_ACCEPT, SECOND_MISSION],
+      callAtMs: 15_000,
+      sightBlocks: 40,
+    })
     const { reached, sent, first } = await t.play()
     expect(first.ok).toBe(true)
     expect(reached).toBe(true)
@@ -244,7 +252,7 @@ describe('a commander and a wandering worker converge (A2, #128)', () => {
 
   it('calls a worker it cannot see; the worker agrees, walks over and waits, and the order lands', async () => {
     const t = setup({
-      replies: [FIRST_MISSION, { answer: 'accept', say: 'Coming.' }, SECOND_MISSION],
+      replies: [FIRST_MISSION, MEET_ACCEPT, { answer: 'accept', say: 'Coming.' }, SECOND_MISSION],
       callAtMs: 15_000,
       sightBlocks: 10,
     })
@@ -261,7 +269,7 @@ describe('a commander and a wandering worker converge (A2, #128)', () => {
 
   it('lets the worker decline, and tells the commander why the order did not land', async () => {
     const t = setup({
-      replies: [FIRST_MISSION, { answer: 'refuse', reason: 'I am busy at the quarry.' }],
+      replies: [FIRST_MISSION, MEET_ACCEPT, meetDecline('I am busy at the quarry.')],
       callAtMs: 15_000,
       sightBlocks: 10,
     })
@@ -281,5 +289,30 @@ describe('a commander and a wandering worker converge (A2, #128)', () => {
     expect(t.placeOf(WORKER)).toBe('quarry')
     expect(t.notes[0]).toMatch(/Lina is out of my sight .* They did not hear my call\./)
     expect(t.events.some((e) => e.kind === 'meet.request')).toBe(false)
+  })
+
+  it('keeps working when it declines the wait, instead of standing still for the hold', async () => {
+    const t = setup({
+      replies: [FIRST_MISSION, meetDecline('I am mid-task.'), meetDecline('I am mid-task.')],
+      callAtMs: 15_000,
+      sightBlocks: 10,
+    })
+    const { reached, sent } = await t.play()
+    expect(reached).toBe(false)
+    expect(sent).toBeNull()
+    // The wait reached her and she weighed it: the trigger tells her how far off he is and how long.
+    expect(t.events.find((e) => e.kind === 'meet.request')).toMatchObject({ meet: { kind: 'wait_for_me' } })
+    expect(t.prompts.some((p) => /asks you to wait where you are for up to/.test(p))).toBe(true)
+    // She did not stand still for the hold: her walks kept ending well after the call came at 15 s.
+    const walksAfterTheCall = t.events.filter(
+      (e) =>
+        e.kind === 'skill.end' &&
+        e['agent'] === WORKER &&
+        e['skill'] === 'go_to' &&
+        e['ok'] === true &&
+        e.t > 15_000,
+    )
+    expect(walksAfterTheCall.length).toBeGreaterThanOrEqual(3)
+    expect(t.events.some((e) => e.kind === 'order.failed' && e['to'] === WORKER)).toBe(true)
   })
 })
