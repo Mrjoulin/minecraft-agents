@@ -17,6 +17,8 @@ describe('registerNavigationSkills', () => {
   it('validates arguments at the registry boundary', () => {
     expect(skills.explore.prepare({ target: 'village', radius: 700 }).success).toBe(true)
     expect(skills.explore.prepare({ target: 'village' }).success).toBe(true)
+    // Only features the skill can recognise: anything else is rejected before it runs.
+    expect(skills.explore.prepare({ target: 'cave' }).success).toBe(false)
     expect(skills.returnTo.prepare({ place: 'test-area' }).success).toBe(true)
     expect(skills.returnTo.prepare({ x: 1, y: 64, z: 2 }).success).toBe(true)
     expect(skills.pillarUp.prepare({ blocks: 3 }).success).toBe(true)
