@@ -93,7 +93,7 @@ describe('an unheard ask for work escalates to a shout (A1, #183)', () => {
       skills,
       clock: world.clock,
       record,
-      say: (text, to, volume) => speech.say(WORKER, text, { to, volume }),
+      say: (text, to, volume) => speech.say(WORKER, text, { to, volume }).heardBy.length > 0,
       options: WORKER_RUNTIME_OPTIONS,
     })
 

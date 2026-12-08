@@ -155,6 +155,7 @@ describe('a worker with no mission asks for work on SimBody (A1)', () => {
       say: (text) => {
         says.push(text)
         stop.abort()
+        return true
       },
       options: WORKER_RUNTIME_OPTIONS,
     })

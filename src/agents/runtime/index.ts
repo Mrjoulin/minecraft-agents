@@ -12,4 +12,5 @@ export {
   type Mind,
   type RuntimeDeps,
   type RuntimeOptions,
+  type SaidDelivery,
 } from './types.js'
