@@ -127,7 +127,7 @@ describe('a worker with no mission asks for work (A1)', () => {
     expect(core.asksForWork).toBe(2)
   })
 
-  it('retries at the base delay when the ask was not heard (#186)', async () => {
+  it('retries at the base delay when the ask was not heard (#188)', async () => {
     const { core, now } = coreWith([])
     await next(core) // ask #1 at t=0
     core.lastSaid = { heard: false, at: now.ms } // nobody heard it
@@ -137,7 +137,7 @@ describe('a worker with no mission asks for work (A1)', () => {
     expect(core.asksForWork).toBe(2)
   })
 
-  it('doubles the wait after a heard ask (#186)', async () => {
+  it('doubles the wait after a heard ask (#188)', async () => {
     const { core, now } = coreWith([])
     await next(core) // ask #1 at t=0
     core.lastSaid = { heard: true, at: now.ms } // it reached someone

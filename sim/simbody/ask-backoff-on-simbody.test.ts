@@ -1,4 +1,4 @@
-// A1 follow-up (#186): the ask-for-work backoff is delivery-aware. A worker whose Commander stands
+// A1 follow-up (#188): the ask-for-work backoff is delivery-aware. A worker whose Commander stands
 // 20 blocks away — beyond the talk radius (14) — never gets its ask heard, so each retry comes at
 // the base delay (30 s) instead of doubling to 60 s. Real code on SimBody: the worker mind
 // (scripted LLM replies), the agent runtime, the speech bus with real distances between places.
@@ -40,7 +40,7 @@ const llm: LlmClient = {
   usage: () => ({ calls: 0, tokens: 0 }),
 }
 
-describe('an unheard ask for work retries at the base delay (A1, #186)', () => {
+describe('an unheard ask for work retries at the base delay (A1, #188)', () => {
   it('asks again after 30 s, not after the doubled 60 s, while nobody is in earshot', async () => {
     const events: RunEvent[] = []
     const stop = new AbortController()

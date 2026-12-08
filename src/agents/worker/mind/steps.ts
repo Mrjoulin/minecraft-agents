@@ -287,7 +287,7 @@ function startStep(core: MindCore): Decision | null {
 /**
  * A worker with no mission asks for one: a throttled spoken ask (no LLM call — this is coordination,
  * not strategy). The wait doubles after each ask, up to `askWorkMaxMs`, but only when the ask was
- * heard (#186): an ask nobody heard retries at the base delay instead of going silent for minutes.
+ * heard (#188): an ask nobody heard retries at the base delay instead of going silent for minutes.
  * The volume escalates (#183): the first ask is `talk`, a retry is a `shout`, so it still carries.
  */
 function askForWork(core: MindCore): Decision {

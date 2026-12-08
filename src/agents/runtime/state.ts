@@ -19,7 +19,7 @@ export interface RuntimeState {
   /** No decision before this time (a `wait` decision). */
   readonly waitUntil: number
   readonly done: boolean
-  /** How the agent's latest spoken line was received (#186). */
+  /** How the agent's latest spoken line was received (#188). */
   readonly lastSaid: SaidDelivery | null
 }
 
