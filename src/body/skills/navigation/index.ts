@@ -10,7 +10,9 @@ import { DIRECTIONS } from './math.js'
 import { pillarUp } from './pillar-up.js'
 import { checkPlace, placeNamesOf, returnTo } from './return-to.js'
 
-const SECONDS_PER_BLOCK = 0.25
+export { travelTo } from './travel.js'
+
+const SECONDS_PER_BLOCK = 0.75
 const TRAVEL_OVERHEAD_SECONDS = 5
 const SECONDS_PER_PILLAR = 3
 const SECONDS_PER_BRIDGE = 4

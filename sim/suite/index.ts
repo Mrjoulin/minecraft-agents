@@ -43,3 +43,4 @@ export {
 } from './skill-args.js'
 export { findStrategyLeaks } from './leaks.js'
 export { listScenarios, parseListArgs, LIST_USAGE, type ListResult } from './list-command.js'
+export { isPortalLit, locateByEyes, openPortal, type Corner } from './stronghold-steps.js'

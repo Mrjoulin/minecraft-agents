@@ -46,6 +46,7 @@ import {
 import { registerFoodSkills } from './skills/food/index.js'
 import { registerNavigationSkills } from './skills/navigation/index.js'
 import { registerMiningSkills } from './skills/mining/index.js'
+import { registerStrongholdSkills } from './skills/stronghold/index.js'
 import { registerCraftingSkills } from './skills/crafting/index.js'
 import { registerPortalSkills } from './skills/portal/index.js'
 
@@ -112,6 +113,7 @@ function registerAllSkills(ctx: BodyContext, deps: Pick<BodyDeps, 'server' | 'en
   registerFoodSkills(registry)
   registerNavigationSkills(registry)
   registerMiningSkills(registry)
+  registerStrongholdSkills(registry)
   registerCraftingSkills(registry, deps.server.version)
   registerPortalSkills(registry)
   return { registry, prototype }
