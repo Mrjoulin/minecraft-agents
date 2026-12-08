@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { systemClock } from '../../src/runtime/index.js'
 import { createRunLog } from '../../src/telemetry/index.js'
+import { CHAIN_FLAGS_USAGE, chainFlagsProblem, parseChainFlags, withStageBudgets } from './chain-flags.js'
 import { CHAIN_USAGE, takeChainFlag } from './chain-select.js'
 import { aggregateChains, createChainRunner, renderChainSummary } from './index.js'
 import { parsePlayerArgs, PLAYER_USAGE, shapeChain } from './player-args.js'
@@ -16,7 +17,9 @@ const USAGE = `Usage: npm run chain -- [options]
 
 ${CHAIN_USAGE}
 
-${PLAYER_USAGE}`
+${PLAYER_USAGE}
+
+${CHAIN_FLAGS_USAGE}`
 const EXIT_USAGE = 2
 const EXIT_FAILED = 1
 
@@ -30,14 +33,19 @@ async function main(): Promise<number> {
   if (!parsed.ok) return fail(parsed.message)
   const chosen = takeChainFlag(parsed.rest)
   if (!chosen.ok) return fail(chosen.message)
-  const { chain: base, rest } = chosen
+  const extra = parseChainFlags(chosen.rest)
+  if (!extra.ok) return fail(extra.message)
+  const { chain: base } = chosen
+  const { flags, rest } = extra
   if (rest.length > 0) return fail(`unknown option ${rest[0]}`)
-  const config = shapeChain(base, parsed.args)
+  const config = withStageBudgets(shapeChain(base, parsed.args), flags.stageBudgets)
+  const problem = chainFlagsProblem(config, flags)
+  if (problem) return fail(problem)
   if (config.stages.length === 0) return fail(`--stages matches no stage of ${base.id}`)
   const say = (line: string): void => {
     process.stderr.write(`[chain] ${line}\n`)
   }
-  const made = await createPlayerSetup(parsed.args, say)
+  const made = await createPlayerSetup(parsed.args, say, flags)
   if (!made.ok) return fail(made.message)
   const dir = chainDir(config.id)
   say(`${config.id}: ${config.stages.map((s) => s.id).join(' -> ')}; ${made.setup.describe}`)
@@ -47,6 +55,8 @@ async function main(): Promise<number> {
     player: made.setup.playerFor({}),
     record: log.record,
     clock: systemClock,
+    continueOnFail: flags.continueOnFail,
+    say,
   })
   let interrupts = 0
   const onInterrupt = (): void => {
