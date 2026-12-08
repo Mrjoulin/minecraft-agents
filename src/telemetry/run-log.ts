@@ -13,6 +13,8 @@ export interface RunLog {
   readonly startedAt: number
   readonly record: (kind: EventKind, data?: EventData) => RunEvent
   readonly subscribe: (listener: (event: RunEvent) => void) => () => void
+  /** Resolves once every event recorded so far is on disk, in record order. */
+  readonly close: () => Promise<void>
 }
 
 export interface RunLogOptions {
@@ -41,13 +43,19 @@ export function createRunLog({
   const emitter = new EventEmitter()
   emitter.setMaxListeners(MAX_SUBSCRIBERS)
 
+  // Events are appended asynchronously on one promise chain, so lines always land in record order
+  // while record() itself never blocks the event loop with file I/O (a synchronous append per pose
+  // event used to add up to 80 blocking writes a second to the same loop that runs bot physics).
+  // A failed write is reported through onWriteError and the chain continues with the next event.
+  let tail: Promise<void> = Promise.resolve()
+
   function record(kind: EventKind, data: EventData = {}): RunEvent {
     const event: RunEvent = Object.freeze({ ...data, t: clock.now() - startedAt, kind })
-    try {
-      fs.appendFileSync(logFile, JSON.stringify(event) + '\n')
-    } catch (err) {
-      onWriteError(err)
-    }
+    tail = tail
+      .then(() => fs.promises.appendFile(logFile, JSON.stringify(event) + '\n'))
+      .catch((err: unknown) => {
+        onWriteError(err)
+      })
     emitter.emit('event', event)
     return event
   }
@@ -59,5 +67,13 @@ export function createRunLog({
     }
   }
 
-  return Object.freeze({ runId, logFile, startedAt, record, subscribe })
+  // A barrier, not a shutdown: later record() calls keep appending; close() only waits out the
+  // events recorded before it, so a caller that reads the file (the runner after a run, tests)
+  // sees every event. Unfollowed writes would still flush before process exit, since pending
+  // fs promises keep the event loop alive.
+  async function close(): Promise<void> {
+    await tail
+  }
+
+  return Object.freeze({ runId, logFile, startedAt, record, subscribe, close })
 }

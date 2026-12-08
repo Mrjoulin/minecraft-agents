@@ -7,6 +7,14 @@ const { pathfinder, Movements } = pathfinderPkg
 
 const THINK_TIMEOUT_MS = 4000
 const PATH_SEARCH_RADIUS = 64
+/**
+ * A* compute budget per physics tick (mineflayer-pathfinder defaults to 40 ms). The pathfinder runs
+ * its slices inside the physicsTick handler, so with four bots walking at once one loop turn can
+ * carry ~4 × 40 ms of synchronous pathfinding; the 50 ms physics interval then fires ~170 ms late
+ * and mineflayer's catch-up replays up to 4 ticks at once — the watcher sees the bot freeze and
+ * teleport. A 15 ms slice keeps the worst combined stall near the tick itself.
+ */
+export const PATHFINDER_TICK_TIMEOUT_MS = 15
 const PROTECTED_BLOCKS = /(_planks|_door|^crafting_table|^campfire|^chest)$/
 
 export interface ServerAddress {
@@ -19,7 +27,8 @@ export interface ServerAddress {
 type UntypedMovements = InstanceType<typeof Movements> & { scafoldingBlocks: number[] }
 type UntypedPathfinder = Bot['pathfinder'] & { searchRadius: number }
 
-function configureMovement(bot: Bot): void {
+/** Applies the movement rules above; exported so tests can assert the limits on a stub bot. */
+export function configureMovement(bot: Bot): void {
   const moves = new Movements(bot) as UntypedMovements
   moves.canDig = true // lets bots climb out of holes; logs are only chopped at or above feet level
   moves.allow1by1towers = false
@@ -31,6 +40,7 @@ function configureMovement(bot: Bot): void {
     .forEach((b) => moves.blocksCantBreak.add(b.id))
   bot.pathfinder.setMovements(moves)
   bot.pathfinder.thinkTimeout = THINK_TIMEOUT_MS
+  bot.pathfinder.tickTimeout = PATHFINDER_TICK_TIMEOUT_MS
   // Unlimited A* on an unreachable goal explores the whole loaded world and exhausts the heap.
   ;(bot.pathfinder as UntypedPathfinder).searchRadius = PATH_SEARCH_RADIUS
 }
