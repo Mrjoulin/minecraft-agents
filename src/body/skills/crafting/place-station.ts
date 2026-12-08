@@ -1,16 +1,25 @@
 // Setting a crafting table or a furnace down next to the agent, from the inventory.
 import { Vec3 } from 'vec3'
 import { withTimeout } from '../../../runtime/index.js'
-import { toVec3, type Block, type BodyContext } from '../../context.js'
+import { noteBodyIssue, toVec3, type Block, type BodyContext } from '../../context.js'
+import { goNear } from '../prototype/index.js'
 import { equipItem } from '../survival/index.js'
-import { pickPlacementSpot, type Cell, type PlacementWorld } from './placement-spot.js'
+import { pickPlacementSpot, type Cell, type PlacementSpot, type PlacementWorld } from './placement-spot.js'
 
 const PLACE_TIMEOUT_MS = 6_000
 const APPEAR_TIMEOUT_MS = 2_000
 const APPEAR_POLL_MS = 100
 const UP = new Vec3(0, 1, 0)
+/** How far to look for dry ground when no cell beside the agent takes a block (it stands in water). */
+const DRY_GROUND_BLOCKS = 12
+const DRY_GROUND_HEIGHTS = [0, 1, -1, 2, 3]
+const DRY_GROUND_WALK_MS = 15_000
 
 const isAir = (name: string) => name === 'air' || name === 'cave_air' || name === 'void_air'
+/** Plants and snow the server replaces when a block is placed into their cell (a meadow is full of them). */
+const REPLACEABLE =
+  /^(short_grass|tall_grass|fern|large_fern|dead_bush|snow|dandelion|poppy|blue_orchid|allium|azure_bluet|\w+_tulip|oxeye_daisy|cornflower|lily_of_the_valley)$/
+const isOpen = (name: string) => isAir(name) || REPLACEABLE.test(name)
 
 function worldOf(ctx: BodyContext): PlacementWorld {
   const blockAt = (cell: Cell) => ctx.bot.blockAt(toVec3(cell))
@@ -18,7 +27,7 @@ function worldOf(ctx: BodyContext): PlacementWorld {
     isSolid: (cell) => blockAt(cell)?.boundingBox === 'block',
     isFree: (cell) => {
       const block = blockAt(cell)
-      return block !== null && isAir(block.name)
+      return block !== null && isOpen(block.name)
     },
   }
 }
@@ -34,12 +43,34 @@ async function waitForBlock(ctx: BodyContext, cell: Cell, name: string): Promise
   }
 }
 
+/** A spot beside the agent; if there is none (it stands in water), walks to dry ground nearby first. */
+async function reachSpot(ctx: BodyContext): Promise<PlacementSpot | null> {
+  const world = worldOf(ctx)
+  const feet = () => ctx.bot.entity.position.floored()
+  const near = pickPlacementSpot(feet(), world)
+  if (near) return near
+  const dry = pickPlacementSpot(feet(), world, DRY_GROUND_BLOCKS, DRY_GROUND_HEIGHTS)
+  if (!dry) {
+    noteBodyIssue(
+      ctx,
+      'place.spot',
+      `no dry ground within ${DRY_GROUND_BLOCKS} blocks of ${feet().toString()}`,
+    )
+    return null
+  }
+  if (!(await goNear(ctx, dry.target, 2, DRY_GROUND_WALK_MS))) {
+    noteBodyIssue(ctx, 'place.spot', `could not walk to dry ground at ${toVec3(dry.target).toString()}`)
+    return null
+  }
+  return pickPlacementSpot(feet(), world)
+}
+
 /** Places one carried block called `name` on the ground beside the agent; null when nothing was placed. */
 export async function placeFromInventory(ctx: BodyContext, name: string): Promise<Block | null> {
   const { bot } = ctx
   const item = bot.inventory.items().find((held) => held.name === name)
   if (!item) return null
-  const spot = pickPlacementSpot(bot.entity.position.floored(), worldOf(ctx))
+  const spot = await reachSpot(ctx)
   if (!spot) return null
   const reference = bot.blockAt(toVec3(spot.reference))
   if (!reference) return null

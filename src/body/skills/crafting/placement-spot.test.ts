@@ -45,3 +45,20 @@ describe('pickPlacementSpot', () => {
     expect(Math.max(Math.abs(target.x - 10), Math.abs(target.z - 10))).toBe(2)
   })
 })
+
+describe('pickPlacementSpot on wider ground', () => {
+  // An agent standing in a pond: nothing beside it takes a block, the bank 4 blocks east is one higher.
+  const bankX = 4
+  const world: PlacementWorld = {
+    isSolid: (c) => c.x >= bankX && c.y <= 64,
+    isFree: (c) => c.x >= bankX && c.y > 64,
+  }
+  it('finds nothing in reach, but the dry bank when asked to look further and higher', () => {
+    const feet = { x: 0, y: 64, z: 0 }
+    expect(pickPlacementSpot(feet, world)).toBeNull()
+    expect(pickPlacementSpot(feet, world, 6, [0, 1, -1, 2])).toEqual({
+      reference: { x: bankX, y: 64, z: 0 },
+      target: { x: bankX, y: 65, z: 0 },
+    })
+  })
+})

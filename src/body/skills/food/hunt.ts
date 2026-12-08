@@ -16,6 +16,9 @@ const ATTACK_INTERVAL_MS = 650
 const KILL_TIMEOUT_MS = 30_000
 const COLLECT_TIMEOUT_MS = 5_000
 const COLLECT_WAIT_MS = 500
+/** How long to look for the first animal: one that just spawned is not in the entity list yet. */
+const SIGHT_WAIT_MS = 3_000
+const SIGHT_POLL_MS = 250
 
 type Entity = Bot['entity']
 
@@ -82,6 +85,16 @@ async function collectDrops(ctx: BodyContext, position: { x: number; y: number; 
   }
 }
 
+/** The nearest animal, waiting briefly for one to come into view; null when none does. */
+async function sightAnimal(ctx: BodyContext, animal: FoodAnimal): Promise<Entity | null> {
+  const deadline = ctx.clock.now() + SIGHT_WAIT_MS
+  for (;;) {
+    const target = nearestAnimal(ctx, animal)
+    if (target || ctx.clock.now() >= deadline || ctx.signal?.aborted) return target
+    await ctx.clock.sleep(SIGHT_POLL_MS)
+  }
+}
+
 /** Kills up to `count` of `animal` and walks over the drops. */
 export async function hunt(ctx: BodyContext, args: HuntArgs): Promise<SkillResult<HuntOut>> {
   const started = ctx.clock.now()
@@ -92,7 +105,7 @@ export async function hunt(ctx: BodyContext, args: HuntArgs): Promise<SkillResul
   let killed = 0
   while (killed < args.count) {
     if (ctx.signal?.aborted) return failed('CANCELLED', 'hunt cancelled', took())
-    const target = nearestAnimal(ctx, args.animal)
+    const target = killed === 0 ? await sightAnimal(ctx, args.animal) : nearestAnimal(ctx, args.animal)
     if (!target) break
     if (!(await killAnimal(ctx, target))) break
     killed += 1
