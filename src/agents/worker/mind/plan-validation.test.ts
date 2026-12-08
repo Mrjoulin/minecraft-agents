@@ -197,7 +197,8 @@ describe('worker plan validation (issue #127)', () => {
     expect(response?.answer).toBe('refuse')
     expect(response?.reason).toContain('I could not make a valid plan')
     expect(response?.reason).toContain('place "base" is not a known place')
-    expect(decision.kind).toBe('wait')
+    // With no mission left the worker asks for work (A1) instead of waiting silently.
+    expect(decision).toMatchObject({ kind: 'say', to: null })
   })
 
   it('does not check the steps of a refusal, which are never run', async () => {

@@ -27,7 +27,7 @@ function createCore(deps: WorkerMindDeps): MindCore {
   return {
     deps,
     options,
-    ask: (situation) => askPlan(askDeps, situation),
+    ask: (situation, signal) => askPlan(askDeps, situation, signal),
     mission: null,
     waiting: [],
     runningStep: -1,
@@ -41,6 +41,11 @@ function createCore(deps: WorkerMindDeps): MindCore {
     errand: null,
     holdUntil: 0,
     interrupted: false,
+    // Seeded in the past so the first ask for work and the first ask for a way around fire at once.
+    askedForWorkAt: deps.clock.now() - options.askWorkMs,
+    asksForWork: 0,
+    blockedAskedAt: deps.clock.now() - options.blockedReplanMs,
+    blockedAsks: 0,
   }
 }
 
@@ -50,18 +55,18 @@ export function createWorkerMind(deps: WorkerMindDeps): WorkerMind {
     hear: (from: string, text: string) => {
       receiveSaid(core, from, text)
     },
-    async decide(view: AgentView): Promise<Decision> {
+    async decide(view: AgentView, signal: AbortSignal): Promise<Decision> {
       // Collect first: whether a request to meet arrived tells `absorb` why a step was cancelled.
       collectMissions(core)
       absorb(core, view)
       const say = core.says.shift()
       if (say) return { kind: 'say', text: say, to: null }
       endHoldOnMission(core)
-      await takeNextMission(core)
-      await answerMeets(core)
-      await answerSaid(core)
+      await takeNextMission(core, signal)
+      await answerMeets(core, signal)
+      await answerSaid(core, signal)
       flushReport(core)
-      return errandDecision(core) ?? (await next(core))
+      return errandDecision(core) ?? (await next(core, signal))
     },
   })
 }

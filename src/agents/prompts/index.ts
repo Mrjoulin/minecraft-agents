@@ -15,5 +15,7 @@ export {
   meetTrigger,
   waitTrigger,
   saidTrigger,
+  blockedTrigger,
+  standingTrigger,
   type WorkerMindSituation,
 } from './worker-mind-prompts.js'

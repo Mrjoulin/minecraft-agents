@@ -1,0 +1,209 @@
+// Task A1 (#32): the worker mind keeps working on its own after a mission ends or blocks. A worker with
+// no mission asks for one (a throttled spoken ask, no LLM call); a blocked worker asks for a way around
+// after a wait and resumes on the reply's steps; a standing mission's worker writes the next round.
+import { describe, expect, it, vi } from 'vitest'
+import type { MissionPacket, WorkerMindReply } from '../../../contracts/index.js'
+import { markStep, startMission, withStatus, type MissionState } from './mission-state.js'
+import { PlanRejectedError } from './step-check.js'
+import { next, takeNextMission } from './steps.js'
+import {
+  DEFAULT_WORKER_MIND_OPTIONS,
+  type MindCore,
+  type MissionPort,
+  type WorkerMindOptions,
+} from './types.js'
+
+const step = (skill: string, what = skill) => ({ do: what, skill, args: {} })
+const reply = (r: Partial<WorkerMindReply>): WorkerMindReply => ({
+  thought: '',
+  say: '',
+  answer: null,
+  reason: null,
+  lookups: [],
+  steps: [],
+  ...r,
+})
+const notHeard = { ok: false, reason: 'not_heard', error: 'not heard', message: null } as const
+
+const packet = (standing: boolean): MissionPacket => ({
+  id: 'm1',
+  from: 'Commander',
+  task: {
+    id: 't1',
+    milestone: 'iron',
+    owner: 'Ana',
+    objective: 'Make an iron pickaxe',
+    doneWhen: { op: 'has', who: { agent: 'Ana' }, item: 'iron_pickaxe', count: 1 },
+    dependsOn: [],
+    deadline: null,
+    status: 'assigned',
+  },
+  constraints: [],
+  reportTo: 'Commander',
+  rendezvous: null,
+  reward: null,
+  standing,
+})
+
+function coreWith(
+  replies: readonly WorkerMindReply[],
+  opts?: Partial<WorkerMindOptions>,
+  askOverride?: MindCore['ask'],
+) {
+  const now = { ms: 0 }
+  const asked: string[] = []
+  const options = { ...DEFAULT_WORKER_MIND_OPTIONS, ...opts }
+  const queue = [...replies]
+  const answer = vi.fn(() => notHeard)
+  const missions: MissionPort = {
+    take: () => [],
+    answer,
+    report: vi.fn(() => notHeard),
+  }
+  const defaultAsk = (situation: { trigger: string }) => {
+    asked.push(situation.trigger)
+    return Promise.resolve(queue.shift() ?? reply({}))
+  }
+  const core = {
+    deps: {
+      agent: 'Ana',
+      clock: { now: () => now.ms, sleep: () => Promise.resolve() },
+      skills: { has: () => true },
+      inventory: () => ({}),
+      missions,
+      record: vi.fn(),
+      memory: { lines: () => [], note: vi.fn() },
+    },
+    options,
+    ask: askOverride ?? defaultAsk,
+    mission: null,
+    waiting: [],
+    runningStep: -1,
+    seenOutcome: null,
+    pendingReport: null,
+    says: [] as string[],
+    stepsSinceReport: 0,
+    failure: null,
+    meets: [],
+    errand: null,
+    said: [],
+    holdUntil: 0,
+    interrupted: false,
+    askedForWorkAt: now.ms - options.askWorkMs,
+    asksForWork: 0,
+    blockedAskedAt: now.ms - options.blockedReplanMs,
+    blockedAsks: 0,
+  } as unknown as MindCore
+  return { core, asked, now, missions, answer }
+}
+
+describe('a worker with no mission asks for work (A1)', () => {
+  it('asks at once, then waits longer after each ask', async () => {
+    const { core } = coreWith([])
+    const first = await next(core)
+    expect(first).toMatchObject({ kind: 'say', to: null })
+    expect(core.asksForWork).toBe(1)
+    const second = await next(core)
+    expect(second).toMatchObject({ kind: 'wait', ms: 2 * DEFAULT_WORKER_MIND_OPTIONS.askWorkMs })
+  })
+
+  it('does not ask again before the wait is up', async () => {
+    const { core, now } = coreWith([])
+    await next(core)
+    now.ms += DEFAULT_WORKER_MIND_OPTIONS.askWorkMs - 1
+    const decision = await next(core)
+    expect(decision.kind).toBe('wait')
+    expect(core.asksForWork).toBe(1)
+  })
+})
+
+describe('a blocked worker asks for a way around (A1)', () => {
+  const blocked = (): MissionState =>
+    withStatus(markStep(startMission(packet(false), [step('craft')]), 0, 'failed'), 'blocked', ['no iron'])
+
+  it('waits while the ask is not due, then asks with the blocker and resumes on the reply', async () => {
+    const { core, asked, now } = coreWith([reply({ steps: [step('mine', 'mine iron')] })])
+    core.mission = blocked()
+    core.blockedAskedAt = now.ms // just blocked, as block() leaves it
+    core.blockedAsks = 0
+    const wait = await next(core)
+    expect(wait).toMatchObject({ kind: 'wait', ms: DEFAULT_WORKER_MIND_OPTIONS.blockedReplanMs })
+    expect(asked).toHaveLength(0)
+    now.ms += DEFAULT_WORKER_MIND_OPTIONS.blockedReplanMs
+    const decision = await next(core)
+    expect(asked[0]).toMatch(/blocked: no iron/)
+    expect(decision).toMatchObject({ kind: 'act', skill: 'mine' })
+    expect(core.mission.status).toBe('running')
+  })
+
+  it('never waits less than a whole millisecond when the clock arithmetic lands on a fraction', async () => {
+    // The SimBody clock drifts through fractional skill times; a fractional `blockedAskedAt` makes
+    // `delay - due` a fraction too. A wait below the clock's resolution would set `waitUntil` equal
+    // to now, and an instantly-answering runtime would decide again without the clock ever moving.
+    const { core, asked, now } = coreWith([reply({ steps: [step('mine', 'mine iron')] })])
+    core.mission = blocked()
+    core.blockedAskedAt = 106_000.000000000015
+    core.blockedAsks = 0
+    now.ms = 155_000
+    const wait = await next(core)
+    expect(wait.kind).toBe('wait')
+    const ms = (wait as { ms: number }).ms
+    expect(ms).toBeGreaterThanOrEqual(1)
+    expect(Number.isInteger(ms)).toBe(true)
+    // The throttle still fires once the wait is up.
+    now.ms += ms
+    const decision = await next(core)
+    expect(asked).toHaveLength(1)
+    expect(decision).toMatchObject({ kind: 'act', skill: 'mine' })
+  })
+
+  it('stays blocked when the reply offers no way around', async () => {
+    const { core, now } = coreWith([reply({ steps: [], reason: 'nothing I can do' })])
+    core.mission = blocked()
+    core.blockedAskedAt = now.ms
+    core.blockedAsks = 0
+    now.ms += DEFAULT_WORKER_MIND_OPTIONS.blockedReplanMs
+    const decision = await next(core)
+    expect(decision.kind).toBe('wait')
+    expect(core.mission.status).toBe('blocked')
+  })
+})
+
+describe('a standing mission keeps going after each round (A1)', () => {
+  const finishedRound = (): MissionState => markStep(startMission(packet(true), [step('craft')]), 0, 'done')
+
+  it('asks for the next round and starts it when the reply has steps', async () => {
+    const { core, asked } = coreWith([reply({ steps: [step('smelt', 'smelt iron')] })])
+    core.mission = finishedRound()
+    const decision = await next(core)
+    expect(asked[0]).toMatch(/standing mission "Make an iron pickaxe" is done/)
+    expect(decision).toMatchObject({ kind: 'act', skill: 'smelt' })
+    expect(core.mission.version).toBe(2)
+    expect(core.mission.status).toBe('running')
+  })
+
+  it('waits for more to do when the next round has no steps', async () => {
+    const { core } = coreWith([reply({ steps: [] })])
+    core.mission = finishedRound()
+    const decision = await next(core)
+    expect(decision).toMatchObject({ kind: 'wait' })
+    expect(core.mission).toBeNull()
+  })
+})
+
+describe('taking a mission (A1)', () => {
+  it('keeps the mission for a retry when the ask throws', async () => {
+    const { core } = coreWith([], {}, () => Promise.reject(new Error('gateway down')))
+    core.waiting = [packet(false)]
+    await expect(takeNextMission(core)).rejects.toThrow('gateway down')
+    expect(core.waiting).toHaveLength(1)
+  })
+
+  it('declines and clears the mission when the plan stays invalid', async () => {
+    const { core, answer } = coreWith([], {}, () => Promise.reject(new PlanRejectedError(['bad step'])))
+    core.waiting = [packet(false)]
+    await takeNextMission(core)
+    expect(core.waiting).toHaveLength(0)
+    expect(answer).toHaveBeenCalledWith('Ana', 'Commander', expect.objectContaining({ answer: 'refuse' }))
+  })
+})
