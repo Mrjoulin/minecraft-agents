@@ -9,7 +9,7 @@ export interface Cell {
 export interface PlacementWorld {
   /** True when a block can be placed against the cell. */
   isSolid(cell: Cell): boolean
-  /** True when the cell is empty (air) and nothing needs to be dug first. */
+  /** True when the cell is empty (air, or a plant the placement replaces) and nothing needs digging. */
   isFree(cell: Cell): boolean
 }
 
@@ -36,13 +36,23 @@ function ringOffsets(radius: number): readonly (readonly [number, number])[] {
   return offsets.sort((a, b) => a[0] ** 2 + a[1] ** 2 - (b[0] ** 2 + b[1] ** 2) || a[0] - b[0] || a[1] - b[1])
 }
 
-/** The nearest cell beside `feet` (the cell the agent's feet are in) with solid ground and two free cells above. */
-export function pickPlacementSpot(feet: Cell, world: PlacementWorld): PlacementSpot | null {
-  for (const [dx, dz] of ringOffsets(MAX_SPOT_DISTANCE)) {
-    const target = { x: feet.x + dx, y: feet.y, z: feet.z + dz }
-    const reference = { x: target.x, y: target.y - 1, z: target.z }
-    if (world.isSolid(reference) && world.isFree(target) && world.isFree(above(target))) {
-      return { reference, target }
+/**
+ * The nearest cell beside `feet` (the cell the agent's feet are in) with solid ground and two free cells
+ * above. `radius` and `heights` widen the search, e.g. for dry ground when the agent stands in water.
+ */
+export function pickPlacementSpot(
+  feet: Cell,
+  world: PlacementWorld,
+  radius = MAX_SPOT_DISTANCE,
+  heights: readonly number[] = [0],
+): PlacementSpot | null {
+  for (const [dx, dz] of ringOffsets(radius)) {
+    for (const dy of heights) {
+      const target = { x: feet.x + dx, y: feet.y + dy, z: feet.z + dz }
+      const reference = { x: target.x, y: target.y - 1, z: target.z }
+      if (world.isSolid(reference) && world.isFree(target) && world.isFree(above(target))) {
+        return { reference, target }
+      }
     }
   }
   return null
