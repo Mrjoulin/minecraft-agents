@@ -9,31 +9,36 @@ import {
   MC_VERSION,
   WorldManifestSchema,
   saveWorldManifest,
-  type Dimension,
   type Place,
   type PregenArea,
   type WorldManifest,
 } from './manifest.js'
-import {
-  STRUCTURE_QUERIES,
-  VILLAGE_STRUCTURES,
-  locateCommand,
-  nearestByDistance,
-  parseLocate,
-  type LocatedPosition,
-} from './locate.js'
+import { recordPlaces } from './places.js'
 import { countChunks, forceloadCommand, planForceload, PREGEN_CHUNKS_PER_COMMAND } from './pregen.js'
 import { startWorldServer, type WorldServer } from './server.js'
 
 export const DEFAULT_PREGEN_RADIUS_CHUNKS = 4
 const PREGEN_SETTLE_MS = 5000
-const PREGEN_PLACE_ORDER = ['stronghold', 'fortress', 'bastion', 'village'] as const
+const PREGEN_PLACE_ORDER = [
+  'stronghold',
+  'fortress',
+  'bastion',
+  'village',
+  'camp',
+  'forest',
+  'nether-entry',
+] as const
 
 export interface BuildTemplateOptions {
   readonly root: string
   readonly worldsDir: string
   readonly id: string
-  readonly seed: number
+  /** Decimal text of the 64-bit seed. */
+  readonly seed: string
+  /** Written to the manifest (`pool:good`, `pool:control`). */
+  readonly tags?: readonly string[]
+  /** Publish a world that lacks some start places (a control world with a wet spawn) and report the gaps. */
+  readonly lenient?: boolean
   /** Where the generated world folder is moved to. */
   readonly outputDir: string
   /** The `folder` value written to the manifest, relative to the repository root. */
@@ -72,45 +77,6 @@ function secondsSince(started: number): number {
   return Math.round((Date.now() - started) / 100) / 10
 }
 
-async function locateOne(
-  console: ServerConsole,
-  structure: string,
-  dimension: Dimension,
-): Promise<LocatedPosition> {
-  const reply = await console.query(locateCommand(structure, dimension))
-  const located = parseLocate(reply)
-  if (!located) throw new Error(`Cannot read the ${structure} location from: ${reply}`)
-  return located
-}
-
-async function locateVillage(
-  console: ServerConsole,
-): Promise<{ structure: string; located: LocatedPosition }> {
-  const candidates: { structure: string; located: LocatedPosition }[] = []
-  for (const structure of VILLAGE_STRUCTURES) {
-    candidates.push({ structure, located: await locateOne(console, structure, 'overworld') })
-  }
-  const nearest = nearestByDistance(candidates)
-  if (!nearest) throw new Error('The server did not find any village')
-  return nearest
-}
-
-async function locatePlaces(
-  console: ServerConsole,
-  progress: (line: string) => void,
-): Promise<Record<string, Place>> {
-  const places: Record<string, Place> = {}
-  for (const query of STRUCTURE_QUERIES) {
-    const located = await locateOne(console, query.structure, query.dimension)
-    places[query.place] = { x: located.x, z: located.z, dimension: query.dimension }
-    progress(`${query.place}: [${located.x}, ${located.z}] (${located.distanceBlocks ?? '?'} blocks)`)
-  }
-  const village = await locateVillage(console)
-  places.village = { x: village.located.x, z: village.located.z, dimension: 'overworld' }
-  progress(`village: ${village.structure} at [${village.located.x}, ${village.located.z}]`)
-  return places
-}
-
 function pregenAreas(places: Readonly<Record<string, Place>>, radiusChunks: number): readonly PregenArea[] {
   return PREGEN_PLACE_ORDER.flatMap((name) => {
     const place = places[name]
@@ -143,11 +109,34 @@ async function publishWorld(serverDir: string, outputDir: string, force: boolean
   return outputDir
 }
 
+interface Recorded {
+  readonly places: Readonly<Record<string, Place>>
+  readonly stats: Readonly<Record<string, number>>
+  readonly pregen: readonly PregenArea[]
+}
+
+/** Records the start places of the running server's world (failing when one is missing) and pre-generates them. */
+async function recordAndPregenerate(
+  server: WorldServer,
+  options: Pick<BuildTemplateOptions, 'radiusChunks' | 'lenient'>,
+  progress: (line: string) => void,
+): Promise<Recorded> {
+  const radiusChunks = options.radiusChunks ?? DEFAULT_PREGEN_RADIUS_CHUNKS
+  const recorded = await recordPlaces(server.console, progress)
+  if (recorded.problems.length > 0 && options.lenient) {
+    progress(`incomplete world published anyway: ${recorded.problems.join('; ')}`)
+  } else if (recorded.problems.length > 0) {
+    throw new Error(`world has no usable start: ${recorded.problems.join('; ')}`)
+  }
+  const pregen = pregenAreas(recorded.places, radiusChunks)
+  await pregenerate(server.console, pregen, progress)
+  return { places: recorded.places, stats: recorded.stats, pregen }
+}
+
 /** Generates a template from `seed` and returns the manifest that was written for it. */
 export async function buildTemplate(options: BuildTemplateOptions): Promise<BuildTemplateResult> {
   const started = Date.now()
   const progress = options.onProgress ?? (() => undefined)
-  const radiusChunks = options.radiusChunks ?? DEFAULT_PREGEN_RADIUS_CHUNKS
   const buildDir = path.join(options.root, 'worlds', '.build', options.id)
   await fs.rm(buildDir, { recursive: true, force: true })
   await fs.mkdir(buildDir, { recursive: true })
@@ -163,9 +152,7 @@ export async function buildTemplate(options: BuildTemplateOptions): Promise<Buil
       rconPort: options.rconPort,
     })
     progress(`server ready in ${secondsSince(started)} s`)
-    const places = await locatePlaces(server.console, progress)
-    const pregen = pregenAreas(places, radiusChunks)
-    await pregenerate(server.console, pregen, progress)
+    const { places, stats, pregen } = await recordAndPregenerate(server, options, progress)
     await server.stop()
     server = null
     const worldDir = await publishWorld(serverDir, options.outputDir, options.force ?? false)
@@ -174,6 +161,8 @@ export async function buildTemplate(options: BuildTemplateOptions): Promise<Buil
       seed: options.seed,
       mcVersion: MC_VERSION,
       generatedAt: new Date().toISOString(),
+      tags: options.tags ?? [],
+      stats,
       places,
       pregen,
     })

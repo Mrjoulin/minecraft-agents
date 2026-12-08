@@ -1,11 +1,13 @@
-// World templates: manifests, structure lookup, pre-generation and the builder CLI.
+// World templates: manifests, structure lookup, pre-generation, the builder, screening and the pool.
 export {
   DIMENSIONS,
   MC_VERSION,
+  POOL_TAGS,
   PlaceSchema,
   PregenAreaSchema,
   WORLD_ID_PATTERN,
   WorldManifestSchema,
+  isValidSeed,
   loadWorldManifest,
   resolveWorldFolder,
   saveWorldManifest,
@@ -16,14 +18,12 @@ export {
   type WorldManifest,
 } from './manifest.js'
 export {
-  STRUCTURE_QUERIES,
-  VILLAGE_STRUCTURES,
-  locateCommand,
-  nearestByDistance,
-  parseLocate,
-  type LocatedPosition,
-  type StructureQuery,
-} from './locate.js'
+  listWorldEntries,
+  missingPlaces,
+  selectWorlds,
+  type WorldEntry,
+  type WorldSelection,
+} from './catalogue.js'
 export {
   CHUNK_SIZE_BLOCKS,
   MAX_CHUNKS_PER_COMMAND,
@@ -38,6 +38,10 @@ export {
   type BuildTemplateOptions,
   type BuildTemplateResult,
 } from './build.js'
+export { buildMissingWorlds, type BuildMissingOptions, type BuildMissingResult } from './build-missing.js'
+export { runScreening, type ScreenRunOptions, type ScreenRunSummary } from './screen-run.js'
+export { SCREEN_LIMITS, type ScreenVerdict } from './screen-score.js'
+export type { ScreenResult } from './screen.js'
 export {
   DEFAULT_GAME_PORT,
   DEFAULT_JAR,
@@ -45,6 +49,8 @@ export {
   WORLDS_USAGE,
   parseWorldsArgs,
   type BuildArguments,
+  type BuildMissingArguments,
   type HelpArguments,
+  type ScreenArguments,
   type WorldsArguments,
 } from './args.js'

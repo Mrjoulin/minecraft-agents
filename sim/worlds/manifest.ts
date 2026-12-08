@@ -8,6 +8,8 @@ import { errorMessage } from '../../src/runtime/index.js'
 
 export const MC_VERSION = '1.21.4'
 export const DIMENSIONS = ['overworld', 'the_nether', 'the_end'] as const
+/** Tags of the pool: screened worlds, and the unfiltered worlds that show a result does not need a good map. */
+export const POOL_TAGS = Object.freeze({ good: 'pool:good', control: 'pool:control' })
 export const WORLD_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/
 
 const relativeFolder = z
@@ -35,13 +37,38 @@ export const PregenAreaSchema = z.object({
   dimension: z.enum(DIMENSIONS).default('overworld'),
 })
 
+/** A Minecraft seed is a signed 64-bit integer; it overflows JS numbers, so it is kept as decimal text. */
+const SEED_PATTERN = /^-?\d{1,19}$/
+const MIN_SEED = -(2n ** 63n)
+const MAX_SEED = 2n ** 63n - 1n
+
+/** True for decimal text that fits a signed 64-bit integer. */
+export function isValidSeed(text: string): boolean {
+  if (!SEED_PATTERN.test(text)) return false
+  const value = BigInt(text)
+  return value >= MIN_SEED && value <= MAX_SEED
+}
+
+/** Old manifests wrote the seed as an integer; both forms parse, and the text form is what the code sees. */
+export const SeedSchema = z
+  .union([z.string(), z.number().int()])
+  .transform((value) => String(value))
+  .refine(isValidSeed, { error: 'seed must be a signed 64-bit integer' })
+
+/** Straight-line distances in blocks from the world spawn to each place (Nether places from spawn / 8). */
+const StatsSchema = z.record(z.string().min(1), z.number().min(0))
+
 export const WorldManifestSchema = z.object({
   /** World folder to clone, relative to the repository root. */
   folder: relativeFolder,
   /** Paper template (main folder; `_nether` and `_the_end` beside it). Omitted: Paper migrates `folder`. */
   paperFolder: relativeFolder.optional(),
-  /** Seed the template was generated from; absent for hand-made manifests such as local.json. */
-  seed: z.number().int().optional(),
+  /** Seed the template was generated from, as decimal text; absent for hand-made manifests such as local.json. */
+  seed: SeedSchema.optional(),
+  /** Free labels for choosing worlds: `pool:good` (screened for test runs), `pool:control` (unfiltered). */
+  tags: z.array(z.string().regex(/^[a-z0-9][a-z0-9:_-]*$/, 'lower-case tag')).default([]),
+  /** Distances from spawn, recorded by the builder; see `StatsSchema`. */
+  stats: StatsSchema.optional(),
   mcVersion: z
     .string()
     .regex(/^\d+\.\d+(?:\.\d+)?$/)

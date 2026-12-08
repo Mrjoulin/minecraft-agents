@@ -1,0 +1,113 @@
+{
+  "folder": "worlds/pool-1",
+  "seed": "2141285828002996603",
+  "tags": ["pool:good"],
+  "stats": {
+    "stronghold": 1410,
+    "village": 122,
+    "ruined-portal": 229,
+    "fortress": 65,
+    "bastion": 207,
+    "forest": 32
+  },
+  "mcVersion": "1.21.4",
+  "generatedAt": "2026-12-08T13:17:00.399Z",
+  "places": {
+    "stronghold": {
+      "x": 112,
+      "z": 1456,
+      "dimension": "overworld"
+    },
+    "village": {
+      "x": 144,
+      "z": 96,
+      "dimension": "overworld"
+    },
+    "ruined-portal": {
+      "x": 128,
+      "z": 256,
+      "dimension": "overworld"
+    },
+    "fortress": {
+      "x": 64,
+      "z": 32,
+      "dimension": "the_nether"
+    },
+    "bastion": {
+      "x": -176,
+      "z": -96,
+      "dimension": "the_nether"
+    },
+    "spawn": {
+      "x": 32,
+      "z": 48,
+      "dimension": "overworld"
+    },
+    "camp": {
+      "x": 32,
+      "z": 48,
+      "dimension": "overworld"
+    },
+    "forest": {
+      "x": 2,
+      "z": 60,
+      "dimension": "overworld"
+    },
+    "nether-entry": {
+      "x": -12,
+      "z": 2,
+      "y": 35,
+      "dimension": "the_nether"
+    },
+    "end-arrival": {
+      "x": 100,
+      "z": 0,
+      "y": 49,
+      "dimension": "the_end"
+    }
+  },
+  "pregen": [
+    {
+      "x": 112,
+      "z": 1456,
+      "radiusChunks": 4,
+      "dimension": "overworld"
+    },
+    {
+      "x": 64,
+      "z": 32,
+      "radiusChunks": 4,
+      "dimension": "the_nether"
+    },
+    {
+      "x": -176,
+      "z": -96,
+      "radiusChunks": 4,
+      "dimension": "the_nether"
+    },
+    {
+      "x": 144,
+      "z": 96,
+      "radiusChunks": 4,
+      "dimension": "overworld"
+    },
+    {
+      "x": 32,
+      "z": 48,
+      "radiusChunks": 4,
+      "dimension": "overworld"
+    },
+    {
+      "x": 2,
+      "z": 60,
+      "radiusChunks": 4,
+      "dimension": "overworld"
+    },
+    {
+      "x": -12,
+      "z": 2,
+      "radiusChunks": 4,
+      "dimension": "the_nether"
+    }
+  ]
+}

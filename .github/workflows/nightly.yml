@@ -37,6 +37,12 @@ jobs:
           test -n "$MINECRAFT_HOME" || { echo "Set MINECRAFT_HOME on the runner"; exit 1; }
           ln -sfn "$MINECRAFT_HOME/server" server
           ln -sfn "$MINECRAFT_HOME/world-backup" world-backup
+      # Generated world templates (the seed pool) are built once and kept beside the server.
+      - name: Link the world templates and build the missing ones
+        run: |
+          mkdir -p "$MINECRAFT_HOME/worlds"
+          ln -sfn "$MINECRAFT_HOME/worlds" worlds
+          npx tsx src/cli/worlds.ts build-missing
       # Exit code is non-zero when any job fails; the report and runs are uploaded either way.
       - run: npm run sim -- batch --suite "$SUITE" --parallel "$PARALLEL" --retries 1
       - if: always()

@@ -2,7 +2,13 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { WorldManifestSchema, loadWorldManifest, resolveWorldFolder, saveWorldManifest } from './manifest.js'
+import {
+  WorldManifestSchema,
+  isValidSeed,
+  loadWorldManifest,
+  resolveWorldFolder,
+  saveWorldManifest,
+} from './manifest.js'
 
 const dirs: string[] = []
 
@@ -35,7 +41,7 @@ describe('WorldManifestSchema', () => {
       places: { fortress: { x: -80, y: 64, z: 192, dimension: 'the_nether' } },
       pregen: [{ x: 0, z: 0, radiusChunks: 8 }],
     })
-    expect(manifest.seed).toBe(42)
+    expect(manifest.seed).toBe('42')
     expect(manifest.places.fortress).toEqual({
       x: -80,
       y: 64,
@@ -76,6 +82,35 @@ describe('WorldManifestSchema', () => {
     expect(() =>
       WorldManifestSchema.parse({ folder: 'worlds/x', pregen: [{ x: 0, z: 0, radiusChunks: 65 }] }),
     ).toThrow()
+  })
+})
+
+describe('seeds', () => {
+  it('keeps a 64-bit seed as text and turns an old integer seed into text', () => {
+    const big = WorldManifestSchema.parse({ folder: 'worlds/x', seed: '8363883376303312479' })
+    expect(big.seed).toBe('8363883376303312479')
+    expect(WorldManifestSchema.parse({ folder: 'worlds/x', seed: -42 }).seed).toBe('-42')
+  })
+
+  it('accepts exactly the signed 64-bit range', () => {
+    expect(isValidSeed('9223372036854775807')).toBe(true)
+    expect(isValidSeed('-9223372036854775808')).toBe(true)
+    expect(isValidSeed('9223372036854775808')).toBe(false)
+    expect(isValidSeed('1.5')).toBe(false)
+    expect(isValidSeed('')).toBe(false)
+    expect(() => WorldManifestSchema.parse({ folder: 'worlds/x', seed: '99999999999999999999' })).toThrow()
+  })
+
+  it('has no tags or stats unless given', () => {
+    const manifest = WorldManifestSchema.parse({
+      folder: 'worlds/x',
+      tags: ['pool:good'],
+      stats: { village: 80 },
+    })
+    expect(manifest.tags).toEqual(['pool:good'])
+    expect(manifest.stats).toEqual({ village: 80 })
+    expect(WorldManifestSchema.parse({ folder: 'worlds/x' }).tags).toEqual([])
+    expect(() => WorldManifestSchema.parse({ folder: 'worlds/x', tags: ['Bad Tag'] })).toThrow()
   })
 })
 

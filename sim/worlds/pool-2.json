@@ -1,0 +1,113 @@
+{
+  "folder": "worlds/pool-2",
+  "seed": "-5321749643246355024",
+  "tags": ["pool:good"],
+  "stats": {
+    "stronghold": 1852,
+    "village": 58,
+    "ruined-portal": 51,
+    "fortress": 182,
+    "bastion": 200,
+    "forest": 41
+  },
+  "mcVersion": "1.21.4",
+  "generatedAt": "2026-12-08T13:17:01.681Z",
+  "places": {
+    "stronghold": {
+      "x": 1760,
+      "z": 576,
+      "dimension": "overworld"
+    },
+    "village": {
+      "x": 32,
+      "z": 48,
+      "dimension": "overworld"
+    },
+    "ruined-portal": {
+      "x": 48,
+      "z": 16,
+      "dimension": "overworld"
+    },
+    "fortress": {
+      "x": -112,
+      "z": -144,
+      "dimension": "the_nether"
+    },
+    "bastion": {
+      "x": 176,
+      "z": 96,
+      "dimension": "the_nether"
+    },
+    "spawn": {
+      "x": 0,
+      "z": 0,
+      "dimension": "overworld"
+    },
+    "camp": {
+      "x": 0,
+      "z": 0,
+      "dimension": "overworld"
+    },
+    "forest": {
+      "x": 16,
+      "z": 38,
+      "dimension": "overworld"
+    },
+    "nether-entry": {
+      "x": 8,
+      "z": -8,
+      "y": 83,
+      "dimension": "the_nether"
+    },
+    "end-arrival": {
+      "x": 100,
+      "z": 0,
+      "y": 49,
+      "dimension": "the_end"
+    }
+  },
+  "pregen": [
+    {
+      "x": 1760,
+      "z": 576,
+      "radiusChunks": 4,
+      "dimension": "overworld"
+    },
+    {
+      "x": -112,
+      "z": -144,
+      "radiusChunks": 4,
+      "dimension": "the_nether"
+    },
+    {
+      "x": 176,
+      "z": 96,
+      "radiusChunks": 4,
+      "dimension": "the_nether"
+    },
+    {
+      "x": 32,
+      "z": 48,
+      "radiusChunks": 4,
+      "dimension": "overworld"
+    },
+    {
+      "x": 0,
+      "z": 0,
+      "radiusChunks": 4,
+      "dimension": "overworld"
+    },
+    {
+      "x": 16,
+      "z": 38,
+      "radiusChunks": 4,
+      "dimension": "overworld"
+    },
+    {
+      "x": 8,
+      "z": -8,
+      "radiusChunks": 4,
+      "dimension": "the_nether"
+    }
+  ]
+}

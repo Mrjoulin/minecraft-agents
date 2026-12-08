@@ -1,12 +1,31 @@
 {
   "folder": "worlds/seed-42",
-  "seed": 42,
+  "seed": "42",
+  "tags": ["pool:control"],
+  "stats": {
+    "stronghold": 1906,
+    "village": 752,
+    "ruined-portal": 324,
+    "fortress": 206,
+    "bastion": 822,
+    "forest": 46
+  },
   "mcVersion": "1.21.4",
-  "generatedAt": "2026-12-06T19:20:19.455Z",
+  "generatedAt": "2026-12-08T13:20:48.640Z",
   "places": {
     "stronghold": {
       "x": 1712,
       "z": 768,
+      "dimension": "overworld"
+    },
+    "village": {
+      "x": 656,
+      "z": -304,
+      "dimension": "overworld"
+    },
+    "ruined-portal": {
+      "x": -304,
+      "z": 176,
       "dimension": "overworld"
     },
     "fortress": {
@@ -19,10 +38,27 @@
       "z": 752,
       "dimension": "the_nether"
     },
-    "village": {
-      "x": 656,
-      "z": -304,
+    "spawn": {
+      "x": -32,
+      "z": 0,
       "dimension": "overworld"
+    },
+    "forest": {
+      "x": -46,
+      "z": -44,
+      "dimension": "overworld"
+    },
+    "nether-entry": {
+      "x": -20,
+      "z": 52,
+      "y": 43,
+      "dimension": "the_nether"
+    },
+    "end-arrival": {
+      "x": 100,
+      "z": 0,
+      "y": 49,
+      "dimension": "the_end"
     }
   },
   "pregen": [
@@ -49,6 +85,18 @@
       "z": -304,
       "radiusChunks": 4,
       "dimension": "overworld"
+    },
+    {
+      "x": -46,
+      "z": -44,
+      "radiusChunks": 4,
+      "dimension": "overworld"
+    },
+    {
+      "x": -20,
+      "z": 52,
+      "radiusChunks": 4,
+      "dimension": "the_nether"
     }
   ]
 }
