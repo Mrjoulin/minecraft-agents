@@ -43,7 +43,7 @@ async function askOnce(deps: AskDeps, situation: WorkerMindSituation): Promise<W
     return await deps.llm.askJson({
       agent: deps.agent,
       system: deps.system,
-      user: workerMindPrompt(situation),
+      user: workerMindPrompt(situation, deps.skills.places()),
       parse: (raw) => {
         rejected = []
         const reply = WorkerMindReplySchema.parse(raw)

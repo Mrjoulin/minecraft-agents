@@ -1,5 +1,5 @@
-// return_to: walk back to a known place or an explicit position. Place names come from the run's
-// world wiring; when no place table is injected, only explicit coordinates work.
+// return_to: walk back to a place the body knows by name (its place table, see ../../places/) or to an
+// explicit position. Without a place table only coordinates work.
 import { failed, succeeded, type KnownNames, type SkillResult } from '../../../contracts/index.js'
 import type { BodyContext } from '../../context.js'
 import type { Position } from '../../../runtime/index.js'
@@ -12,11 +12,6 @@ interface PlaceRef {
   readonly dimension?: string
 }
 
-/** Optional place table the run wiring can attach to the body context. */
-type PlacesContext = BodyContext & {
-  readonly places?: Readonly<Record<string, PlaceRef>>
-}
-
 export type ReturnToArgs =
   | { readonly place: string }
   | { readonly x: number; readonly y: number; readonly z: number; readonly dimension?: string }
@@ -26,14 +21,12 @@ function isPlaceArgs(args: ReturnToArgs): args is { readonly place: string } {
 }
 
 function knownPlace(ctx: BodyContext, name: string): PlaceRef | null {
-  // The place table is optional until the runner wiring injects it.
-  const places = (ctx as PlacesContext).places
-  return places?.[name] ?? null
+  return ctx.places?.resolve(name) ?? null
 }
 
-/** The place names this body can resolve (the table the run wiring injected, if any). */
+/** The place names this body can resolve (its place table, if the wiring gave it one). */
 export function placeNamesOf(ctx: BodyContext): readonly string[] {
-  return Object.keys((ctx as PlacesContext).places ?? {})
+  return ctx.places?.names() ?? []
 }
 
 /**

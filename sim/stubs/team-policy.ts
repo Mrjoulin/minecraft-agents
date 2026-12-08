@@ -1,6 +1,6 @@
 // Scripted replies for team runs with `--llm stub` (task #118): lets the whole team pipeline — commander,
 // mission bus, worker minds, persona hooks, memory — run on a real server without a model. It is a test
-// fixture, deliberately trivial (everyone gathers logs), never an agent policy and never used live.
+// fixture, deliberately trivial (everyone gathers logs, then walks back to a chest and to where it joined if its prompt lists them), never an agent policy and never used live.
 import type { CompletionRequest, StubPolicy } from '../../src/llm/index.js'
 
 const LOGS_EACH = 4
@@ -47,6 +47,20 @@ function commanderReply(user: string) {
   return { thought: 'Stub review.', beliefs: {}, decisions: [], watch: null }
 }
 
+/** Place names the worker's prompt lists ("- chest-1: chest at ..."), in the order listed. */
+function placesListed(user: string): readonly string[] {
+  return [...user.matchAll(/^- ([a-z][a-z0-9_-]*): \S+ at -?\d+ -?\d+ -?\d+ \(/gm)].map((m) => m[1] ?? '')
+}
+
+/** After the logs, walk back to the first chest the worker lists and then to where it joined (when listed). */
+function returnSteps(user: string) {
+  const places = placesListed(user)
+  const wanted = [places.find((p) => p.startsWith('chest-')), places.find((p) => p === 'spawn')]
+  return wanted.flatMap((place) =>
+    place ? [{ do: `walk back to ${place}`, skill: 'return_to', args: { place } }] : [],
+  )
+}
+
 function workerReply(user: string) {
   if (user.includes('new mission')) {
     return {
@@ -55,7 +69,7 @@ function workerReply(user: string) {
       answer: 'accept',
       reason: null,
       lookups: [],
-      steps: [{ do: 'gather logs', skill: 'collect_logs', args: { count: LOGS_EACH } }],
+      steps: [{ do: 'gather logs', skill: 'collect_logs', args: { count: LOGS_EACH } }, ...returnSteps(user)],
     }
   }
   return {

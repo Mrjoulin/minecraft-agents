@@ -1,6 +1,6 @@
 // What an agent mind gets from SimBody: skills to call and a look at its own surroundings. It never
 // holds the ground-truth state or the Game Master's measurements (rule 3 and 4 in AGENTS.md).
-import { failed, type SkillCheck, type SkillResult } from '../../src/contracts/index.js'
+import { failed, type PlaceInfo, type SkillCheck, type SkillResult } from '../../src/contracts/index.js'
 import type { Position } from '../../src/runtime/index.js'
 import { entitiesAt, type SimEntity } from './entities.js'
 import type { SimCtx } from './kit.js'
@@ -35,6 +35,8 @@ export interface SimBodyHandle {
   check(skill: string, args: unknown): SkillCheck
   estimate(skill: string, args: unknown): { readonly seconds: number } | null
   look(): Look
+  /** The places the team knows (SimBody discovers them during play), in the shape the real body reports. */
+  places(): readonly PlaceInfo[]
 }
 
 export function lookAt(state: SimState, agent: string): Look {
@@ -62,6 +64,15 @@ export function lookAt(state: SimState, agent: string): Look {
   }
 }
 
+function knownPlaceInfos(state: SimState): readonly PlaceInfo[] {
+  return state.discovered.flatMap((name) => {
+    const place = state.places[name]
+    if (!place) return []
+    const { x, y, z } = placePosition(place)
+    return [{ name, kind: 'place', x, y, z, dimension: place.dimension }]
+  })
+}
+
 export interface BodyDeps {
   readonly ctx: SimCtx
   readonly skills: ReadonlyMap<string, CallableSkill>
@@ -85,5 +96,6 @@ export function createBodyHandle({ ctx, skills }: BodyDeps): SimBodyHandle {
     },
     estimate: (skill: string, args: unknown) => skills.get(skill)?.estimate(ctx, args) ?? null,
     look: () => lookAt(ctx.sim.state(), ctx.agent),
+    places: () => knownPlaceInfos(ctx.sim.state()),
   })
 }
