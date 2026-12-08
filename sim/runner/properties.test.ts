@@ -46,3 +46,15 @@ describe('run ids', () => {
     expect(makeRunId('craft-planks', at, 'ab12xyz')).toBe('craft-planks-20261206-183005-ab12')
   })
 })
+
+describe('runOverrides for a demo run', () => {
+  it('uses the public host and view distance when given', () => {
+    const base = { gamePort: 1, rconPort: 2, rconPassword: 'p' }
+    const demo = runOverrides({ ...base, serverIp: '10.0.0.2', viewDistance: 10 })
+    expect(demo['server-ip']).toBe('10.0.0.2')
+    expect(demo['view-distance']).toBe(10)
+    const plain = runOverrides({ ...base, serverIp: null, viewDistance: null })
+    expect(plain['server-ip']).toBe('127.0.0.1')
+    expect(plain['view-distance']).toBe(6)
+  })
+})

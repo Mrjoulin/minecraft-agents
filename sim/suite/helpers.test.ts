@@ -52,7 +52,7 @@ describe('setup helpers', () => {
   it('state difficulty, game mode and rules explicitly', () => {
     const commands = worldRules({ mobs: false, daylightCycle: false, time: 'midnight' })
     expect(commands).toContain('difficulty normal')
-    expect(commands).toContain('gamemode survival @a')
+    expect(commands).toContain('gamemode survival @a[gamemode=!spectator]')
     expect(commands).toContain('gamerule doMobSpawning false')
     expect(commands).toContain('time set 18000')
   })

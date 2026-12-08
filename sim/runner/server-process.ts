@@ -7,7 +7,7 @@ import { errorMessage, systemClock, withTimeout } from '../../src/runtime/index.
 import { checkServerJar } from './server-spec.js'
 import type { LogWait, ServerHandle, ServerStart, ServerStartOptions, StopResult } from './types.js'
 
-const HOST = '127.0.0.1'
+const DEFAULT_HOST = '127.0.0.1'
 const HEAP = '-Xmx2G'
 const READY_LINE = /Done \(/
 const BIND_FAILURE = /Failed to bind|FAILED TO BIND|Address already in use/i
@@ -127,7 +127,12 @@ export async function startServerProcess(options: ServerStartOptions): Promise<S
   }
   const startMs = systemClock.now() - spawnedAt
   const rcon = createRconConsole(
-    () => connectRcon({ host: HOST, port: options.ports.rcon, password: options.rconPassword }),
+    () =>
+      connectRcon({
+        host: options.host ?? DEFAULT_HOST,
+        port: options.ports.rcon,
+        password: options.rconPassword,
+      }),
     () => undefined, // only `query` is used, which reports its own failures
   )
   try {

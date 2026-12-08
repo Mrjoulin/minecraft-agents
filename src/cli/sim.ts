@@ -67,6 +67,7 @@ const report = await runScenario(
     server,
     ...(args.llm ? { llm: args.llm } : {}),
     ...(args.cassette ? { cassette: path.resolve(args.cassette) } : {}),
+    ...(args.demo ? { demo: args.demo } : {}),
     keepServer: args.keepServer,
     checkpointAtEnd: args.checkpointAtEnd,
     signal: abort.signal,

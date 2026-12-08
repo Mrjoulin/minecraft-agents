@@ -24,7 +24,7 @@ function toRunAgent(name: string, handle: BotBody): RunAgent {
 
 /** Connects every name in turn and waits for each to spawn; on any failure quits the ones already in. */
 export async function connectBotAgents(options: ConnectOptions): Promise<AgentsConnect> {
-  const server = { host: '127.0.0.1', port: options.port, version: options.mcVersion }
+  const server = { host: options.host ?? '127.0.0.1', port: options.port, version: options.mcVersion }
   const agents: RunAgent[] = []
   for (const name of options.names) {
     if (options.signal.aborted) break
