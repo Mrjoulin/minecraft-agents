@@ -134,6 +134,12 @@ export interface MindCore {
   /** When the worker was last blocked (clock ms), and how many ways around it has asked for. */
   blockedAskedAt: number
   blockedAsks: number
+  /** Where the mission's reportee was last seen in person: the worker's own position at hand-over (#191). */
+  lastSeenReportTo: Position | null
+  /** The block report was not heard in person: go back and report it when no way around is found (#191). */
+  returnNeeded: boolean
+  /** A walk back to the reportee is running; on arrival the blocked status is spoken in person (#191). */
+  returnWalking: boolean
 }
 
 /** A mind for the agent runtime that also hears words addressed to it (see `wakeOnSpeech`). */
