@@ -89,9 +89,24 @@ no measured runs yet.
 | Commander thrashes                | Anti-thrash window + critical-trigger bypass in A4; revision limits are an ablation axis              |
 | Long runs die on one failure      | L2 chains from checkpoints; report per-milestone rates, not just full success                         |
 
-## 6. Next steps
+## 6. Related work
+
+AIRI's MAESTRO (AI Journey 2026; used in Sber's AIFA) is an open ecosystem that builds,
+verifies and improves agents from a stated goal: it plans and executes the work, keeps
+versions of the agent, tests and selects the best, stores successful and failed solutions
+in an "ideas lake", and describes an agent's work as a graph of inspectable steps. Our
+pipeline is a small, adversarial version of the same loop: E3's chains are the graph of
+inspectable stages, E4 is the generate → verify → select step over named variants, and the
+plan store with its revisions (K3, A4) is the versioning half. What we lack is MAESTRO's
+ideas lake — the proposed cross-run memory of tried strategies
+([#162](https://github.com/Mrjoulin/minecraft-agents/issues/162)) closes that gap, with one
+hard difference: every lesson must come from measured behaviour of past runs, never from
+human-written strategy (§1).
+
+## 7. Next steps
 
 1. Land the checkpoint-based stage player (P5/E1) into `sim/chains/` — the first honest L2 numbers.
 2. Wire the real per-condition run executor (P6/P8) into `sim/experiments/` — the first ablation table.
 3. Record the demo video per [demo-script.md](demo-script.md) from the best chain run.
 4. Fill this report from the generated tables only.
+5. Decide on the ideas-lake proposal ([#162](https://github.com/Mrjoulin/minecraft-agents/issues/162)).
