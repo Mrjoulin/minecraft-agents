@@ -12,6 +12,8 @@ import type { MissionBus } from '../../src/coordination/index.js'
 import { createFacts } from '../../src/knowledge/index.js'
 import type { LlmClient } from '../../src/llm/index.js'
 import { offset, type Clock, type Position } from '../../src/runtime/index.js'
+import { briefingLines } from './briefings.js'
+import type { TeamSetupOverrides } from '../variants.js'
 import { personaTruthLines } from './variant-setup.js'
 
 /** Wall-clock allowance per game minute of the scenario's timeout, for the commander's own loop. */
@@ -43,6 +45,8 @@ export interface CommanderDeps {
   }>
   /** Set by the `personas: 'oracle'` variant: the workers' hidden traits and motives as given facts. */
   readonly personaTruth?: ReadonlyMap<string, Persona | null>
+  /** Set by a `commanderBriefing` variant (#172): route knowledge handed as given facts. */
+  readonly commanderBriefing?: TeamSetupOverrides['commanderBriefing']
 }
 
 /** A camp around where the commander stands: the chest and table where the M0 fixtures put them. */
@@ -71,6 +75,7 @@ function planningCommander(deps: CommanderDeps, handle: BotBody): CommanderPart 
         clock: deps.clock,
         limits: deps.limits,
         evidence: () => [
+          ...briefingLines(deps.commanderBriefing),
           ...(deps.personaTruth ? personaTruthLines(deps.personaTruth) : []),
           ...deps.tracker.evidenceLines(deps.clock.now()),
         ],

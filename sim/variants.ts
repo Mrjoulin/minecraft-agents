@@ -17,6 +17,8 @@ export interface TeamSetupOverrides {
   readonly workers?: number
   /** Strategy-revision limits: the anti-thrash window and stall watchdog settings. */
   readonly revisionLimits?: 'default' | 'loose' | 'off'
+  /** Route knowledge a briefing variant hands the commander (#172); the baseline is told nothing. */
+  readonly commanderBriefing?: 'none' | 'speedrun-route'
 }
 
 export interface Variant {
@@ -66,6 +68,11 @@ export const VARIANTS: Readonly<Record<string, Variant>> = Object.freeze({
   'revision-limits-off': Object.freeze({
     description: 'No anti-thrash window and no stall watchdog.',
     overrides: Object.freeze({ revisionLimits: 'off' as const }),
+  }),
+  'speedrun-briefing': Object.freeze({
+    description:
+      'The commander is handed the speedrun route briefing; following it is measured, not forced (#172).',
+    overrides: Object.freeze({ commanderBriefing: 'speedrun-route' as const }),
   }),
 })
 
