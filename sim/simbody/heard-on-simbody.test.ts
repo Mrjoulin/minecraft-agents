@@ -104,7 +104,9 @@ function blockedTeam(replies: readonly Reply[]) {
     inventory: () => body.look().inventory,
     record,
     clock: world.clock,
-    options: { maxReplans: 1 },
+    // This test is about A2 (#128): hearsay re-planning and unheard-report back-off. The A1 ask for a
+    // way around a block is exercised by its own test, so it is pushed far beyond the run window here.
+    options: { maxReplans: 1, blockedReplanMs: 3_600_000, blockedReplanMaxMs: 3_600_000 },
   })
   const runtime = createAgentRuntime({
     agent: WORKER,

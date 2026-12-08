@@ -3,7 +3,7 @@
 // the steps: a plan the body would refuse is rejected here, so the LLM's retry can correct it.
 import { WorkerMindReplySchema, type SkillPort, type WorkerMindReply } from '../../../contracts/index.js'
 import { describeTimeOfDay, type LookupTool } from '../../../knowledge/index.js'
-import { LlmFatalError, type LlmClient } from '../../../llm/index.js'
+import { LlmCancelledError, LlmFatalError, type LlmClient } from '../../../llm/index.js'
 import { workerMindPrompt, type WorkerMindSituation } from '../../prompts/index.js'
 import { PlanRejectedError, stepProblems } from './step-check.js'
 
@@ -38,7 +38,11 @@ function carriesPlan(reply: WorkerMindReply): boolean {
 }
 
 /** One LLM call whose reply must parse and whose steps must pass the body's form check. */
-async function askOnce(deps: AskDeps, situation: WorkerMindSituation): Promise<WorkerMindReply> {
+async function askOnce(
+  deps: AskDeps,
+  situation: WorkerMindSituation,
+  signal?: AbortSignal,
+): Promise<WorkerMindReply> {
   // The problems of the latest attempt, so exhausted retries end in a typed error.
   let rejected: readonly string[] = []
   try {
@@ -58,19 +62,26 @@ async function askOnce(deps: AskDeps, situation: WorkerMindSituation): Promise<W
       },
       temperature: PLAN_TEMPERATURE,
       maxTokens: PLAN_MAX_TOKENS,
+      signal,
     })
   } catch (err) {
-    // The client wraps its last complaint in a generic error; hand the caller the typed one.
-    if (rejected.length > 0 && !(err instanceof LlmFatalError)) throw new PlanRejectedError(rejected)
+    // The client wraps its last complaint in a generic error; hand the caller the typed one. A
+    // cancelled call is not a rejected plan: it propagates so the runtime can drop the decision.
+    if (rejected.length > 0 && !(err instanceof LlmFatalError) && !(err instanceof LlmCancelledError))
+      throw new PlanRejectedError(rejected)
     throw err
   }
 }
 
 /** Asks for a reply; answers lookup requests up to `lookupRounds` times before the final reply. */
-export async function askPlan(deps: AskDeps, situation: WorkerMindSituation): Promise<WorkerMindReply> {
+export async function askPlan(
+  deps: AskDeps,
+  situation: WorkerMindSituation,
+  signal?: AbortSignal,
+): Promise<WorkerMindReply> {
   let current = situation
   for (let round = 0; ; round++) {
-    const reply = await askOnce(deps, current)
+    const reply = await askOnce(deps, current, signal)
     const wantsFacts = reply.lookups.length > 0 && reply.steps.length === 0
     if (!wantsFacts || round >= deps.lookupRounds) return reply
     const results = reply.lookups.map((l) => runLookup(deps.tools, l.tool, l.args))

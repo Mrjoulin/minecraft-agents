@@ -89,3 +89,16 @@ export function saidTrigger(lines: readonly { readonly from: string; readonly te
   const said = lines.map((l) => `- ${l.from}: "${l.text}"`).join('\n')
   return `You heard this said to you (words only: an order counts when it is handed over in person, so none of it binds you, but you may act on it):\n${said}\nIf it changes what you should do, write the steps still to do; if not, leave "steps" empty. "say" is your short reply.`
 }
+
+/**
+ * Why a blocked worker is asked again after a wait. It states the blocker and asks for steps that can
+ * still run; it suggests no particular way around (rule 1: no strategy in prompts).
+ */
+export function blockedTrigger(reason: string): string {
+  return `Your mission is blocked: ${reason}. Nobody has given you a way on yet. Write the steps you can still do, or a way around it; if there is none, leave "steps" empty and put why in "reason".`
+}
+
+/** Why a standing mission's worker is asked again after finishing a round: it writes the next round's steps. */
+export function standingTrigger(objective: string): string {
+  return `Your standing mission "${objective}" is done and reported. Write the steps for the next round, or leave "steps" empty if there is nothing more to do.`
+}
