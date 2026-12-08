@@ -114,7 +114,7 @@ function blockedTeam(replies: readonly Reply[]) {
     skills,
     clock: world.clock,
     record,
-    say: (text, to) => speech.say(WORKER, text, { to }),
+    say: (text, to) => speech.say(WORKER, text, { to }).heardBy.length > 0,
     options: WORKER_RUNTIME_OPTIONS,
   })
   const listen = wakeOnSpeech(WORKER, mind, runtime)

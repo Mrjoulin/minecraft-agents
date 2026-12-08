@@ -78,9 +78,12 @@ function applyDecision(core: Core, decision: Decision): void {
       core.state = next ?? { ...core.state, alert: `queue full, dropped ${decision.skill}` }
       return
     }
-    case 'say':
-      core.deps.say?.(decision.text, decision.to ?? null)
+    case 'say': {
+      // Delivery is recorded so the mind can tell an unheard ask from a heard-and-ignored one (#186).
+      const heard = core.deps.say?.(decision.text, decision.to ?? null) ?? false
+      core.state = { ...core.state, lastSaid: { heard, at: now } }
       return
+    }
     case 'wait':
       // At least 1 ms past now: with a mind that answers instantly, a `waitUntil` equal to now
       // (a zero or sub-resolution `ms`) would make the loop decide again as a pure microtask chain,

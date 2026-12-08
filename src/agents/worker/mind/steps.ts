@@ -280,11 +280,14 @@ function startStep(core: MindCore): Decision | null {
 
 /**
  * A worker with no mission asks for one: a throttled spoken ask (no LLM call — this is coordination,
- * not strategy). The wait doubles after each ask, up to `askWorkMaxMs`.
+ * not strategy). The wait doubles after each ask, up to `askWorkMaxMs` — but only when the ask was
+ * heard (#186): an ask nobody heard retries at the base delay instead of going silent for minutes.
  */
 function askForWork(core: MindCore): Decision {
   const { deps, options } = core
-  const delay = retryDelay(core.asksForWork + 1, options.askWorkMs, options.askWorkMaxMs)
+  // Delivery unknown (nothing spoken yet, or a newer line than the ask) counts as heard.
+  const heard = core.lastSaid == null || core.lastSaid.at < core.askedForWorkAt || core.lastSaid.heard
+  const delay = retryDelay(heard ? core.asksForWork + 1 : 1, options.askWorkMs, options.askWorkMaxMs)
   const due = deps.clock.now() - core.askedForWorkAt
   // At least a whole millisecond: a fraction below the clock's resolution would make `waitUntil`
   // equal to now, and the runtime would decide again without the clock ever moving.
