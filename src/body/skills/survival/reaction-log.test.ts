@@ -6,13 +6,14 @@ describe('reaction log', () => {
     expect(createReactionLog().blocked(0)).toEqual({ fight: false, flee: false, swim: false })
   })
 
-  it('keeps a failed swim off the water without touching the mob reactions', () => {
+  it('never parks the swim: waiting underwater is dying', () => {
     const log = createReactionLog()
     log.note('swim', 'TIMEOUT', 1_000)
-    expect(log.blocked(1_001)).toEqual({ fight: false, flee: false, swim: true })
-    expect(log.blocked(1_000 + FAIL_BACKOFF_MS).swim).toBe(false)
-    log.note('swim', null, 3_500)
-    expect(log.blocked(3_501).swim).toBe(false)
+    expect(log.blocked(1_001)).toEqual({ fight: false, flee: false, swim: false })
+    log.note('swim', 'CANCELLED', FAIL_BACKOFF_MS)
+    expect(log.blocked(FAIL_BACKOFF_MS + 1).swim).toBe(false)
+    log.note('swim', null, 2 * FAIL_BACKOFF_MS)
+    expect(log.blocked(2 * FAIL_BACKOFF_MS + 1).swim).toBe(false)
   })
 
   it('keeps a failed reaction off the table for the back-off, and only that kind', () => {

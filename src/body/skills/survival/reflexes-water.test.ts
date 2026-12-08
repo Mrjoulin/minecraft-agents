@@ -3,7 +3,6 @@ import { Vec3 } from 'vec3'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { failed, succeeded } from '../../../contracts/index.js'
 import type { BodyContext } from '../../context.js'
-import { FAIL_BACKOFF_MS } from './reaction-log.js'
 import { attachSurvivalReflexes, type ReflexOptions, type SurvivalScheduler } from './reflexes.js'
 
 vi.mock('./eat.js', () => ({ isMealAvailable: vi.fn().mockReturnValue(false) }))
@@ -144,19 +143,18 @@ describe('water reflexes', () => {
     }
   })
 
-  it('backs off after a failed swim instead of retrying at once', async () => {
+  it('retries a failed swim at once while the bot is still underwater', async () => {
     const f = fixture({ runSteps: true })
-    f.execute.mockResolvedValue(failed('TIMEOUT', 'No dry footing reached within the swim budget', 0))
+    f.execute.mockResolvedValue(failed('TIMEOUT', 'No dry footing reached within the remaining air', 0))
     const skills = () => f.execute.mock.calls.map(([action]) => action.skill)
+    const settle = () => new Promise<void>((resolve) => setImmediate(resolve))
     try {
       f.tick()
-      await new Promise<void>((resolve) => setImmediate(resolve))
+      await settle()
+      // Only the danger chain's own 300 ms pacing passes; the 2.5 s failed-reaction pause never applies.
+      f.advance(300)
       f.tick()
-      await new Promise<void>((resolve) => setImmediate(resolve))
-      expect(skills()).toEqual(['swim_out'])
-      f.advance(FAIL_BACKOFF_MS + 1)
-      f.tick()
-      await new Promise<void>((resolve) => setImmediate(resolve))
+      await settle()
       expect(skills()).toEqual(['swim_out', 'swim_out'])
     } finally {
       await f.close()
