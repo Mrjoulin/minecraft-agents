@@ -26,7 +26,12 @@ export interface MissionPort {
     to: string,
     response: { mission: string; answer: 'accept' | 'negotiate' | 'refuse'; reason: string | null },
   ): SendResult
-  report(from: string, to: string, report: StatusReport, options?: { alarm?: boolean }): SendResult
+  report(
+    from: string,
+    to: string,
+    report: StatusReport,
+    options?: { alarm?: boolean; volume?: 'whisper' | 'talk' | 'shout' },
+  ): SendResult
 }
 
 /** The worker's own memory (K4), seen as prompt lines and notes. */

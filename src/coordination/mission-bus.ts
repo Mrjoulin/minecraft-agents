@@ -179,13 +179,13 @@ export function createMissionBus(deps: MissionBusDeps): MissionBus {
       send({ from, to, payload: { type: 'mission', packet }, inPerson: true, ...talk(options) }),
     answer: (from, to, response, options = {}) =>
       send({ from, to, payload: { type: 'answer', response }, inPerson: true, ...talk(options) }),
-    report: (from, to, report, { alarm = false, text } = {}) =>
+    report: (from, to, report, { alarm = false, text, volume } = {}) =>
       send({
         from,
         to,
         payload: { type: 'report', report, alarm },
         inPerson: false,
-        volume: alarm ? 'shout' : 'talk',
+        volume: volume ?? (alarm ? 'shout' : 'talk'),
         text,
       }),
     announce: createAnnouncer(deps, inboxes),

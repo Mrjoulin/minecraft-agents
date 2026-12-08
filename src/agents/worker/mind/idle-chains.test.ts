@@ -13,7 +13,7 @@ import { position } from '../../../runtime/index.js'
 import type { AgentView } from '../../runtime/index.js'
 import { markStep, startMission, withStatus, type MissionState } from './mission-state.js'
 import { PlanRejectedError } from './step-check.js'
-import { absorb, next, takeNextMission } from './steps.js'
+import { absorb, flushReport, next, takeNextMission } from './steps.js'
 import {
   DEFAULT_WORKER_MIND_OPTIONS,
   type MindCore,
@@ -312,5 +312,38 @@ describe('a blocked worker with an unheard block goes back and reports (A3, #191
     const decision = await next(core)
     expect(decision).toMatchObject({ kind: 'act', skill: 'mine_coal' })
     expect(core.errand).toBe(null)
+  })
+})
+
+describe('an unheard report is retried at shout volume (#198)', () => {
+  const blocking = (core: MindCore): void => {
+    core.mission = {
+      ...startMission(packet(false), [step('mine_iron')]),
+      replans: DEFAULT_WORKER_MIND_OPTIONS.maxReplans,
+    }
+    core.failure = { detail: 'no way', code: 'NO_PATH' }
+  }
+
+  it('speaks the first try at talk and its retry at shout', async () => {
+    const { core, now, report } = coreWith([])
+    blocking(core)
+    await next(core) // the block report: first try, nobody heard it
+    const first = report.mock.calls.at(-1)?.[3]
+    expect(first).toMatchObject({ alarm: false })
+    expect(first?.volume).toBeUndefined() // talk is the bus default
+    now.ms += DEFAULT_WORKER_MIND_OPTIONS.reportRetryMs + 1
+    flushReport(core)
+    expect(report.mock.calls.at(-1)?.[3]).toMatchObject({ alarm: false, volume: 'shout' })
+  })
+
+  it('keeps an alarm report an alarm, retries included', async () => {
+    const { core, now, report } = coreWith([])
+    blocking(core)
+    core.failure = { detail: 'danger', code: 'DANGER' }
+    await next(core)
+    expect(report.mock.calls.at(-1)?.[3]).toMatchObject({ alarm: true })
+    now.ms += DEFAULT_WORKER_MIND_OPTIONS.reportRetryMs + 1
+    flushReport(core)
+    expect(report.mock.calls.at(-1)?.[3]).toMatchObject({ alarm: true, volume: 'shout' })
   })
 })
