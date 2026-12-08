@@ -3,7 +3,15 @@
 import { median, wilsonInterval } from '../experiments/index.js'
 import type { Maybe, RunMetrics } from './types.js'
 
-export const GROUP_BYS = ['variant', 'scenario', 'variant+scenario'] as const
+export const GROUP_BYS = [
+  'variant',
+  'scenario',
+  'variant+scenario',
+  'world',
+  'variant+world',
+  'scenario+world',
+  'variant+scenario+world',
+] as const
 export type GroupBy = (typeof GROUP_BYS)[number]
 
 /** Ten runs per cell is the minimum for a rate to mean anything (docs/dragon/06 §6.7). */
@@ -60,10 +68,15 @@ function meanOf(values: readonly Maybe[]): Maybe {
   return have.length === 0 ? null : have.reduce((a, b) => a + b, 0) / have.length
 }
 
+/** The run's variant, scenario and world, in that order, for the parts `by` names (`variant+world`). */
 function groupKey(run: RunMetrics, by: GroupBy): string {
-  if (by === 'variant') return run.variant
-  if (by === 'scenario') return run.scenario
-  return `${run.variant} / ${run.scenario}`
+  const parts = by.split('+')
+  const picked = [
+    parts.includes('variant') ? run.variant : null,
+    parts.includes('scenario') ? run.scenario : null,
+    parts.includes('world') ? run.world : null,
+  ]
+  return picked.filter((part) => part !== null).join(' / ')
 }
 
 function milestoneCells(runs: readonly RunMetrics[]): readonly MilestoneCell[] {

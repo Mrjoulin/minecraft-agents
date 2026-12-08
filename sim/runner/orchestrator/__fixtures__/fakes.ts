@@ -30,6 +30,8 @@ function resultFor(options: RunOptions, status: RunStatus, reason: string, runId
     kind: 'skill',
     variant: options.variant ?? 'baseline',
     seed: options.seed ?? null,
+    world: options.world ?? 'local',
+    worldSeed: null,
     status,
     reason,
     startedAt: '2026-12-06T10:00:00.000Z',

@@ -5,6 +5,7 @@ import os from 'node:os'
 import type { ServerFlavour } from '../../../src/config/index.js'
 import { systemClock } from '../../../src/runtime/index.js'
 import { findVariant, variantNames } from '../../variants.js'
+import { listWorldEntries } from '../../worlds/index.js'
 import { loadScenario, listScenarioFiles } from '../scenario-loader.js'
 import { runScenario } from '../run-scenario.js'
 import { createDefaultServices } from '../services.js'
@@ -23,8 +24,9 @@ export interface DefaultOptions {
   readonly onJobChange?: BatchDeps['onJobChange']
 }
 
-/** What `prepareBatch` needs from this machine: scenarios, variants, free memory and CPUs. */
+/** What `prepareBatch` needs from this machine: scenarios, variants, worlds, free memory and CPUs. */
 export async function createPrepareEnv(paths: RunPaths, defaultFlavour: ServerFlavour): Promise<PrepareEnv> {
+  const worlds = await listWorldEntries(paths.worldsDir, paths.root)
   return {
     source: {
       load: (ref) => loadScenario(ref, paths.scenariosDir),
@@ -32,6 +34,7 @@ export async function createPrepareEnv(paths: RunPaths, defaultFlavour: ServerFl
     },
     findVariant,
     variantNames,
+    worlds: worlds.entries,
     freeMemoryBytes: await readFreeMemoryBytes(),
     cpus: os.availableParallelism(),
     defaultFlavour,

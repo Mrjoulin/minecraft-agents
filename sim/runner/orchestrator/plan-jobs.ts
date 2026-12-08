@@ -1,4 +1,4 @@
-// Turns the choices of a batch (scenarios, variants, seeds) into the list of jobs: every combination once.
+// Turns the choices of a batch (scenarios, variants, worlds, seeds) into the list of jobs: every combination once.
 import type { Variant } from '../../variants.js'
 import type { LoadedScenario } from '../types.js'
 
@@ -8,6 +8,12 @@ export interface JobSpec {
   readonly scenario: LoadedScenario
   readonly variant: string
   readonly seed: number | null
+  /** The world template the job starts in: the `--worlds` choice, else the scenario's own. */
+  readonly world: string
+  /** The `--worlds` choice that replaces the scenario's own world; null when the scenario keeps its own. */
+  readonly worldOverride: string | null
+  /** Minecraft seed of `world` as decimal text, when its manifest has one. */
+  readonly worldSeed: string | null
 }
 
 export type VariantLookup = (name: string) => Variant | null
@@ -33,16 +39,36 @@ export function seedList(count: number | null): readonly (number | null)[] {
   return count === null ? [null] : Array.from({ length: count }, (_, i) => i + 1)
 }
 
+/** Which worlds each scenario runs in (null: its own) and what seed a world has. */
+export interface WorldChoices {
+  readonly forScenario: (scenario: LoadedScenario) => readonly (string | null)[]
+  readonly seedOf: (worldId: string) => string | null
+}
+
+/** Every scenario in its own world, with no world seed known. */
+export const OWN_WORLDS: WorldChoices = Object.freeze({
+  forScenario: () => [null],
+  seedOf: () => null,
+})
+
 const ID_DIGITS = 3
 
-/** Scenario-major order, so one scenario's cells finish close together. */
+/** Scenario-major order, so one scenario's cells finish close together; worlds vary slower than seeds. */
 export function planJobs(
   scenarios: readonly LoadedScenario[],
   variants: readonly string[],
   seeds: readonly (number | null)[],
+  worlds: WorldChoices = OWN_WORLDS,
 ): readonly JobSpec[] {
   const cells = scenarios.flatMap((scenario) =>
-    variants.flatMap((variant) => seeds.map((seed) => ({ scenario, variant, seed }))),
+    variants.flatMap((variant) =>
+      worlds.forScenario(scenario).flatMap((worldOverride) =>
+        seeds.map((seed) => {
+          const world = worldOverride ?? scenario.scenario.world
+          return { scenario, variant, seed, world, worldOverride, worldSeed: worlds.seedOf(world) }
+        }),
+      ),
+    ),
   )
   return cells.map((cell, i) => ({ id: `job-${String(i + 1).padStart(ID_DIGITS, '0')}`, ...cell }))
 }

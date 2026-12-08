@@ -8,6 +8,7 @@ const VILLAGE = { x: -752, z: -768, dimension: 'overworld' } as const
 const INSIDE_VILLAGE = 70
 
 export default skillScenario({
+  fixedWorld: true,
   id: 'explore-to-village',
   phase: 'm1',
   skills: ['explore'],

@@ -19,6 +19,18 @@ type Ev = Record<string, unknown> & { t: number; kind: string }
 
 /** Writes a run folder; `status` null leaves out result.json (an unfinished run). */
 function writeRun(id: string, variant: string, status: 'passed' | 'failed' | null, events: Ev[]) {
+  writeRunIn({ id, variant, status, events, world: null })
+}
+
+interface RunSpec {
+  readonly id: string
+  readonly variant: string
+  readonly status: 'passed' | 'failed' | null
+  readonly events: Ev[]
+  readonly world: string | null
+}
+
+function writeRunIn({ id, variant, status, events, world }: RunSpec) {
   const runDir = path.join(dir, id)
   fs.mkdirSync(runDir)
   const start = {
@@ -29,6 +41,7 @@ function writeRun(id: string, variant: string, status: 'passed' | 'failed' | nul
     scenarioKind: 'task',
     variant,
     seed: null,
+    world,
   }
   fs.writeFileSync(
     path.join(runDir, 'events.jsonl'),
@@ -40,6 +53,8 @@ function writeRun(id: string, variant: string, status: 'passed' | 'failed' | nul
     scenario: 'iron',
     kind: 'task',
     variant,
+    world,
+    worldSeed: world === 'pool-1' ? '8363883376303312479' : null,
     status,
     reason: status,
     startedAt: '2026-12-07T10:00:00.000Z',
@@ -110,6 +125,36 @@ describe('cells and Wilson intervals', () => {
   })
 })
 
+function inWorld(id: string, variant: string, status: 'passed' | 'failed', world: string) {
+  writeRunIn({ id, variant, status, events: [], world })
+}
+
+describe('worlds', () => {
+  it('groups by world and by world combined with variant or scenario', async () => {
+    inWorld('a1', 'baseline', 'passed', 'pool-1')
+    inWorld('a2', 'baseline', 'failed', 'pool-1')
+    inWorld('b1', 'baseline', 'passed', 'pool-2')
+    inWorld('c1', 'async', 'passed', 'pool-2')
+    const byWorld = await buildReport([dir], 'world')
+    expect(byWorld.cells.map((c) => [c.key, c.runs, c.success])).toEqual([
+      ['pool-1', 2, 1],
+      ['pool-2', 2, 2],
+    ])
+    const both = await buildReport([dir], 'variant+world')
+    expect(both.cells.map((c) => c.key)).toEqual(['async / pool-2', 'baseline / pool-1', 'baseline / pool-2'])
+    const all = await buildReport([dir], 'variant+scenario+world')
+    expect(all.cells.map((c) => c.key)).toContain('baseline / iron / pool-1')
+    const scenarioWorld = await buildReport([dir], 'scenario+world')
+    expect(scenarioWorld.cells.map((c) => c.key)).toEqual(['iron / pool-1', 'iron / pool-2'])
+  })
+
+  it('files runs from before worlds were recorded under unknown', async () => {
+    writeRun('old', 'baseline', 'passed', [])
+    const report = await buildReport([dir], 'world')
+    expect(report.cells.map((c) => c.key)).toEqual(['unknown'])
+  })
+})
+
 describe('output and arguments', () => {
   it('prints aligned tables with dashes for missing metrics', async () => {
     writeRun('r1', 'baseline', 'passed', [])
@@ -129,6 +174,7 @@ describe('output and arguments', () => {
       json: true,
     })
     expect(parseReportArgs(['--by', 'colour', 'x'])).toMatchObject({ ok: false })
+    expect(parseReportArgs(['x', '--by', 'scenario+world'])).toMatchObject({ ok: true, by: 'scenario+world' })
     expect(parseReportArgs(['--fast', 'x'])).toMatchObject({ ok: false })
     expect(parseReportArgs([])).toMatchObject({ ok: false })
   })

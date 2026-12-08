@@ -32,6 +32,10 @@ const JobRecordSchema = z.object({
   scenario: z.string().min(1),
   variant: z.string().min(1),
   seed: z.number().int().nullable(),
+  /** World template the job started in (id from `sim/worlds/`); null in batches written before worlds were recorded. */
+  world: z.string().nullable().default(null),
+  /** Minecraft seed of that world as decimal text; null for hand-made worlds. */
+  worldSeed: z.string().nullable().default(null),
   status: z.enum(JOB_STATUSES),
   reason: z.string().nullable(),
   /** The run folder of the last attempt: `runs/<runId>/`. */
@@ -50,6 +54,8 @@ const BatchArgsSchema = z.object({
   tags: z.array(z.string()),
   variants: z.array(z.string()),
   seeds: z.number().int().nullable(),
+  /** The world templates the batch was asked to run in (`--worlds`, resolved to ids); empty: each scenario's own. */
+  worlds: z.array(z.string()).default([]),
   parallel: z.number().int().min(1),
   retries: z.number().int().min(0),
   /** Server the jobs ran on; batches written before the Paper profile were all vanilla. */

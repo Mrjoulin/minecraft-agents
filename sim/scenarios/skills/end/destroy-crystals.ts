@@ -53,7 +53,10 @@ type EndTarget = typeof CRYSTAL | typeof DRAGON
 export const loadEndArena = `execute in ${END} run forceload add -${ARENA_RADIUS} -${ARENA_RADIUS} ${ARENA_MAX} ${ARENA_MAX}`
 export const endMarkerReached: ScenarioPredicate = (view) => view.team.deaths === 0 && markerReached(view)
 
+// The bridging step expects a stretch of air west of the arrival platform, as in `local`; in generated worlds the
+// End island can reach the platform (pool-1: end stone at 97, 49, 0), so the scenario stays in its own world.
 export default skillScenario({
+  fixedWorld: true,
   id: 'destroy-crystals',
   phase: 'm8',
   skills: ['go_to', 'bridge', 'destroy_crystal', 'pillar_up', 'shoot'],

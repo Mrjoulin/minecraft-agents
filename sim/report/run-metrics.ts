@@ -19,9 +19,13 @@ function milestoneTimes(run: LoadedRun): readonly MilestoneTime[] {
   return [...first].map(([id, gameMs]) => ({ id, gameMin: gameMsToMin(gameMs) }))
 }
 
-function startOf(events: readonly RunEvent[]): { scenario: string; variant: string } {
+function startOf(events: readonly RunEvent[]): { scenario: string; variant: string; world: string } {
   const start = eventsOf(events, 'run.start')[0]
-  return { scenario: start?.scenario ?? UNKNOWN, variant: start?.variant ?? UNKNOWN }
+  return {
+    scenario: start?.scenario ?? UNKNOWN,
+    variant: start?.variant ?? UNKNOWN,
+    world: start?.world ?? UNKNOWN,
+  }
 }
 
 export function computeRunMetrics(run: LoadedRun): RunMetrics {
@@ -36,6 +40,7 @@ export function computeRunMetrics(run: LoadedRun): RunMetrics {
     runId: run.runId,
     scenario: result?.scenario ?? start.scenario,
     variant: result?.variant ?? start.variant,
+    world: result?.world ?? start.world,
     status: result?.status ?? UNKNOWN,
     success: result?.status === 'passed' && assists === 0,
     assisted: assists > 0,

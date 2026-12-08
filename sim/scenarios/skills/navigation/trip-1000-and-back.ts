@@ -18,6 +18,7 @@ const ARRIVED_WITHIN = 12
 const FALLBACK_Y = 64
 
 export default skillScenario({
+  fixedWorld: true,
   id: 'trip-1000-and-back',
   phase: 'm2',
   skills: ['go_to', 'return_to'],

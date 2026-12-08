@@ -112,7 +112,7 @@ old limit of four). Each `death` event carries the likely cause the body saw, su
 default: any death fails them.
 
 Kits (`sim/kits.ts`) are named inventories ("iron age", "nether fighter", "End team"). Places come
-from the world template manifest, which is generated once per seed with `/locate`.
+from the world template manifest, which is generated once per seed with `/locate` (see "The world pool" below).
 
 Two ways to start a scenario:
 
@@ -121,6 +121,34 @@ Two ways to start a scenario:
 - **Checkpoint start.** Restore a real end state of an earlier phase: world, inventories, chests,
   agent memories and mission queues. Needed for chained runs (L2) and for realistic tests of the
   commander, which depends on what happened before.
+
+### The world pool
+
+One hand-made world (`local`, the `world-backup` folder) is too narrow a base for results: a team that
+beats it may only have learned its terrain. `sim/worlds/` therefore also holds a **pool** of generated
+templates, and a batch can run across them (`--worlds pool:good`, table in
+[sim/worlds/README.md](../../sim/worlds/README.md)).
+
+- **What a pool world is.** A seed (Minecraft seeds are 64-bit, kept as decimal text) whose generated
+  world was **screened**: spawn on dry land, a village within 200 blocks of spawn, the stronghold within
+  2,000, a fortress and a bastion each within 350 Nether blocks of the Nether point under spawn
+  (`SCREEN_LIMITS` in `sim/worlds/screen-score.ts`). The first limits (1,500 and 300) passed 1 of 44 candidate
+  seeds and none of 240 random ones, so they were relaxed; 14 of 285 screened seeds pass the current ones. The
+  pool is `pool-1` to `pool-11`; the two older generated worlds, `seed-42` and `seed-777`, are unfiltered
+  **controls** (`pool:control`): they show whether a result depends on a good map.
+- **What every pool world records.** The start places of the milestone scenarios: `camp` (= `spawn`),
+  `forest` (a dry spot with trunks, found by a surface scan, never a bare biome point), `nether-entry`
+  (a standable floor in the Nether column under spawn / 8) and `end-arrival` (the obsidian platform,
+  placed by the builder because a fresh End has none until someone arrives), plus `stronghold`,
+  `village`, `fortress`, `bastion` and the distances from spawn.
+- **Fit check.** A scenario runs in a world only if the world has every place its agents start at and
+  the scenario is not tagged `world:fixed` (it hard-codes `local` coordinates); a batch with a combination
+  that does not fit is refused before any server starts.
+- **Reading results.** `result.json` and `batch.json` carry `world` and `worldSeed`; `npm run sim -- report
+<batch> --by world` (or `variant+world`) gives the success rate per world. A rate that varies much between
+  worlds says the result depends on the map; the control worlds say whether the pool is easier than a plain seed.
+- **Rule 1 of the experiment still holds.** The map is test setup: agents are never shown a seed, a
+  coordinate or the pool, and prompts never mention them.
 
 ### Capturing and restoring a checkpoint
 

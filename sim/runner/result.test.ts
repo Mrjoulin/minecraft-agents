@@ -13,6 +13,7 @@ const base: ResultInputs = {
   scenario: { id: 'craft-planks', kind: 'skill' },
   variant: 'baseline',
   seed: 7,
+  world: { id: 'local', seed: null },
   end: { status: 'passed', reason: 'success predicate' },
   startedAtMs: Date.UTC(2026, 11, 6, 18, 30, 5),
   endedAtMs: Date.UTC(2026, 11, 6, 18, 30, 15),

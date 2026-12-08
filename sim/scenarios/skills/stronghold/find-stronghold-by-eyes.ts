@@ -9,6 +9,7 @@ const TRUTH = { x: -1264, z: -1856 } as const
 const ALLOWED_ERROR_BLOCKS = 4
 
 export default skillScenario({
+  fixedWorld: true,
   id: 'find-stronghold-by-eyes',
   phase: 'm7',
   skills: ['throw_eye', 'return_to', 'triangulate'],

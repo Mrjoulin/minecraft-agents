@@ -60,6 +60,7 @@ const report = await runScenario(
     scenario: args.scenario,
     variant: args.variant,
     seed: args.seed,
+    world: args.world,
     ports: args.ports,
     paths,
     mcVersion: config.mc.version,

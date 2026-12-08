@@ -15,6 +15,7 @@ const ARRIVED_WITHIN = 6
 const FALLBACK_Y = 64
 
 export default skillScenario({
+  fixedWorld: true,
   id: 'go-to-80-blocks',
   phase: 'm1',
   skills: ['go_to'],

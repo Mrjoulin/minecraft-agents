@@ -15,7 +15,7 @@ import {
 } from './setup.js'
 import type { StepResult } from './setup.js'
 import { flavourProblem, serverSpecOf } from './server-spec.js'
-import type { ServerHandle } from './types.js'
+import type { ServerHandle, WorldRef } from './types.js'
 import { loadWorldManifest, templateFolder } from './world-manifest.js'
 
 const SETTLE_MIN_MS = 1_000
@@ -30,6 +30,8 @@ export interface StartResolution {
   readonly restoreDir: string | null
   readonly names: readonly string[]
   readonly plans: readonly StartPlan[] | null
+  /** The template the run starts in: the `--world` override or the scenario's own. */
+  readonly world: WorldRef
 }
 
 export type Resolved =
@@ -45,9 +47,11 @@ export async function resolveStart(ctx: RunContext): Promise<Resolved> {
     const loaded = await loadCheckpoint(paths.checkpointsDir, scenario.start.checkpoint)
     if (!loaded.ok) return loaded
     const names = Object.keys(loaded.checkpoint.inventories)
-    return { ok: true, worldSource: loaded.worldDir, restoreDir: loaded.dir, names, plans: null }
+    const world = { id: scenario.world, seed: null }
+    return { ok: true, worldSource: loaded.worldDir, restoreDir: loaded.dir, names, plans: null, world }
   }
-  const manifest = await loadWorldManifest(paths.worldsDir, scenario.world)
+  const worldId = ctx.options.world ?? scenario.world
+  const manifest = await loadWorldManifest(paths.worldsDir, worldId)
   if (!manifest.ok) return manifest
   const agents = syntheticAgents(scenario) ?? []
   const planned = planStarts(agents, manifest.manifest)
@@ -56,7 +60,9 @@ export async function resolveStart(ctx: RunContext): Promise<Resolved> {
     paths.root,
     templateFolder(manifest.manifest, serverSpecOf(ctx.options).flavour),
   )
-  return { ok: true, worldSource, restoreDir: null, names: agents.map((a) => a.name), plans: planned.plans }
+  const world = { id: worldId, seed: manifest.manifest.seed ?? null }
+  const names = agents.map((a) => a.name)
+  return { ok: true, worldSource, restoreDir: null, names, plans: planned.plans, world }
 }
 
 export type Booted =

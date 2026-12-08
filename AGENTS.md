@@ -163,18 +163,38 @@ world clone), `--flavour vanilla|paper`, `--checkpoint-at-end` (save `checkpoint
 npm run sim -- batch craft-planks --seeds 6 --parallel 6
 ```
 
-Runs scenarios × variants × seeds in parallel, each on its own server and ports (26000–26999). Pick
+Runs scenarios × variants × worlds × seeds in parallel, each on its own server and ports (26000–26999; `--port-range 27000-27099` moves them). Pick
 scenarios by id or path, `--suite smoke` (tag `suite:smoke`) or `--tag phase:m5`; `--variant a,b` (names from
 `sim/variants.ts`), `--seeds n` (1..n), `--parallel n` (default: one per 2.5 GB free memory, at most the CPU
-count), `--retries n` (server start-up failures only, default 1), `--flavour vanilla|paper`. Writes `runs/batch-<time>/batch.json`
+count), `--retries n` (server start-up failures only, default 1), `--flavour vanilla|paper`, `--worlds a,b|pool:good|pool:control`
+(run in these world templates instead of each scenario's own; see below). Writes `runs/batch-<time>/batch.json`
 (job list, run ids, statuses, server memory); Ctrl-C stops every job and server, a second Ctrl-C kills them.
 Exit code 0 only when every job passed.
+
+`--seeds` only labels repeat runs; it never changes the world. `--worlds` does: it takes world ids from
+`sim/worlds/` or a tag (`pool:good` = the screened pool, `pool:control` = the two unfiltered worlds
+`seed-42` and `seed-777`) and makes one job per world. A scenario runs in another world only if that world
+has every place its agents start at (`camp`, `forest`, `nether-entry`, `end-arrival`, ...) and it is not
+tagged `world:fixed` (scenarios that hard-code coordinates of `local`); otherwise the whole batch is refused
+with the reason for each combination, or with `--skip-unfit` those combinations are left out. A single run takes
+`npm run sim -- run <scenario> --world <id>`. `result.json` and `batch.json` record the world id and its
+Minecraft seed. Choosing the map is test setup only: agents never see seeds, coordinates or the pool.
+
+```bash
+npx tsx src/cli/worlds.ts build-missing
+```
+
+Builds every `sim/worlds/*.json` whose world folder is not on this machine (`worlds/` is not in git; the
+nightly runner calls it too). Other commands: `build <id> --seed <n>` makes one template; `screen <seed...>`
+(or `--candidates`) generates seeds on throwaway servers and prints one JSON line per seed (spawn, distances to
+village, stronghold, fortress, bastion, ruined portal; pass or fail against `SCREEN_LIMITS`); see
+[sim/worlds/README.md](sim/worlds/README.md).
 
 ```bash
 npm run sim -- report runs/batch-<time> --by variant
 ```
 
-Prints the metrics of doc 01 §1.5 per cell (`--by variant|scenario|variant+scenario`): success rate with its 95 %
+Prints the metrics of doc 01 §1.5 per cell (`--by variant|scenario|world`, or combined with `+`, such as `variant+world`): success rate with its 95 %
 Wilson interval (a cell under 10 runs is marked "too few"; a run with a Game Master assist is never a success),
 milestone times, idle share, parallelism, deaths, LLM calls/tokens/p95 latency, plan revisions, plan quality,
 report accuracy and recovery time. Metrics a run has no data for print as "—"; `--json` gives the raw numbers.

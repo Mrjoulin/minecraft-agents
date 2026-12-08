@@ -8,13 +8,17 @@ const MAX_COUNT = 10_000
 
 export const BATCH_USAGE = `Usage: npm run sim -- batch [scenario ids or paths...] [options]
 
-Scenarios: name them, or pick them by tag. A batch is scenarios x variants x seeds.
+Scenarios: name them, or pick them by tag. A batch is scenarios x variants x worlds x seeds.
 
 Options:
   --suite <name>        every scenario tagged suite:<name>
   --tag <tag>           every scenario with this tag (repeatable; all tags must match)
   --variant <a,b>       variants to compare (default: ${BASELINE_VARIANT})
   --seeds <n>           run each cell with seeds 1..n (default: one run, no seed)
+  --worlds <a,b|tag>    world templates to run in instead of each scenario's own: ids from sim/worlds/,
+                        or a tag such as pool:good or pool:control; a scenario runs only in worlds that have
+                        every place it starts at (otherwise the batch is refused)
+  --skip-unfit          with --worlds: leave out the combinations that do not fit instead of refusing
   --parallel <n>        jobs at once (default: one per 2.5 GB of free memory, at most the CPU count)
   --flavour <name>      server to run on: ${SERVER_FLAVOURS.join(' or ')} (default: MC_SERVER_FLAVOUR, else vanilla)
   --retries <n>         extra tries after a server start-up failure (default: ${DEFAULT_RETRIES})
@@ -26,6 +30,10 @@ export interface BatchRequest {
   readonly tags: readonly string[]
   readonly variants: readonly string[]
   readonly seeds: number | null
+  /** The `--worlds` choice (ids and tags, comma separated); null means each scenario's own world. */
+  readonly worlds: string | null
+  /** Leave out scenario and world combinations that do not fit, instead of refusing the batch. */
+  readonly skipUnfit: boolean
   /** Null means "decide from free memory". */
   readonly parallel: number | null
   readonly retries: number
@@ -79,6 +87,10 @@ function applyFlag(request: BatchRequest, flag: string, value: string | undefine
         ? { request: { ...request, variants: names }, used: 2 }
         : '--variant needs names'
     }
+    case '--worlds':
+      return value ? { request: { ...request, worlds: value }, used: 2 } : '--worlds needs ids or a tag'
+    case '--skip-unfit':
+      return { request: { ...request, skipUnfit: true }, used: 1 }
     case '--seeds':
       return withNumber({ request, flag, value }, 1, (seeds) => ({ seeds }))
     case '--parallel':
@@ -108,6 +120,8 @@ export function parseBatchArgs(argv: readonly string[]): ParsedBatchArgs {
     tags: [],
     variants: [BASELINE_VARIANT],
     seeds: null,
+    worlds: null,
+    skipUnfit: false,
     parallel: null,
     retries: DEFAULT_RETRIES,
     flavour: null,

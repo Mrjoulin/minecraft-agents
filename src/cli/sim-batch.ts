@@ -54,6 +54,9 @@ export async function runBatchCommand(argv: readonly string[]): Promise<number> 
     return EXIT_USAGE
   }
   const { plan } = prepared
+  prepared.notes.forEach((note) => {
+    console.error(`note: ${note}`)
+  })
   const checked = await resolveCheckedServer(
     paths,
     plan.args.flavour,

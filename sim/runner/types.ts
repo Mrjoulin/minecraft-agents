@@ -32,6 +32,12 @@ export interface ServerSpec {
   readonly jarPath: string
 }
 
+/** The world template a run started in: its id and the Minecraft seed (decimal text) when the manifest has one. */
+export interface WorldRef {
+  readonly id: string
+  readonly seed: string | null
+}
+
 export interface RunPorts {
   readonly game: number
   readonly rcon: number
@@ -55,6 +61,8 @@ export interface RunOptions {
   readonly scenario: string | LoadedScenario
   readonly variant?: string
   readonly seed?: number | null
+  /** World template to start in instead of the scenario's own (`--world`); every place the scenario names must exist there. */
+  readonly world?: string | null
   readonly ports: RunPorts
   readonly paths: RunPaths
   readonly mcVersion: string
