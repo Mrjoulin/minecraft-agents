@@ -25,6 +25,8 @@ export const ConditionSchema = z.object({
   revisionLimits: RevisionLimitsSchema,
   /** Route knowledge a briefing variant hands the commander (#172); the baseline gets none. */
   commanderBriefing: z.enum(['none', 'speedrun-route']),
+  /** How the team works (A7): classic task planning or autonomous workers. */
+  teamMode: z.enum(['classic', 'autonomous']),
 })
 export type Condition = z.infer<typeof ConditionSchema>
 
@@ -36,6 +38,7 @@ const AXIS_DEFAULTS = {
   workers: 3,
   revisionLimits: 'default',
   commanderBriefing: 'none',
+  teamMode: 'classic',
 } as const
 
 export const BASELINE: Condition = ConditionSchema.parse({ id: BASELINE_VARIANT, ...AXIS_DEFAULTS })
