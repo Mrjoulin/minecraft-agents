@@ -34,6 +34,7 @@ const VIEW_SETTLE_MS = 250
 const MIN_VIEW_SEPARATION = 4
 const NEARBY_VIEW_STEP = 8
 const VERTICAL_STEP_COST = 2
+const STANCE_VERTICAL_OFFSETS = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8] as const
 const MAX_STANCE_RISE = 8
 const CHUNK_SIZE = 16
 const ARENA_RADIUS = 3 * CHUNK_SIZE
@@ -272,7 +273,9 @@ async function crossEndArrival(ctx: SkillScenarioContext, agent: string, body: B
   return true
 }
 export function findEndStoneStance(body: Body, { x, y: fromY, z }: Position, drop = 1): Position | undefined {
-  for (let y = fromY + MAX_STANCE_RISE; y >= fromY - drop; y--) {
+  for (const offset of STANCE_VERTICAL_OFFSETS) {
+    if (offset > MAX_STANCE_RISE || offset < -drop) continue
+    const y = fromY + offset
     const feet = position(x, y, z)
     const head = position(x, y + 1, z)
     const supported = body.isBuilt(below(feet), END_STONE)
@@ -293,13 +296,14 @@ function isUnvisited(stance: Position, visited: readonly Position[]): boolean {
 
 function findNearbyStance(body: Body, from: Position, visited: readonly Position[]): Position | undefined {
   const { x, y, z } = cell(from)
+  const radius = Math.hypot(x + 0.5, z + 0.5)
   const nearby: { score: number; stance: Position }[] = []
   for (let dx = -NEARBY_VIEW_STEP; dx <= NEARBY_VIEW_STEP; dx++)
     for (let dz = -NEARBY_VIEW_STEP; dz <= NEARBY_VIEW_STEP; dz++) {
       const distance = Math.hypot(dx, dz)
       if (distance < MIN_VIEW_SEPARATION || distance > NEARBY_VIEW_STEP) continue
       const stance = findEndStoneStance(body, position(x + dx, y, z + dz))
-      if (stance && isUnvisited(stance, visited)) {
+      if (stance && isUnvisited(stance, visited) && Math.hypot(stance.x + 0.5, stance.z + 0.5) < radius) {
         const score = distance + Math.abs(stance.y - y) * VERTICAL_STEP_COST
         nearby.push({ score, stance })
       }
