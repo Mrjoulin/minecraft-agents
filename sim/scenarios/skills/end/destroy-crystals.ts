@@ -295,13 +295,14 @@ function isUnvisited(stance: Position, visited: readonly Position[]): boolean {
 
 function findNearbyStance(body: Body, from: Position, visited: readonly Position[]): Position | undefined {
   const { x, y, z } = cell(from)
+  const radius = Math.hypot(x + 0.5, z + 0.5)
   const nearby: { score: number; stance: Position }[] = []
   for (let dx = -NEARBY_VIEW_STEP; dx <= NEARBY_VIEW_STEP; dx++)
     for (let dz = -NEARBY_VIEW_STEP; dz <= NEARBY_VIEW_STEP; dz++) {
       const distance = Math.hypot(dx, dz)
       if (distance < MIN_VIEW_SEPARATION || distance > NEARBY_VIEW_STEP) continue
       const stance = findEndStoneStance(body, position(x + dx, y, z + dz))
-      if (stance && isUnvisited(stance, visited)) {
+      if (stance && isUnvisited(stance, visited) && Math.hypot(stance.x + 0.5, stance.z + 0.5) < radius) {
         const score = distance + Math.abs(stance.y - y) * VERTICAL_STEP_COST
         nearby.push({ score, stance })
       }
