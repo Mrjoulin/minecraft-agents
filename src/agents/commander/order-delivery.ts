@@ -1,6 +1,6 @@
 // Getting within order range of a worker (task A2, #128). An order counts only within a few blocks, and
 // workers walk off, so the commander and the worker have to converge: the commander tells the worker it
-// is coming (a request to wait), follows the worker while it moves, and if that fails calls the worker
+// is coming (a request to wait; not in the quiet style), follows the worker while it moves, and if that fails calls the worker
 // over and waits where it stands. Every call is a request on the speech bus; the worker may decline.
 // When the order still cannot land, the commander is told so, with how far away the worker is.
 import { HOLD_RANGE_MS, type MeetKind, type RecordEvent, type SpeechBus } from '../../contracts/index.js'
@@ -48,6 +48,11 @@ export interface OrderDeliveryDeps {
   /** What the commander learns when an order cannot be delivered (goes into its next decision). */
   readonly note: (text: string) => void
   readonly limits?: Partial<OrderLimits>
+  /**
+   * Walk to the worker without first asking it to wait (A7): a request to wait cancels the skill the
+   * worker is running. Only when the walk fails does the commander call the worker over.
+   */
+  readonly quietApproach?: boolean
 }
 
 export interface OrderDelivery {
@@ -110,7 +115,7 @@ export function createOrderDelivery(deps: OrderDeliveryDeps): OrderDelivery {
   async function reach(agent: string): Promise<boolean> {
     see(agent)
     if (bus.canOrder(name, agent)) return true
-    shout(agent, 'wait_for_me')
+    if (!deps.quietApproach) shout(agent, 'wait_for_me')
     body.stopMoving()
     await body.approachPlayer(agent, APPROACH_RANGE, limits.approachMs, lastSeen.get(agent))
     see(agent)

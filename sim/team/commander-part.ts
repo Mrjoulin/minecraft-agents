@@ -82,6 +82,7 @@ function planningCommander(deps: CommanderDeps, handle: BotBody): CommanderPart 
           ...deps.tracker.evidenceLines(deps.clock.now()),
         ],
         missions: deps.missions,
+        style: deps.teamMode === 'autonomous' ? 'intent' : 'classic',
       })
       const durationMs = deps.scenario.timeout.gameMinutes * WALL_MS_PER_GAME_MINUTE
       commander.run(durationMs).catch((err: unknown) => {

@@ -13,7 +13,8 @@ export {
 } from './items.js'
 export { createHutBlueprint, hutProgress, describeProgress, isHutComplete } from './hut-blueprint.js'
 export { directionAnchor } from './directions.js'
-export { describeTimeOfDay } from './day-time.js'
+export { describeTimeOfDay, describeSkyPhase } from './day-time.js'
+export { createSkyWatch, createSkyReader, FROZEN_SKY_MS, type SkyWatch } from './sky-watch.js'
 export { createFacts, type Facts, type Recipe, type Ingredient, type Source } from './facts.js'
 export {
   createMaterials,

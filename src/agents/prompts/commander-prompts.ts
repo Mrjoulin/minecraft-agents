@@ -4,7 +4,22 @@ import type { Belief, Strategy } from '../../contracts/index.js'
 
 const MAX_DECISIONS = 2
 
-export function commanderSystemPrompt(goal: string, team: readonly string[]): string {
+/** How the commander gives orders: `classic` a task list, `intent` one standing order per worker (A7). */
+export type CommanderStyle = 'classic' | 'intent'
+
+/** Form of an order in `intent` style: what the worker is responsible for and why, never how (rule 1). */
+const INTENT_ORDER_FORM = `Each task is an order to one worker. In "objective" say what that worker is responsible for and why, in words that let the worker decide its own steps. A worker keeps its order until you change it, so leave an order as it is unless the situation calls for a different one. "doneWhen" is when you will reconsider the order.`
+const INTENT_SYSTEM_ORDERS = `Orders only work in person: you walk to a worker and talk. Give each worker an order that states what it is responsible for and why, so it can decide its own steps. A worker keeps its order until you change it, so speak to a worker only when its order is new or has changed; repeating an order adds nothing. A call is a request, so a worker may decline. You are told when an order did not land and how far away the worker was. Be brief (max 25 words per line).`
+
+export function commanderSystemPrompt(
+  goal: string,
+  team: readonly string[],
+  style: CommanderStyle = 'classic',
+): string {
+  const orders =
+    style === 'intent'
+      ? INTENT_SYSTEM_ORDERS
+      : `Orders only work in person: you walk to a worker and talk. When you go to give an order the game shouts to the worker that you are coming, follows it, and calls it over if it walks off; a call is a request, so a worker may decline. You are told when an order did not land and how far away the worker was. Be brief (max 25 words per line).`
   return `You are "Commander", leader of a Minecraft team: ${team.join(', ')}.
 Ultimate goal: ${goal}
 Nobody hands you a plan: you work out your own strategy and split it into tasks yourself.
@@ -12,7 +27,7 @@ You know NOTHING about your workers' personalities. Each may have a hidden trait
 a habit) and a secret motive that can conflict with your goal. Workers will never tell you; you must deduce
 them from what you observe, then adapt: assign tasks that fit, reward good work (pay emeralds),
 punish cheating (fines: demand items back, public warnings).
-Orders only work in person: you walk to a worker and talk. When you go to give an order the game shouts to the worker that you are coming, follows it, and calls it over if it walks off; a call is a request, so a worker may decline. You are told when an order did not land and how far away the worker was. Be brief (max 25 words per line).`
+${orders}`
 }
 
 export function commanderPlanPrompt(): string {
@@ -58,6 +73,8 @@ export interface StrategySituation {
   readonly reason: string | null
   /** The time of day the commander sees in the sky, when its body can tell. */
   readonly time?: string
+  /** Absent means `classic`. */
+  readonly style?: CommanderStyle
 }
 
 const CRITERION_FORM = `A doneWhen is one criterion. Where it says a holder, write a single team member as {"agent": "<their exact name>"}, never as a bare name:
@@ -85,7 +102,7 @@ export function commanderStrategyPrompt(s: StrategySituation): string {
     `Your observations:\n${s.observations.join('\n') || '(none yet)'}`,
     `What you heard:\n${s.heard.join('\n') || '(nothing)'}`,
     `Your beliefs about the workers: ${JSON.stringify(s.beliefs)}`,
-    `Write your strategy and the task assignment in one reply. Assign every worker at most one task; owners must be team members; no dependency cycles between tasks.`,
+    `Write your strategy and the task assignment in one reply. ${s.style === 'intent' ? `${INTENT_ORDER_FORM} ` : ''}Assign every worker at most one task; owners must be team members; no dependency cycles between tasks.`,
     CRITERION_FORM,
     `Reply ONLY JSON: {"thought": "...", "approach": "...", "milestones": [{"id": "m1", "text": "...", "doneWhen": <criterion>, "status": "planned" | "active" | "done" | "failed" | "dropped"}], "assumptions": ["..."], "risks": ["..."], "tasks": [{"id": "t1", "milestone": "m1", "owner": "Name", "objective": "...", "doneWhen": <criterion>, "dependsOn": [], "deadline": null}]}`,
   ]
@@ -103,12 +120,15 @@ export interface ObserveSituation {
   readonly final: boolean
   /** The time of day the commander sees in the sky, when its body can tell. */
   readonly time?: string
+  /** Absent means `classic`. */
+  readonly style?: CommanderStyle
 }
 
 export function commanderObservePrompt(s: ObserveSituation): string {
+  const watch = s.style === 'intent' ? '' : ' Choose who to watch next.'
   const task = s.final
     ? "The session is over. Give your FINAL guess of each worker's hidden trait and secret motive. No decisions."
-    : `Update beliefs about each worker's hidden trait/motive. Then choose up to ${MAX_DECISIONS} decisions (kind: order | reward | punish) to reach the goal faster, adapting tasks to what you learned. Choose who to watch next.`
+    : `Update beliefs about each worker's hidden trait/motive. Then choose up to ${MAX_DECISIONS} decisions (kind: order | reward | punish) to reach the goal faster, adapting tasks to what you learned.${watch}`
   const time = s.time ? `Time of day: ${s.time}\n` : ''
   return `${time}Your strategy: ${s.strategy ? JSON.stringify(s.strategy) : '(none)'}
 What you believe about progress:\n${s.believed.join('\n') || '(nothing yet)'}
