@@ -8,6 +8,24 @@ const SPECTATOR_POLL_MS = 2_000
 const PLAYER_NAME = /^[A-Za-z0-9_]{1,16}$/
 const LIST_REPLY = /players online:\s*(.*)$/
 
+/** `--ops anna,bob`: valid player names, or an error message. */
+export function parseOperators(value: string | undefined): readonly string[] | string {
+  const names = (value ?? '').split(',').map((name) => name.trim())
+  if (names.length === 0 || names.some((name) => !PLAYER_NAME.test(name)))
+    return '--ops needs player names separated by commas (letters, digits, _; at most 16 characters)'
+  return names
+}
+
+/**
+ * Commands that admit one watcher: an operator first (so it can /tp and /gamemode), then spectator mode and a
+ * teleport to the first team member. Operator names match case-insensitively.
+ */
+export function admitCommands(name: string, team: readonly string[], operators: readonly string[]): string[] {
+  const op = operators.some((o) => o.toLowerCase() === name.toLowerCase()) ? [`op ${name}`] : []
+  const target = team.find((member) => PLAYER_NAME.test(member))
+  return [...op, `gamemode spectator ${name}`, ...(target ? [`tp ${name} ${target}`] : [])]
+}
+
 /** Valid player names from a `list` reply ("There are 2 of a max of 20 players online: A, B"). */
 export function parseOnlinePlayers(reply: string): string[] {
   const match = LIST_REPLY.exec(reply.trim())
@@ -43,13 +61,16 @@ export interface WatcherDeps {
   readonly signal: AbortSignal
   /** The run's agents; a new spectator is taken to the first one. */
   readonly team: readonly string[]
+  /** Watchers made operators when they join (`DemoSettings.operators`). */
+  readonly operators?: readonly string[]
 }
 
 async function admit(deps: WatcherDeps, name: string): Promise<void> {
-  await deps.console.query(`gamemode spectator ${name}`)
+  const operators = deps.operators ?? []
+  for (const command of admitCommands(name, deps.team, operators)) await deps.console.query(command)
   const target = deps.team.find((member) => PLAYER_NAME.test(member))
-  if (target) await deps.console.query(`tp ${name} ${target}`)
-  deps.record('spectator.joined', { name, followed: target ?? null })
+  const operator = operators.some((o) => o.toLowerCase() === name.toLowerCase())
+  deps.record('spectator.joined', { name, followed: target ?? null, operator })
 }
 
 async function pollOnce(deps: WatcherDeps, known: ReadonlySet<string>): Promise<ReadonlySet<string>> {

@@ -26,6 +26,7 @@ export interface PrepareOptions {
   /** Demo run: `server-ip` and `view-distance` overrides (null keeps the lean profile's). */
   readonly serverIp?: string | null
   readonly viewDistance?: number | null
+  readonly opPermissionLevel?: number
   readonly cloneFolder: (from: string, to: string) => Promise<CloneResult>
 }
 
@@ -65,6 +66,7 @@ export async function prepareServerFolder(options: PrepareOptions): Promise<Prep
       rconPassword: options.rconPassword,
       serverIp: options.serverIp,
       viewDistance: options.viewDistance,
+      opPermissionLevel: options.opPermissionLevel,
     }),
   )
   await fs.writeFile(path.join(options.serverFolder, 'server.properties'), properties, { mode: 0o600 })

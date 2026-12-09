@@ -47,6 +47,13 @@ describe('parseRunArgs', () => {
       },
     })
   })
+  it('reads --ops with --demo and refuses it alone', () => {
+    expect(parseRunArgs(['run', 'a', '--demo', '--ops', 'anna,bob'])).toMatchObject({
+      ok: true,
+      args: { demo: { operators: ['anna', 'bob'] } },
+    })
+    expect(parseRunArgs(['run', 'a', '--ops', 'anna']).ok).toBe(false)
+  })
   it('reads the demo flags', () => {
     const parsed = parseRunArgs([
       'run',

@@ -193,7 +193,8 @@ scenario's own setup, and records one `gm.assist`, so the run is never counted a
 shows `assists: 1`); agents are told nothing. Anyone who joins and is not on the team is put into spectator
 mode and teleported to the first team member (`spectator.joined` event). `--public-host` sets `server-ip` (bots
 and RCON then connect to that host; `0.0.0.0` listens everywhere), `--view-distance` sets `view-distance`
-(2 to 32). The flags work for `run` only. Implementation: `sim/runner/demo.ts`, `sim/runner/spectators.ts`.
+(2 to 32), `--ops a,b` makes those watchers operators on joining (permission level 2: `/tp` and `/gamemode`,
+not `/stop`). Speech is mirrored to the game chat. The flags work for `run` and `npm run chain`. Implementation: `sim/runner/demo.ts`, `sim/runner/spectators.ts`.
 
 ```bash
 npx tsx src/cli/worlds.ts build-missing

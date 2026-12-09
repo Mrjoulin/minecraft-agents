@@ -69,6 +69,11 @@ export interface DemoSettings {
   readonly viewDistance: number | null
   /** Players who are not on the team are put into spectator mode when they join. */
   readonly spectators: boolean
+  /**
+   * Watchers made server operators when they join, so they can `/tp` and `/gamemode` themselves. They get
+   * permission level 2 (no `/stop`, `/op` or `/ban`). Absent or empty: nobody is made an operator.
+   */
+  readonly operators?: readonly string[]
 }
 
 export interface RunOptions {

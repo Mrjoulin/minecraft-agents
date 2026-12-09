@@ -71,6 +71,7 @@ async function measure(
         record: ctx.log.record,
         signal: ctx.signal,
         team: handles.names,
+        operators: ctx.options.demo.operators,
       })
     : null
   const stopChat = ctx.options.demo ? mirrorSpeechToChat(ctx.log, server.console) : null

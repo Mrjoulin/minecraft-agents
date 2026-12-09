@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseOnlinePlayers, planSpectators } from './spectators.js'
+import { admitCommands, parseOnlinePlayers, parseOperators, planSpectators } from './spectators.js'
 
 describe('parseOnlinePlayers', () => {
   it('lists the names and drops invalid ones', () => {
@@ -19,5 +19,25 @@ describe('planSpectators', () => {
     expect(planSpectators(['Bram', 'Anna'], ['Bram'], first.known).joined).toEqual([])
     const left = planSpectators(['Bram'], ['Bram'], first.known)
     expect(planSpectators(['Bram', 'Anna'], ['Bram'], left.known).joined).toEqual(['Anna'])
+  })
+})
+
+describe('watcher operators', () => {
+  it('makes a listed watcher an operator before spectator mode, matching case-insensitively', () => {
+    expect(admitCommands('Matthew', ['Commander'], ['matthew'])).toEqual([
+      'op Matthew',
+      'gamemode spectator Matthew',
+      'tp Matthew Commander',
+    ])
+    expect(admitCommands('Guest', ['Commander'], ['matthew'])).toEqual([
+      'gamemode spectator Guest',
+      'tp Guest Commander',
+    ])
+  })
+
+  it('takes comma-separated player names and refuses anything else', () => {
+    expect(parseOperators('anna, bob_2')).toEqual(['anna', 'bob_2'])
+    expect(typeof parseOperators('anna;op bob')).toBe('string')
+    expect(typeof parseOperators(undefined)).toBe('string')
   })
 })

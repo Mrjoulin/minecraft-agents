@@ -128,8 +128,15 @@ npm run sim -- report runs/<run id>
 - Minecraft **Java 1.21.4** client (choose the version in the launcher), connect to `<ip>:25600`.
 - You are put into spectator mode and next to the team a moment after joining. Between stages the
   server restarts for a few seconds: reconnect.
-- Do not type in chat; agents do not read it, but it clutters the run log and the recording.
-- The agents' speech, plans and status are in Mission Control.
+- **To teleport and change game mode yourself**, start the run with `--ops <your names>` (comma-separated,
+  e.g. `--ops matthew,anna`). Those players become operators when they join, with permission level 2:
+  `/tp`, `/gamemode`, `/give` and `/time` work, `/stop`, `/op` and `/ban` do not. The server is in offline
+  mode, so anyone who knows the address can join under one of those names: keep the port closed to others
+  (Tailscale or a firewall). Changing the world (giving items, breaking blocks, leaving spectator mode near
+  the agents) changes the run.
+- Agents' speech appears in the game chat. Do not type in chat yourself; agents do not read it, but it
+  clutters the run log and the recording.
+- The agents' plans and status are in Mission Control.
 
 ## What to expect
 

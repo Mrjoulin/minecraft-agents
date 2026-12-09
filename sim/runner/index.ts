@@ -47,3 +47,4 @@ export type {
   AgentStateStore,
 } from './types.js'
 export * from './orchestrator/index.js'
+export { parseOperators } from './spectators.js'

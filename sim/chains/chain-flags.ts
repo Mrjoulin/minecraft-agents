@@ -1,6 +1,6 @@
 // Flags of an assisted demo run that only `npm run chain` takes (`--world`, `--demo`, `--stage-budgets`,
 // `--continue-on-fail`, `--from-checkpoint`). Parsed without side effects, from what `parsePlayerArgs` left over.
-import type { DemoSettings } from '../runner/index.js'
+import { parseOperators, type DemoSettings } from '../runner/index.js'
 import { findVariant, variantNames } from '../variants.js'
 import { STAGE_IDS, type ChainConfig, type StageId } from './chain.js'
 
@@ -10,6 +10,7 @@ export const CHAIN_FLAGS_USAGE = `Demo run options:
   --demo                   assisted demo: world rules and spectators (never counts as success)
   --public-host <ip>       with --demo: address the server listens on for spectators (e.g. 0.0.0.0)
   --view-distance <n>      with --demo: view distance for spectators
+  --ops <names>            with --demo: watchers (comma-separated) made operators on joining, for /tp and /gamemode
   --stage-budgets <list>   in-game minutes per stage, e.g. m0=15,m1=20 (beats --budget-game-min)
   --continue-on-fail       go on after a stage that is not reached; the Game Master hands the team over (assist)
   --from-checkpoint <name> the first stage starts from this saved checkpoint instead of its scenario start`
@@ -52,6 +53,7 @@ interface Draft {
   demo: boolean
   publicHost: string | null
   viewDistance: number | null
+  operators: readonly string[]
   continueOnFail: boolean
   fromCheckpoint: string | null
   stageBudgets: StageBudgets
@@ -83,6 +85,12 @@ function applyFlag(draft: Draft, flag: string, value: string | undefined): numbe
     case '--public-host':
       draft.publicHost = text(value, flag)
       return 2
+    case '--ops': {
+      const names = parseOperators(value)
+      if (typeof names === 'string') throw new Error(names)
+      draft.operators = names
+      return 2
+    }
     case '--from-checkpoint':
       draft.fromCheckpoint = text(value, flag)
       return 2
@@ -113,6 +121,7 @@ function demoOf(draft: Draft): DemoSettings | null {
     spectators: true,
     publicHost: draft.publicHost,
     viewDistance: draft.viewDistance,
+    ...(draft.operators.length > 0 ? { operators: draft.operators } : {}),
   }
 }
 
@@ -124,6 +133,7 @@ export function parseChainFlags(argv: readonly string[]): ParsedChainFlags {
     demo: false,
     publicHost: null,
     viewDistance: null,
+    operators: [],
     continueOnFail: false,
     fromCheckpoint: null,
     stageBudgets: {},
@@ -139,8 +149,8 @@ export function parseChainFlags(argv: readonly string[]): ParsedChainFlags {
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : String(err) }
   }
-  if (!draft.demo && (draft.publicHost !== null || draft.viewDistance !== null))
-    return { ok: false, message: '--public-host and --view-distance need --demo' }
+  if (!draft.demo && (draft.publicHost !== null || draft.viewDistance !== null || draft.operators.length > 0))
+    return { ok: false, message: '--public-host, --view-distance and --ops need --demo' }
   const { world, variant, continueOnFail, fromCheckpoint, stageBudgets } = draft
   return {
     ok: true,
