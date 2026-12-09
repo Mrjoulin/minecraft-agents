@@ -49,6 +49,27 @@ function nearbyDragon(bot: Bot): Entity | undefined {
   if (dragon && bot.entity.position.distanceTo(dragon.position) < DRAGON_SAFE_DISTANCE) return dragon
 }
 
+export async function interruptForNearbyDragon<T>(
+  bot: Bot,
+  signal: AbortSignal,
+  act: (signal: AbortSignal) => Promise<T>,
+): Promise<T | 'dragon'> {
+  const stop = new AbortController()
+  const check = () => {
+    if (nearbyDragon(bot)) stop.abort()
+  }
+  bot.on('physicsTick', check)
+  try {
+    const result = await act(AbortSignal.any([signal, stop.signal]))
+    return stop.signal.aborted ? 'dragon' : result
+  } catch (error) {
+    if (stop.signal.aborted) return 'dragon'
+    throw error
+  } finally {
+    bot.off('physicsTick', check)
+  }
+}
+
 /** Observes whether the current End stance is threatened by a cloud or fireball. */
 export function dangerAt(bot: Bot): boolean {
   return (
