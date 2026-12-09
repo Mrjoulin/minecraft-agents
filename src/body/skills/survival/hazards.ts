@@ -41,7 +41,8 @@ export const CLOSE_THREATS: ReadonlySet<string> = new Set([
 
 type Bot = BodyContext['bot']
 type Entity = Bot['entity']
-type Hazard = { readonly kind: 'lava' | 'drop' | 'mob'; readonly from: Position }
+export type Hazard = { readonly kind: 'lava' | 'drop' | 'mob'; readonly from: Position }
+type TerrainHazard = { readonly kind: 'lava' | 'drop'; readonly from: Position }
 
 function lavaAt(bot: Bot, foot: Vec3): Vec3 | undefined {
   for (const height of [0, -1, BODY_LAVA_CHECK_HEIGHT]) {
@@ -59,7 +60,7 @@ function deepDrop(bot: Bot, foot: Vec3): boolean {
 }
 
 /** Reads terrain danger only: lava underfoot and deep drops ahead. */
-export function observeTerrain(bot: Bot): Hazard | undefined {
+export function observeTerrain(bot: Bot): TerrainHazard | undefined {
   const { position, velocity, onGround } = bot.entity
   const current = position.floored()
   const ahead = position.offset(velocity.x * LOOKAHEAD_TICKS, 0, velocity.z * LOOKAHEAD_TICKS).floored()

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createReactionLog, FAIL_BACKOFF_MS, FLEE_WINDOW_MS } from './reaction-log.js'
+import { createReactionLog, FAIL_BACKOFF_MS, FLEE_WINDOW_MS, TERRAIN_QUIET_MS } from './reaction-log.js'
 
 describe('reaction log', () => {
   it('blocks nothing at first', () => {
@@ -36,5 +36,25 @@ describe('reaction log', () => {
     log.note('flee', null, 0)
     log.note('flee', null, FLEE_WINDOW_MS + 1)
     expect(log.blocked(FLEE_WINDOW_MS + 2).flee).toBe(false)
+  })
+})
+
+describe('terrain alarms', () => {
+  it('silences a drop that keeps firing, for a while, and never lava', () => {
+    const log = createReactionLog()
+    log.noteTerrain('drop', 0)
+    log.noteTerrain('drop', 5_000)
+    expect(log.terrainQuiet('drop', 6_000)).toBe(false)
+    log.noteTerrain('drop', 10_000)
+    expect(log.terrainQuiet('drop', 10_001)).toBe(true)
+    expect(log.terrainQuiet('drop', 10_000 + TERRAIN_QUIET_MS)).toBe(false)
+    for (let i = 0; i < 5; i++) log.noteTerrain('lava', i)
+    expect(log.terrainQuiet('lava', 10)).toBe(false)
+  })
+
+  it('does not count alarms that are far apart', () => {
+    const log = createReactionLog()
+    for (const at of [0, 40_000, 80_000, 120_000]) log.noteTerrain('drop', at)
+    expect(log.terrainQuiet('drop', 120_001)).toBe(false)
   })
 })
