@@ -28,7 +28,14 @@ const OUTER_VIEW_RADIUS = ARENA_VIEW_RADII[ARENA_VIEW_RADII.length - 1]
 const ARENA_VIEWS = ARENA_VIEW_RADII.flatMap((radius) =>
   ARENA_SECTORS.map(([x, z]) => [x * radius, z * radius] as const),
 )
-const MAX_VIEW_MOVES = MAX_INWARD_VIEW_MOVES + ARENA_VIEWS.length
+const VIEW_OFFSETS = [
+  [0, 0],
+  [4, 0],
+  [-4, 0],
+  [0, 4],
+  [0, -4],
+] as const
+const MAX_VIEW_MOVES = MAX_INWARD_VIEW_MOVES + ARENA_VIEWS.length * VIEW_OFFSETS.length
 const ARENA_VIEW_DROP = 4
 const VIEW_SETTLE_MS = 250
 const MIN_VIEW_SEPARATION = 4
@@ -289,6 +296,10 @@ interface ViewSearch {
   moves: number
   reachedOuterView: boolean
 }
+interface ArenaStance {
+  readonly sector: number
+  readonly stance: Position
+}
 
 function isUnvisited(stance: Position, visited: readonly Position[]): boolean {
   return visited.every((at) => Math.hypot(stance.x - at.x, stance.z - at.z) >= MIN_VIEW_SEPARATION)
@@ -312,14 +323,14 @@ function findNearbyStance(body: Body, from: Position, visited: readonly Position
   return nearby[0]?.stance
 }
 
-function findArenaStance(body: Body, from: Position, search: ViewSearch): Position | undefined {
+function findArenaStance(body: Body, from: Position, search: ViewSearch): ArenaStance | undefined {
   const y = Math.floor(from.y)
   for (const [sector, [x, z]] of ARENA_VIEWS.entries()) {
     if (search.sectors.has(sector)) continue
-    const stance = findEndStoneStance(body, position(x, y, z), ARENA_VIEW_DROP)
-    if (!stance || !isUnvisited(stance, search.visited)) continue
-    search.sectors.add(sector)
-    return stance
+    for (const [dx, dz] of VIEW_OFFSETS) {
+      const stance = findEndStoneStance(body, position(x + dx, y, z + dz), ARENA_VIEW_DROP)
+      if (stance && isUnvisited(stance, search.visited)) return { sector, stance }
+    }
   }
 }
 
@@ -333,8 +344,9 @@ async function moveForView(
   if (!from) throw new Error('No observed position for the End crystal search')
   search.visited.push(from)
   const nearby = search.moves < MAX_INWARD_VIEW_MOVES && search.sectors.size === 0
-  const stance =
-    (nearby ? findNearbyStance(body, from, search.visited) : undefined) ?? findArenaStance(body, from, search)
+  const local = nearby ? findNearbyStance(body, from, search.visited) : undefined
+  const arena = local ? undefined : findArenaStance(body, from, search)
+  const stance = local ?? arena?.stance
   if (!stance) return 'exhausted'
   search.visited.push(stance)
   search.moves++
@@ -346,8 +358,13 @@ async function moveForView(
     throw new Error(
       `End crystal search walk to ${coordinates(stance)} failed with ${result.code}. ${result.detail}`,
     )
-  if (!isAt(body, stance) || !body.isBuilt(below(stance), END_STONE))
-    throw new Error(`Could not verify arrival at the End crystal search stance ${coordinates(stance)}`)
+  const actual = body.position()
+  const supported = body.isBuilt(below(stance), END_STONE)
+  if (!actual || !isAt(body, stance) || !supported)
+    throw new Error(
+      `Could not verify End stance ${coordinates(stance)} at ${actual ? coordinates(cell(actual)) : 'unknown'} (support: ${supported})`,
+    )
+  if (arena) search.sectors.add(arena.sector)
   search.reachedOuterView ||= Math.max(Math.abs(stance.x), Math.abs(stance.z)) === OUTER_VIEW_RADIUS
   return 'reached'
 }

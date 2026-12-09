@@ -309,19 +309,19 @@ it('uses an observed sideways End-stone footing when the direct path is blocked'
   expect(fixture.awarded()).toBe(true)
 })
 
-it('skips a blocked view during the arena sweep after a crystal timeout', async () => {
+it('tries another footing in the same sector after a blocked viewpoint', async () => {
   const fixture = setup(CASES[1])
   let feet = position(-2.5, 62, 3.5)
   fixture.bodyPosition.mockImplementation(() => feet)
   fixture.isBuilt.mockImplementation(({ x, y, z }, pattern) => {
-    const observed = (x === -3 && z === 3) || (z === -16 && (x === 0 || x === -16)) || (x === -16 && z === 0)
+    const observed = (x === -3 && z === 3) || (z === -16 && (x === 4 || x === -4))
     return observed && (pattern?.test(y === 61 ? 'end_stone' : 'air') ?? false)
   })
   fixture.invokeSkill
     .mockResolvedValueOnce({ ok: false, code: 'TIMEOUT', detail: 'Crystal call timed out', took: 0 })
     .mockResolvedValueOnce({ ok: false, code: 'NO_PATH', detail: 'Walk interrupted by fireball', took: 0 })
     .mockImplementationOnce(() => {
-      feet = position(-15.5, 62, -15.5)
+      feet = position(-3.5, 62, -15.5)
       return Promise.resolve({ ok: true, out: true, took: 0 })
     })
 
@@ -329,8 +329,8 @@ it('skips a blocked view during the arena sweep after a crystal timeout', async 
 
   expect(fixture.invokeSkill.mock.calls).toEqual([
     ['Slayer', 'destroy_crystal', { crystalId: CRYSTAL_ID }],
-    ['Slayer', 'go_to', { position: position(0, 62, -16), range: 0 }],
-    ['Slayer', 'go_to', { position: position(-16, 62, -16), range: 0 }],
+    ['Slayer', 'go_to', { position: position(4, 62, -16), range: 0 }],
+    ['Slayer', 'go_to', { position: position(-4, 62, -16), range: 0 }],
     ['Slayer', 'destroy_crystal', { crystalId: CRYSTAL_ID }],
     ['Slayer', 'fight_dragon'],
   ])
