@@ -5,7 +5,8 @@
 import { saidTrigger } from '../../prompts/index.js'
 import { startErrand } from './errand.js'
 import { planLines } from './mission-state.js'
-import { describeMission, heard, resume, usable } from './steps.js'
+import { describeMission, heard, usable } from './report.js'
+import { resume } from './steps.js'
 import type { MindCore } from './types.js'
 
 /** Errands from words have no one to wait for afterwards. */
@@ -20,6 +21,9 @@ export function receiveSaid(core: MindCore, from: string, text: string): void {
 export async function answerSaid(core: MindCore, signal?: AbortSignal): Promise<void> {
   const lines = core.said
   if (lines.length === 0) return
+  // Words can replace the plan (resume); while a handed-out step is still unsettled that would settle
+  // its outcome against the wrong step. The lines stay here and are thought about at the next decision.
+  if (core.mission && core.runningStep >= 0) return
   core.said = []
   const { deps, mission } = core
   const reply = await core.ask(

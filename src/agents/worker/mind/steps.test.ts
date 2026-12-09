@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { StatusReport } from '../../../contracts/index.js'
-import { flushReport, retryDelay } from './steps.js'
+import { retryDelay } from './report.js'
+import { flushReport } from './steps.js'
 import { DEFAULT_WORKER_MIND_OPTIONS, type MindCore, type MissionPort } from './types.js'
 
 const report: StatusReport = {

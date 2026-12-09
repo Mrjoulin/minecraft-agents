@@ -1,5 +1,6 @@
-// An errand (task A2, #128): the steps a worker takes to answer a request to come to someone. It runs
-// before the mission's own steps, and the mission picks up again afterwards.
+// An errand (task A2, #128): the steps a worker takes to answer a request to come to someone, and the
+// placeholder walk the worker makes while a background round ask is pending (rounds.ts). It runs before
+// the mission's own steps, and the mission picks up again afterwards.
 import type { PlannedStep } from '../../../contracts/index.js'
 
 export interface Errand {

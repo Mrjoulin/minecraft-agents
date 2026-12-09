@@ -207,6 +207,49 @@ describe('agent runtime', () => {
     expect(events.some((e) => e.kind === 'error')).toBe(false)
   })
 
+  it('drops the decision in flight when a step fails, so the mind re-decides on the failure', async () => {
+    const clock = createTestClock()
+    const events: RunEvent[] = []
+    const record = (kind: EventKind, data: EventData = {}) => {
+      const event = { ...data, t: clock.now(), kind }
+      events.push(event)
+      return event
+    }
+    const views: AgentView[] = []
+    const answered: string[] = []
+    let calls = 0
+    // A mind like an LLM call: the second decision is still being made while `flaky` runs and fails;
+    // its answer would act on the pre-failure view.
+    const mind = {
+      decide: (view: AgentView): Promise<Decision> => {
+        calls += 1
+        views.push(view)
+        if (calls === 1) return Promise.resolve(act('flaky'))
+        if (calls === 2)
+          return clock.sleep(1_000).then(() => {
+            answered.push('stale-next')
+            return act('stale-next')
+          })
+        return Promise.resolve({ kind: 'done', why: 're-decided on the failure' })
+      },
+    }
+    const runtime = createAgentRuntime({
+      agent: 'Odo',
+      mind,
+      skills: fakeSkills(clock, record, { flaky: { ms: 500, ok: false } }),
+      clock,
+      record,
+      options: { tickMs: 200 },
+    })
+    await clock.run(runtime.run())
+    // The mind did answer, but the runtime dropped the answer: its action never started.
+    expect(answered).toEqual(['stale-next'])
+    expect(events.filter((e) => e.kind === 'skill.start').map((e) => e['skill'])).toEqual(['flaky'])
+    // The next decision is made against the view that carries the failure.
+    expect(views.at(-1)?.last?.result.ok).toBe(false)
+    expect(events.some((e) => e.kind === 'error')).toBe(false)
+  })
+
   it('records no error when an alert cancels a decision the mind was still making', async () => {
     const clock = createTestClock()
     const events: RunEvent[] = []

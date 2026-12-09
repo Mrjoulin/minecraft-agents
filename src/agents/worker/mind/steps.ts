@@ -1,27 +1,21 @@
 // What the worker mind does on each decision (task A3), as small functions over its working state.
-import type {
-  MissionPacket,
-  PlannedStep,
-  StatusReport,
-  Volume,
-  WorkerMindReply,
-} from '../../../contracts/index.js'
-import { blockedTrigger, standingTrigger } from '../../prompts/index.js'
+import type { MissionPacket, PlannedStep, Volume } from '../../../contracts/index.js'
+import { blockedTrigger } from '../../prompts/index.js'
 import type { AgentView, Decision } from '../../runtime/index.js'
 import {
   markStep,
-  nextRound,
   nextStep,
   planLines,
   replan,
   startMission,
   statusReportOf,
   withStatus,
-  workerPlanOf,
   type MissionState,
 } from './mission-state.js'
 import { beginStep, settleStep, startErrand } from './errand.js'
-import { PlanRejectedError } from './step-check.js'
+import { askOrReject, describeMission, heard, publishPlan, retryDelay, sendReport, usable } from './report.js'
+import type { PlanRejectedError } from './step-check.js'
+import { dropPendingRound, endOfPlan, startStep } from './rounds.js'
 import type { MindCore } from './types.js'
 
 const SHORT_WAIT_MS = 1_000
@@ -33,74 +27,6 @@ const RETURN_RANGE = 4
 interface Failure {
   readonly detail: string
   readonly code: string
-}
-
-export function describeMission(packet: MissionPacket): string {
-  const { task } = packet
-  const constraints = packet.constraints.length > 0 ? ` Constraints: ${packet.constraints.join('; ')}.` : ''
-  return `${task.objective} (task ${task.id}; done when ${JSON.stringify(task.doneWhen)}; report to ${packet.reportTo}).${constraints}`
-}
-
-function publishPlan(core: MindCore, mission: MissionState): void {
-  const at = `${Math.round(core.deps.clock.now() / 1000)} s`
-  core.deps.record('plan.worker', { agent: core.deps.agent, plan: workerPlanOf(mission, at) })
-}
-
-export function heard(core: MindCore, reply: WorkerMindReply): void {
-  if (reply.thought) core.deps.record('thought', { agent: core.deps.agent, text: reply.thought })
-  if (reply.say) core.says.push(reply.say)
-}
-
-/** The steps the body can run; unknown skills are dropped and remembered. */
-export function usable(core: MindCore, steps: readonly PlannedStep[]): readonly PlannedStep[] {
-  const { skills, memory } = core.deps
-  for (const s of steps) if (!skills.has(s.skill)) memory?.note('note', `I have no skill called ${s.skill}`)
-  return steps.filter((s) => skills.has(s.skill))
-}
-
-interface SendOptions {
-  readonly alarm?: boolean
-  /** Defaults to whoever the mission names. */
-  readonly to?: string
-  /** How many times this report went unheard before. */
-  readonly tries?: number
-}
-
-/**
- * Reports to whoever the mission names. A report nobody heard (the commander out of talk range) is kept
- * with its addressee and sent again, a little later each time, even after the mission is over.
- * Returns whether the addressee heard it (#191).
- */
-function sendReport(
-  core: MindCore,
-  report: StatusReport,
-  { alarm = false, to = core.mission?.packet.reportTo, tries = 0 }: SendOptions = {},
-): boolean {
-  if (!to) return false
-  const sent = core.deps.missions.report(core.deps.agent, to, report, { alarm })
-  if (sent.ok) core.deps.record('plan.report', { agent: core.deps.agent, to, report })
-  const { reportRetryMs, reportRetryMaxMs } = core.options
-  const retryAt = core.deps.clock.now() + retryDelay(tries + 1, reportRetryMs, reportRetryMaxMs)
-  core.pendingReport = sent.ok ? null : { report, alarm, to, tries: tries + 1, retryAt }
-  return sent.ok
-}
-
-/** Pure: the wait before the next try of a report nobody heard; it doubles up to `maxMs`. */
-export function retryDelay(tries: number, baseMs: number, maxMs: number): number {
-  return Math.min(maxMs, baseMs * 2 ** Math.max(0, tries - 1))
-}
-
-/** Escalation: the worker cannot go on and tells the commander what it needs. */
-function block(core: MindCore, reason: string, alarm: boolean): void {
-  if (!core.mission) return
-  core.mission = withStatus(core.mission, 'blocked', [reason])
-  // The blocked report is the first ask for a way on; the next ask waits `blockedReplanMs`, doubling.
-  core.blockedAskedAt = core.deps.clock.now()
-  core.blockedAsks = 0
-  publishPlan(core, core.mission)
-  // A commander who heard this in person is close and knows; one who did not gets a walk back (#191).
-  core.returnNeeded = !sendReport(core, statusReportOf(core.mission, [reason]), { alarm })
-  core.deps.memory?.note('mission', `blocked: ${reason}`)
 }
 
 /** Takes in how the errand step the worker started last ended; a failed errand is dropped, not re-planned. */
@@ -122,6 +48,19 @@ function absorbErrand(core: MindCore, last: NonNullable<AgentView['last']>): voi
   }
   const note = result.ok ? `${last.skill} worked` : `${last.skill} failed: ${result.detail}`
   core.deps.memory?.note(result.ok ? 'skill' : 'failure', `going to ${errand.from}: ${note}`)
+}
+
+/** Escalation: the worker cannot go on and tells the commander what it needs. */
+function block(core: MindCore, reason: string, alarm: boolean): void {
+  if (!core.mission) return
+  core.mission = withStatus(core.mission, 'blocked', [reason])
+  // The blocked report is the first ask for a way on; the next ask waits `blockedReplanMs`, doubling.
+  core.blockedAskedAt = core.deps.clock.now()
+  core.blockedAsks = 0
+  publishPlan(core, core.mission)
+  // A commander who heard this in person is close and knows; one who did not gets a walk back (#191).
+  core.returnNeeded = !sendReport(core, statusReportOf(core.mission, [reason]), { alarm })
+  core.deps.memory?.note('mission', `blocked: ${reason}`)
 }
 
 /** Takes in how the step the worker started last ended. */
@@ -167,19 +106,6 @@ export function collectMissions(core: MindCore): void {
   }
 }
 
-type Asked =
-  { readonly reply: WorkerMindReply; readonly rejected: null } | { readonly rejected: PlanRejectedError }
-
-/** A plan that stayed invalid after the LLM's retries is a result, not a crash; other errors still throw. */
-async function askOrReject(ask: () => Promise<WorkerMindReply>): Promise<Asked> {
-  try {
-    return { reply: await ask(), rejected: null }
-  } catch (err) {
-    if (err instanceof PlanRejectedError) return { rejected: err }
-    throw err
-  }
-}
-
 /** The worker could not write steps the body accepts: it says so and does not take the mission. */
 function declineUnplannable(core: MindCore, packet: MissionPacket, rejected: PlanRejectedError): void {
   const { deps } = core
@@ -192,6 +118,9 @@ function declineUnplannable(core: MindCore, packet: MissionPacket, rejected: Pla
 export async function takeNextMission(core: MindCore, signal?: AbortSignal): Promise<void> {
   const packet = core.waiting.at(-1)
   if (!packet) return
+  // A step handed out earlier is still unsettled: taking a mission now would settle its outcome
+  // against the new plan's steps. The packet waits for the next decision, one step at most.
+  if (core.runningStep >= 0) return
   const { deps } = core
   const asked = await askOrReject(() =>
     core.ask(
@@ -221,6 +150,7 @@ export async function takeNextMission(core: MindCore, signal?: AbortSignal): Pro
   deps.memory?.note('mission', `${answer} ${packet.task.objective}${reason ? `: ${reason}` : ''}`)
   if (answer !== 'accept') return
   core.mission = startMission(packet, usable(core, reply.steps))
+  dropPendingRound(core)
   // The hand-over was in person: this is where the reportee was last seen (#191).
   core.lastSeenReportTo = core.deps.position?.() ?? null
   core.runningStep = -1
@@ -282,23 +212,12 @@ export function resume(core: MindCore, steps: readonly PlannedStep[], reason: st
   if (!mission) return
   const revised = replan(mission, steps, reason)
   core.mission = { ...withStatus(revised, 'running'), replans: 0 }
+  dropPendingRound(core)
   core.failure = null
   const diff = { from: mission.version, to: revised.version, steps: revised.steps.map((s) => s.do) }
   deps.record('plan.revision', { agent: deps.agent, document: 'worker', reason, diff })
   publishPlan(core, core.mission)
   sendReport(core, statusReportOf(core.mission))
-}
-
-/** Marks the next todo step as running and returns the decision to run it; null when none is left. */
-function startStep(core: MindCore): Decision | null {
-  const mission = core.mission
-  if (!mission) return null
-  const i = nextStep(mission)
-  const step = mission.steps[i]
-  if (!step) return null
-  core.mission = markStep(mission, i, 'running')
-  core.runningStep = i
-  return { kind: 'act', skill: step.skill, args: step.args, why: step.do }
 }
 
 /**
@@ -389,63 +308,24 @@ async function recoverBlocked(core: MindCore, signal?: AbortSignal): Promise<Dec
   return startStep(core) ?? { kind: 'wait', ms: SHORT_WAIT_MS, why: 'no step to start' }
 }
 
-/** Asks for the next round of a standing mission and starts it; nothing to do yet means a short wait. */
-async function nextRoundOf(core: MindCore, mission: MissionState, signal?: AbortSignal): Promise<Decision> {
-  const { deps } = core
-  const asked = await askOrReject(() =>
-    core.ask(
-      {
-        mission: describeMission(mission.packet),
-        inventory: deps.inventory(),
-        memory: deps.memory?.lines() ?? [],
-        plan: null,
-        trigger: standingTrigger(mission.packet.task.objective),
-        lookups: [],
-        mustAnswer: false,
-      },
-      signal,
-    ),
-  )
-  const rest: Decision = { kind: 'wait', ms: SHORT_WAIT_MS, why: 'standing mission, nothing more to do' }
-  if (asked.rejected) return rest
-  const { reply } = asked
-  heard(core, reply)
-  const steps = usable(core, reply.steps)
-  if (steps.length === 0) return rest
-  const reason = 'next round of a standing mission'
-  core.mission = nextRound(mission, steps, reason)
-  deps.record('plan.revision', {
-    agent: deps.agent,
-    document: 'worker',
-    reason,
-    diff: { from: mission.version, to: core.mission.version, steps: core.mission.steps.map((s) => s.do) },
-  })
-  publishPlan(core, core.mission)
-  core.runningStep = -1
-  return startStep(core) ?? rest
-}
-
-/**
- * The mission is done: report it. A standing mission keeps its objective, so the worker is asked for
- * the next round's steps right away; a one-off mission waits briefly and its next decision asks for work.
- */
-async function finishMission(core: MindCore, mission: MissionState, signal?: AbortSignal): Promise<Decision> {
-  core.mission = withStatus(mission, 'done')
-  publishPlan(core, core.mission)
-  sendReport(core, statusReportOf(core.mission))
-  core.mission = null
-  if (!mission.packet.standing) return { kind: 'wait', ms: SHORT_WAIT_MS, why: 'mission done' }
-  return nextRoundOf(core, mission, signal)
-}
-
 /** Re-plans if a step failed, then asks for work, recovers from a block, or advances the mission. */
-export async function next(core: MindCore, signal?: AbortSignal): Promise<Decision> {
-  if (core.failure && core.mission) await replanAfterFailure(core, core.mission, core.failure, signal)
+export async function next(core: MindCore, signal?: AbortSignal, alert?: string | null): Promise<Decision> {
+  if (core.failure && core.mission) {
+    // The failure re-plan supersedes a next round asked for earlier (GITM): the fresh steps are
+    // planned from the failure, not from the pre-failure view the ask was made on.
+    dropPendingRound(core)
+    await replanAfterFailure(core, core.mission, core.failure, signal)
+  }
   core.failure = null
   const mission = core.mission
   if (!mission) return askForWork(core)
   if (mission.status === 'blocked') return recoverBlocked(core, signal)
-  if (nextStep(mission) === -1) return finishMission(core, mission, signal)
+  if (nextStep(mission) === -1) return endOfPlan(core, mission, signal, alert ?? null)
+  // The step handed out last is still unsettled (the runtime decides ahead now): handing out the
+  // next one here would settle it against the wrong outcome, so the runtime is asked again when
+  // the step ends. This decide made no LLM call.
+  if (core.runningStep >= 0)
+    return { kind: 'wait', ms: SHORT_WAIT_MS, why: 'the previous step is still running' }
   if (core.stepsSinceReport >= core.options.reportEverySteps) {
     core.stepsSinceReport = 0
     sendReport(core, statusReportOf(mission))

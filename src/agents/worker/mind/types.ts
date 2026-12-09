@@ -57,6 +57,11 @@ export interface WorkerMindOptions {
   readonly reportRetryMaxMs: number
   /** Spoken lines kept for the next decision; older ones are dropped. */
   readonly saidLimit: number
+  /**
+   * The background ask for a standing mission's next round (fired while the round's last step still
+   * runs) is abandoned after this long; the mind then asks for the round the ordinary blocking way.
+   */
+  readonly prefetchTimeoutMs: number
 }
 
 export const DEFAULT_WORKER_MIND_OPTIONS: WorkerMindOptions = Object.freeze({
@@ -71,6 +76,7 @@ export const DEFAULT_WORKER_MIND_OPTIONS: WorkerMindOptions = Object.freeze({
   reportRetryMs: 10_000,
   reportRetryMaxMs: 120_000,
   saidLimit: 3,
+  prefetchTimeoutMs: 90_000,
 })
 
 export interface WorkerMindDeps {
@@ -92,8 +98,22 @@ export interface WorkerMindDeps {
 }
 
 /**
- * The mind's working state; only the step functions change it. Steps depend on each other, so run the
- * worker in the agent runtime with `lookahead: 0` (WORKER_RUNTIME_OPTIONS): one step at a time.
+ * The next round of a standing mission, asked for in the background while the round's last step still
+ * runs (stale-while-revalidate): the current plan keeps executing until the ask settles, then the
+ * fresh round is swapped in atomically. A late reply of a superseded ask is dropped by identity.
+ */
+interface PendingRound {
+  /** Grows with every ask; a fallback walk is started once per id. */
+  readonly id: number
+  /** Set when the ask settles; null while the LLM is still thinking. */
+  settled: { readonly reply: WorkerMindReply } | { readonly error: unknown } | null
+}
+
+/**
+ * The mind's working state; only the step functions change it. Run the worker with
+ * WORKER_RUNTIME_OPTIONS (`lookahead: 1`): the runtime asks for the next decision while a step runs,
+ * which is what fires the next-round ask before the plan drains. The mind keeps at most one step
+ * unsettled (steps.ts gates the hand-out), so outcomes always settle against the right step.
  */
 export interface MindCore {
   readonly deps: WorkerMindDeps
@@ -140,6 +160,14 @@ export interface MindCore {
   returnNeeded: boolean
   /** A walk back to the reportee is running; on arrival the blocked status is spoken in person (#191). */
   returnWalking: boolean
+  /** The next round asked for in the background, or null (see PendingRound). */
+  pendingRound: PendingRound | null
+  /** How many background round asks were fired (their ids). */
+  roundAsks: number
+  /** The pendingRound id whose fallback walk already started, or null (one walk per ask). */
+  fallbackRound: number | null
+  /** When the fallback walk started (clock ms); a new one starts when the ask outlasts a rewalk. */
+  fallbackWalkedAt: number
 }
 
 /** A mind for the agent runtime that also hears words addressed to it (see `wakeOnSpeech`). */
@@ -148,5 +176,10 @@ export interface WorkerMind extends Mind {
   hear(from: string, text: string): void
 }
 
-/** Runtime options for a worker: its steps run one at a time; planning is the slow part, done between steps. */
-export const WORKER_RUNTIME_OPTIONS = Object.freeze({ lookahead: 0 })
+/**
+ * Runtime options for a worker: planning is the slow part, so one decision is always in flight while
+ * a step runs (`lookahead: 1`) — that is what lets the next round be asked for before the plan drains.
+ * The mind hands out at most one unsettled step and answers extra asks with a short wait, so outcomes
+ * settle against the right step even with a decision in flight.
+ */
+export const WORKER_RUNTIME_OPTIONS = Object.freeze({ lookahead: 1 })
