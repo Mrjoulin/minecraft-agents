@@ -47,6 +47,7 @@ function createCore(deps: WorkerMindDeps): MindCore {
     lastSaid: null,
     blockedAskedAt: deps.clock.now() - options.blockedReplanMs,
     blockedAsks: 0,
+    blockedEpisodes: 0,
     lastSeenReportTo: null,
     returnNeeded: false,
     returnWalking: false,
