@@ -3,6 +3,8 @@ import mineflayer, { type Bot } from 'mineflayer'
 import pathfinderPkg from 'mineflayer-pathfinder'
 import { plugin as collectBlockPlugin } from 'mineflayer-collectblock'
 
+import { attachBreathReflex } from './breath.js'
+
 const { pathfinder, Movements } = pathfinderPkg
 
 const THINK_TIMEOUT_MS = 4000
@@ -11,7 +13,6 @@ const PROTECTED_BLOCKS = /(_planks|_door|^crafting_table|^campfire|^chest)$/
 // A* otherwise treats water as cheap and routes through lakes; a moderate cost prefers a dry detour but
 // still allows a crossing, and the breath reflex below keeps the head above water.
 const LIQUID_COST = 5
-const WATER_BLOCK = /^(water|flowing_water)$/
 
 export interface ServerAddress {
   readonly host: string
@@ -45,17 +46,7 @@ function configureMovement(bot: Bot): void {
   bot.pathfinder.thinkTimeout = THINK_TIMEOUT_MS
   // Unlimited A* on an unreachable goal explores the whole loaded world and exhausts the heap.
   ;(bot.pathfinder as UntypedPathfinder).searchRadius = PATH_SEARCH_RADIUS
-  // If the path enters water, hold the head above the surface instead of staying submerged. Only the
-  // jump this reflex started is released: the pathfinder sets `jump` itself to climb out of water and
-  // up blocks, and clearing it on every dry tick would cancel those jumps.
-  let holdingBreath = false
-  bot.on('physicsTick', () => {
-    const head = bot.blockAt(bot.entity.position.offset(0, 1, 0))?.name
-    const submerged = head !== undefined && WATER_BLOCK.test(head)
-    if (submerged) bot.setControlState('jump', true)
-    else if (holdingBreath) bot.setControlState('jump', false)
-    holdingBreath = submerged
-  })
+  attachBreathReflex(bot)
 }
 
 /** Creates a bot; `ready` resolves once it has spawned and movement is configured. */
