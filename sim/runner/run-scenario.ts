@@ -17,6 +17,7 @@ import {
   type Outcome,
   type RunContext,
 } from './run-context.js'
+import { mirrorSpeechToChat } from './chat-mirror.js'
 import { applyDemoRules } from './demo.js'
 import { startSpectatorWatcher } from './spectators.js'
 import { saveCheckpoint, startAct } from './run-actions.js'
@@ -72,6 +73,7 @@ async function measure(
         team: handles.names,
       })
     : null
+  const stopChat = ctx.options.demo ? mirrorSpeechToChat(ctx.log, server.console) : null
   ctx.say(`measuring ${ctx.loaded.scenario.id}`)
   try {
     return await runPollLoop({
@@ -94,6 +96,7 @@ async function measure(
   } finally {
     await act.stop()
     await stopSpectators?.()
+    stopChat?.()
   }
 }
 
