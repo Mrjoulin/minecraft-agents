@@ -56,7 +56,8 @@ function connect(
       deaths.note(name, cause)
     },
     hooks: persona
-      ? ({ body, entityName }) => createSkillHooks(persona, { isDark: () => body.isDark(), entityName })
+      ? ({ body, entityName, isAreaLit }) =>
+          createSkillHooks(persona, { isDark: () => body.isDark(), isAreaLit, entityName })
       : undefined,
   })
 }

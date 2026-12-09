@@ -11,6 +11,7 @@ import {
   type SkillResult,
 } from '../contracts/index.js'
 import { errorMessage, type Clock } from '../runtime/index.js'
+import { isAreaLit } from './area-light.js'
 import { connectBot, type ServerAddress } from './connection.js'
 import { countItems, toPosition, type BodyContext } from './context.js'
 import { createSkillExecutor, type SkillRunOptions } from './executor.js'
@@ -50,9 +51,11 @@ import { registerStrongholdSkills } from './skills/stronghold/index.js'
 import { registerCraftingSkills } from './skills/crafting/index.js'
 import { registerPortalSkills } from './skills/portal/index.js'
 
-/** What a persona hook factory may look at: the finished body and the names of nearby entities. */
+/** What a persona hook factory may look at: the finished body, the light around it and nearby entity names. */
 export interface HookWorld {
   readonly body: Body
+  /** True when the place the bot stands in is lit (torches, or daylight reaching it). */
+  readonly isAreaLit: () => boolean
   readonly entityName: (id: number) => string | null
 }
 
@@ -273,6 +276,7 @@ export function createBotBody(name: string, deps: BodyDeps): BotBody {
   hooks =
     deps.hooks?.({
       body,
+      isAreaLit: () => isAreaLit(bot),
       entityName: (id) => (bot.entities as Partial<Record<number, { name?: string }>>)[id]?.name ?? null,
     }) ?? null
   return Object.freeze({

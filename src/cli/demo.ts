@@ -86,7 +86,8 @@ async function assembleCrew(s: Session): Promise<Crew> {
   for (const persona of DEMO_ROSTER) {
     const handle = createBotBody(persona.name, {
       ...bodyDeps,
-      hooks: ({ body, entityName }) => createSkillHooks(persona, { isDark: () => body.isDark(), entityName }),
+      hooks: ({ body, entityName, isAreaLit }) =>
+        createSkillHooks(persona, { isDark: () => body.isDark(), isAreaLit, entityName }),
     })
     const hooks = createPersonaHooks(persona, handle.body, clock)
     workers.push({
