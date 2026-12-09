@@ -186,7 +186,7 @@ describe('autonomous worker mind', () => {
     expect(await decide()).toMatchObject({ kind: 'say', text: 'Busy right now.' })
   })
 
-  it('wakes the runtime without interrupting for a request to wait', () => {
+  it('wakes the runtime without interrupting for a request to wait, and interrupts for an order', () => {
     const alert = vi.fn<(reason: string, interrupt?: boolean) => void>()
     let listener: (d: Delivery) => void = () => undefined
     const onDelivery = (_name: string, l: (d: Delivery) => void) => {
@@ -197,7 +197,8 @@ describe('autonomous worker mind', () => {
     wakeOnCall(bus, 'Ana', { alert })
     listener(meetDelivery({ kind: 'wait_for_me', at: AT, holdMs: 20_000 }))
     listener(meetDelivery({ kind: 'come_to_me', at: AT, holdMs: 20_000 }))
-    expect(alert.mock.calls.map((c) => c[1])).toEqual([false, true])
+    listener({ type: 'mission', from: 'Commander', packet } as Delivery)
+    expect(alert.mock.calls.map((c) => c[1])).toEqual([false, true, true])
   })
 
   it('shows the goal and the order, and no hidden persona, in the prompt', async () => {

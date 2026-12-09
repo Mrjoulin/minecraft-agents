@@ -59,6 +59,12 @@ function deepDrop(bot: Bot, foot: Vec3): boolean {
   return true
 }
 
+/** True while the pathfinder walks the bot along a route (test fakes may have no pathfinder). */
+function followingRoute(bot: Bot): boolean {
+  const finder = bot.pathfinder as Partial<Bot['pathfinder']> | undefined
+  return finder?.isMoving?.() ?? false
+}
+
 /** Reads terrain danger only: lava underfoot and deep drops ahead. */
 export function observeTerrain(bot: Bot): TerrainHazard | undefined {
   const { position, velocity, onGround } = bot.entity
@@ -66,6 +72,9 @@ export function observeTerrain(bot: Bot): TerrainHazard | undefined {
   const ahead = position.offset(velocity.x * LOOKAHEAD_TICKS, 0, velocity.z * LOOKAHEAD_TICKS).floored()
   const lava = lavaAt(bot, current) ?? (!ahead.equals(current) ? lavaAt(bot, ahead) : undefined)
   if (lava) return { kind: 'lava', from: toPosition(lava.offset(0.5, 0.5, 0.5)) }
+  // A route the pathfinder walks already keeps its falls short; a drop alarm then only fights it and
+  // cancelled every walk past a slope in the 2026-12-09 demo runs (A7).
+  if (followingRoute(bot)) return undefined
   if (onGround && !ahead.equals(current) && deepDrop(bot, ahead)) {
     return { kind: 'drop', from: toPosition(ahead.offset(0.5, 0, 0.5)) }
   }
