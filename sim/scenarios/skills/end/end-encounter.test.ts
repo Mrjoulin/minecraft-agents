@@ -279,13 +279,13 @@ it('uses an observed sideways End-stone footing when the direct path is blocked'
   let feet = position(74.5, 49, 0.5)
   fixture.bodyPosition.mockImplementation(() => feet)
   fixture.isBuilt.mockImplementation(({ x, y, z }, pattern) => {
-    const floor = (x === 74 && z === 0) || (x === 72 && z === 4)
+    const floor = (x === 74 && z === 0) || (x === 75 && z === 5)
     return pattern?.test(floor && y === 48 ? 'end_stone' : 'air') ?? false
   })
   fixture.nearestEntity.mockReturnValueOnce(null)
   fixture.invokeSkill
     .mockImplementationOnce(() => {
-      feet = position(72.5, 49, 4.5)
+      feet = position(75.5, 49, 5.5)
       return Promise.resolve({ ok: true, out: { position: feet, reached: true }, took: 0 })
     })
     .mockImplementation((_name, skill) => {
@@ -302,7 +302,7 @@ it('uses an observed sideways End-stone footing when the direct path is blocked'
   await fightDragon(fixture.ctx)
 
   expect(fixture.invokeSkill.mock.calls).toEqual([
-    ['Slayer', 'go_to', { position: position(72, 49, 4), range: 0 }],
+    ['Slayer', 'go_to', { position: position(75, 49, 5), range: 0 }],
     ['Slayer', 'destroy_crystal', { crystalId: CRYSTAL_ID }],
     ['Slayer', 'fight_dragon'],
   ])
