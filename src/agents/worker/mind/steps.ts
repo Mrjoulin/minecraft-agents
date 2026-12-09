@@ -77,7 +77,11 @@ function sendReport(
   { alarm = false, to = core.mission?.packet.reportTo, tries = 0 }: SendOptions = {},
 ): boolean {
   if (!to) return false
-  const sent = core.deps.missions.report(core.deps.agent, to, report, { alarm })
+  const sent = core.deps.missions.report(core.deps.agent, to, report, {
+    alarm,
+    // A retry nobody heard is shouted, the way the ask escalation does it (#183, #198).
+    volume: tries >= 1 ? 'shout' : undefined,
+  })
   if (sent.ok) core.deps.record('plan.report', { agent: core.deps.agent, to, report })
   const { reportRetryMs, reportRetryMaxMs } = core.options
   const retryAt = core.deps.clock.now() + retryDelay(tries + 1, reportRetryMs, reportRetryMaxMs)

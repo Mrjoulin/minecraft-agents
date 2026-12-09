@@ -54,7 +54,8 @@ describe('reports nobody heard', () => {
     flushReport(core)
     expect(core.pendingReport).toBeNull()
     expect(sendReport).toHaveBeenCalledTimes(2)
-    expect(sendReport).toHaveBeenLastCalledWith('Ana', 'Commander', report, { alarm: false })
+    // The retry (#198): an unheard report is shouted again, so it can reach a far commander.
+    expect(sendReport).toHaveBeenLastCalledWith('Ana', 'Commander', report, { alarm: false, volume: 'shout' })
   })
 })
 
