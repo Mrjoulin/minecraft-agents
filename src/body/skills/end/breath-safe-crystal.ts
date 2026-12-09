@@ -42,7 +42,7 @@ interface RecoveryActions {
 const COAST_POLL_MS = 50
 const COAST_TIMEOUT_MS = 3_000
 const CRYSTAL_RECOVERY_HEALTH = 12
-const DRAGON_SAFE_DISTANCE = 15
+const DRAGON_SAFE_DISTANCE = 24
 
 function nearbyDragon(bot: Bot): Entity | undefined {
   const dragon = nearestDragon(bot)
