@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { failed, succeeded, type SkillResult, type SkillSpec } from '../../../contracts/index.js'
 import { position, systemClock } from '../../../runtime/index.js'
 import type { BodyContext } from '../../context.js'
-import { dangerAt, protectCrystalFromBreath } from './breath-safe-crystal.js'
+import { dangerAt, interruptForNearbyDragon, protectCrystalFromBreath } from './breath-safe-crystal.js'
 import { protectEndTravel } from './index.js'
 
 type Bot = BodyContext['bot']
@@ -167,6 +167,37 @@ it('treats a nearby dragon as an unsafe crystal attack position', () => {
   Object.assign(f.bot, { entities: { ...f.entities, [dragon.id]: dragon } })
 
   expect(dangerAt(f.bot as unknown as Bot)).toBe(true)
+})
+
+it('interrupts End travel when the dragon enters the nearby attack range', async () => {
+  const f = setup()
+  const dragon = {
+    id: PROJECTILE_ID + 1,
+    name: 'ender_dragon',
+    isValid: true,
+    position: new Vec3(0.5, FLOOR_Y, 12),
+    velocity: new Vec3(0, 0, 0),
+  }
+  Object.assign(f.bot, { entities: { ...f.entities, [dragon.id]: dragon } })
+  const traveling = interruptForNearbyDragon(
+    f.bot as unknown as Bot,
+    new AbortController().signal,
+    (signal) =>
+      new Promise((resolve) => {
+        signal.addEventListener(
+          'abort',
+          () => {
+            resolve('stopped')
+          },
+          { once: true },
+        )
+      }),
+  )
+
+  f.bot.emit('physicsTick')
+
+  await expect(traveling).resolves.toBe('dragon')
+  expect(f.bot.listenerCount('physicsTick')).toBe(0)
 })
 
 it('waits for interrupted End travel to release its goal and resumes within the original time budget', async () => {
