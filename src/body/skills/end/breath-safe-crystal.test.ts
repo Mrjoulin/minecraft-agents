@@ -98,14 +98,16 @@ it('releases the draw before dodging a fireball and verifies new footing after d
   f.player.onGround = false
   f.player.position.y += 0.25
   f.bot.emit('physicsTick')
+  f.projectile.isValid = false
   await vi.advanceTimersByTimeAsync(100)
   expect(f.inputs.has('forward')).toBe(false)
+  expect(f.run).toHaveBeenCalledOnce()
+  await vi.advanceTimersByTimeAsync(1_250)
   expect(f.run).toHaveBeenCalledOnce()
 
   const landing = new Vec3(0.75, FLOOR_Y - 1, 0.5)
   f.player.position.update(landing)
   f.player.onGround = true
-  f.projectile.isValid = false
   await vi.advanceTimersByTimeAsync(100)
   expect(f.inspectFooting).toHaveBeenCalledWith(f.bot, landing, landing)
   await expect(result).resolves.toMatchObject({ ok: true })

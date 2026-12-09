@@ -40,7 +40,7 @@ interface RecoveryActions {
 }
 
 const COAST_POLL_MS = 50
-const COAST_TIMEOUT_MS = 1_000
+const COAST_TIMEOUT_MS = 3_000
 const CRYSTAL_RECOVERY_HEALTH = 12
 const DRAGON_SAFE_DISTANCE = 15
 
