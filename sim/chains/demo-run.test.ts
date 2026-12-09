@@ -64,6 +64,12 @@ describe('demo flags', () => {
     expect(parseChainFlags(['--public-host', '0.0.0.0']).ok).toBe(false)
     expect(parseChainFlags(['--demo', '--view-distance', '1']).ok).toBe(false)
     expect(parseChainFlags(['--world']).ok).toBe(false)
+    expect(parseChainFlags(['--variant', 'no-such-variant']).ok).toBe(false)
+  })
+
+  it('takes a registered variant for every stage (A7)', () => {
+    const parsed = parseChainFlags(['--variant', 'autonomous-personas-none'])
+    expect(parsed.ok && parsed.flags.variant).toBe('autonomous-personas-none')
   })
 
   it('parses stage budgets and applies them over the chain', () => {
