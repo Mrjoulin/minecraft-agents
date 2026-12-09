@@ -97,7 +97,7 @@ export async function createPlayerSetup(
       killServers: () => {
         tracker.killAll()
       },
-      describe: `scenario player, ${args.llm} LLM mode, runs from checkpoints`,
+      describe: `scenario player, ${args.llm} LLM mode${args.variant ? `, variant ${args.variant}` : ''}, runs from checkpoints`,
     },
   }
 }

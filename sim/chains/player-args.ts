@@ -3,6 +3,7 @@
 import { SERVER_FLAVOURS, type ServerFlavour } from '../../src/config/index.js'
 import { LLM_MODES, type LlmMode } from '../../src/contracts/index.js'
 import type { PortRange, RunPorts } from '../runner/index.js'
+import { variantNames } from '../variants.js'
 import { STAGE_IDS, type ChainConfig, type StageId } from './chain.js'
 
 export const PLAYER_KINDS = ['assist', 'scenario'] as const
@@ -16,6 +17,7 @@ export const PLAYER_USAGE = `Stage player options:
   --port <n>             game port of the run's server (with --rcon-port; default: a free pair from ${DEFAULT_PLAYER_PORT_RANGE.from}-${DEFAULT_PLAYER_PORT_RANGE.to})
   --rcon-port <n>        RCON port of the run's server
   --flavour <name>       server to run on: ${SERVER_FLAVOURS.join(' or ')} (default: MC_SERVER_FLAVOUR, else vanilla)
+  --variant <name>       agent-setup variant of every stage's team run (registered in sim/variants.ts)
   --stages <ids>         play only these stages, comma separated and in chain order (e.g. m0,m1)
   --budget-game-min <n>  replace every stage's in-game minute budget`
 
@@ -25,6 +27,8 @@ export interface PlayerArgs {
   /** A fixed pair of ports; null means "any free pair from the default range". */
   readonly ports: RunPorts | null
   readonly flavour: ServerFlavour | null
+  /** The `--variant` name, validated against the register; null keeps each scenario's own setup. */
+  readonly variant: string | null
   readonly stages: readonly StageId[] | null
   readonly budgetGameMin: number | null
 }
@@ -41,6 +45,7 @@ interface Draft {
   game: number | null
   rcon: number | null
   flavour: ServerFlavour | null
+  variant: string | null
   stages: StageId[] | null
   budgetGameMin: number | null
 }
@@ -89,6 +94,13 @@ function applyFlag(draft: Draft, flag: string, value: string | undefined): strin
       draft.flavour = flavour
       return 2
     }
+    case '--variant': {
+      const known = variantNames()
+      if (!value || !known.includes(value))
+        return `--variant needs a registered name (known: ${known.join(', ')})`
+      draft.variant = value
+      return 2
+    }
     case '--port':
       return number(1, MAX_PORT, (n) => (draft.game = n))
     case '--rcon-port':
@@ -122,6 +134,7 @@ export function parsePlayerArgs(argv: readonly string[]): ParsedPlayerArgs {
     game: null,
     rcon: null,
     flavour: null,
+    variant: null,
     stages: null,
     budgetGameMin: null,
   }
@@ -137,8 +150,8 @@ export function parsePlayerArgs(argv: readonly string[]): ParsedPlayerArgs {
   }
   const ports = portsOf(draft)
   if (typeof ports === 'string') return { ok: false, message: ports }
-  const { player, llm, flavour, stages, budgetGameMin } = draft
-  return { ok: true, args: { player, llm, ports, flavour, stages, budgetGameMin }, rest }
+  const { player, llm, flavour, variant, stages, budgetGameMin } = draft
+  return { ok: true, args: { player, llm, ports, flavour, variant, stages, budgetGameMin }, rest }
 }
 
 /** The chain restricted to `--stages` and with the `--budget-game-min` budgets; a restricted chain gets its own id. */
