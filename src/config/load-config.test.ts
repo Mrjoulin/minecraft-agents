@@ -48,6 +48,13 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ LLM_BASE_URL: 'nope' })).toThrow(/LLM_BASE_URL/)
   })
 
+  it('reads the LLM transport and whether the model was set explicitly', () => {
+    expect(loadConfig({}).llm).toMatchObject({ transport: 'http', modelExplicit: false })
+    const explicit = loadConfig({ LLM_TRANSPORT: 'claude-code', LLM_MODEL: 'sonnet' }).llm
+    expect(explicit).toMatchObject({ transport: 'claude-code', modelExplicit: true })
+    expect(() => loadConfig({ LLM_TRANSPORT: 'carrier-pigeon' })).toThrow(/LLM_TRANSPORT/)
+  })
+
   it('reads LLM gateway settings', () => {
     const llm = loadConfig({
       LLM_MODE: 'replay',

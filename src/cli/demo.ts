@@ -20,7 +20,7 @@ import {
   type WorldDeps,
 } from '../gm/index.js'
 import { createHutBlueprint, describeProgress, hutProgress } from '../knowledge/index.js'
-import { createLlmClient, type LlmClient } from '../llm/index.js'
+import { createClaudeCodeTransport, createLlmClient, type LlmClient } from '../llm/index.js'
 import { createGuard, createPersonaHooks, createSkillHooks } from '../personas/index.js'
 import { errorDetail, errorMessage, position, systemClock } from '../runtime/index.js'
 import { createRunLog, type RunLog } from '../telemetry/index.js'
@@ -74,7 +74,18 @@ function createSession(): Session {
       log.record('error', { agent: name, where: 'hear', message: errorMessage(err) }),
   })
   const stub = config.llm.mode === 'stub' ? createHutStubPolicy() : undefined
-  const llm = createLlmClient({ settings: config.llm, record: log.record, clock, stub })
+  // One shared brain client for the whole team: with LLM_TRANSPORT=claude-code every agent (the
+  // commander and the workers) thinks through a local headless Claude Code CLI instead of the
+  // HTTP endpoint, so the wiring stays at this single creation site.
+  const transport =
+    config.llm.transport === 'claude-code'
+      ? createClaudeCodeTransport({
+          defaultModel: config.llm.model,
+          defaultModelExplicit: config.llm.modelExplicit,
+          clock,
+        })
+      : undefined
+  const llm = createLlmClient({ settings: config.llm, record: log.record, clock, stub, transport })
   return { config, log, world, bus, llm, blueprint: createHutBlueprint(CAMP.hut) }
 }
 

@@ -70,6 +70,12 @@ Without model access, `LLM_MODE=stub npm run demo` runs the same session with sc
 `LLM_MODE=record` saves real replies to a cassette and `LLM_MODE=replay` plays them back without
 network or cost; see `.env.example` for budgets, rate limits and per-agent models.
 
+With a local Claude Code login, `LLM_TRANSPORT=claude-code npm run demo` gives every agent (the
+commander and the workers) the Claude Code CLI as its brain: each call runs `claude -p` headless on
+this machine, authenticated by the existing login instead of an API key, and the team shares the
+machine's Claude Code limits. The default is the HTTP endpoint above; leave `LLM_MODEL` unset (or
+set it to a model the CLI accepts, such as `sonnet`) so the CLI keeps its own model.
+
 To record with a real Minecraft client, start the demo with a start gate:
 
 ```bash
