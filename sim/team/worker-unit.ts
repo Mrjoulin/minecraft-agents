@@ -17,6 +17,7 @@ import type { LlmClient } from '../../src/llm/index.js'
 import { createMemoryStore, IN_MEMORY, type MemoryStore } from '../../src/memory/index.js'
 import { createGuard } from '../../src/personas/index.js'
 import type { Clock } from '../../src/runtime/index.js'
+import type { TeamMode } from '../variants.js'
 
 const NO_PERSONA = { publicBio: 'a worker on the team', hiddenPrompt: 'You have no hidden personality.' }
 
@@ -42,6 +43,8 @@ export interface WorkerUnitDeps {
   readonly mcVersion: string
   /** The fact tool answers inventory-and-world questions; the E4 `factTools: false` variant removes it. */
   readonly factTools: boolean
+  /** Which worker mind runs (A7): the classic task planner or the autonomous one. */
+  readonly teamMode: TeamMode
 }
 
 function memoryPortOf(store: MemoryStore): MemoryPort {

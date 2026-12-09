@@ -47,6 +47,8 @@ export interface CommanderDeps {
   readonly personaTruth?: ReadonlyMap<string, Persona | null>
   /** Set by a `commanderBriefing` variant (#172): route knowledge handed as given facts. */
   readonly commanderBriefing?: TeamSetupOverrides['commanderBriefing']
+  /** How the team works (A7); `autonomous` makes the commander give orders as intent. */
+  readonly teamMode: NonNullable<TeamSetupOverrides['teamMode']>
 }
 
 /** A camp around where the commander stands: the chest and table where the M0 fixtures put them. */
