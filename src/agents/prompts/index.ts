@@ -6,6 +6,7 @@ export {
   commanderReviewPrompt,
   commanderStrategyPrompt,
   commanderObservePrompt,
+  type CommanderStyle,
   type StrategySituation,
   type ObserveSituation,
 } from './commander-prompts.js'
