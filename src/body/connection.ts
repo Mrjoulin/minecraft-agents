@@ -8,6 +8,10 @@ const { pathfinder, Movements } = pathfinderPkg
 const THINK_TIMEOUT_MS = 4000
 const PATH_SEARCH_RADIUS = 64
 const PROTECTED_BLOCKS = /(_planks|_door|^crafting_table|^campfire|^chest)$/
+// A* otherwise treats water as cheap and routes through lakes; a moderate cost prefers a dry detour but
+// still allows a crossing, and the breath reflex below keeps the head above water.
+const LIQUID_COST = 5
+const WATER_BLOCK = /^(water|flowing_water)$/
 
 export interface ServerAddress {
   readonly host: string
@@ -16,7 +20,12 @@ export interface ServerAddress {
 }
 
 // Fields the pathfinder reads at runtime but its typings omit.
-type UntypedMovements = InstanceType<typeof Movements> & { scafoldingBlocks: number[] }
+type UntypedMovements = InstanceType<typeof Movements> & {
+  scafoldingBlocks: number[]
+  liquidCost: number
+  canSwim: boolean
+  infiniteLiquidDropdownDistance: boolean
+}
 type UntypedPathfinder = Bot['pathfinder'] & { searchRadius: number }
 
 function configureMovement(bot: Bot): void {
@@ -25,6 +34,9 @@ function configureMovement(bot: Bot): void {
   moves.allow1by1towers = false
   moves.allowParkour = true
   moves.scafoldingBlocks = []
+  moves.canSwim = true
+  moves.liquidCost = LIQUID_COST
+  moves.infiniteLiquidDropdownDistance = false
   // Bots may dig to get unstuck, but never through anything the team built or placed.
   bot.registry.blocksArray
     .filter((b) => PROTECTED_BLOCKS.test(b.name))
@@ -33,6 +45,12 @@ function configureMovement(bot: Bot): void {
   bot.pathfinder.thinkTimeout = THINK_TIMEOUT_MS
   // Unlimited A* on an unreachable goal explores the whole loaded world and exhausts the heap.
   ;(bot.pathfinder as UntypedPathfinder).searchRadius = PATH_SEARCH_RADIUS
+  // If the path enters water, hold the head above the surface instead of staying submerged.
+  bot.on('physicsTick', () => {
+    const feet = bot.entity.position
+    const head = bot.blockAt(feet.offset(0, 1, 0))?.name
+    bot.setControlState('jump', head !== undefined && WATER_BLOCK.test(head))
+  })
 }
 
 /** Creates a bot; `ready` resolves once it has spawned and movement is configured. */
