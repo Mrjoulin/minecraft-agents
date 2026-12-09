@@ -45,11 +45,16 @@ function configureMovement(bot: Bot): void {
   bot.pathfinder.thinkTimeout = THINK_TIMEOUT_MS
   // Unlimited A* on an unreachable goal explores the whole loaded world and exhausts the heap.
   ;(bot.pathfinder as UntypedPathfinder).searchRadius = PATH_SEARCH_RADIUS
-  // If the path enters water, hold the head above the surface instead of staying submerged.
+  // If the path enters water, hold the head above the surface instead of staying submerged. Only the
+  // jump this reflex started is released: the pathfinder sets `jump` itself to climb out of water and
+  // up blocks, and clearing it on every dry tick would cancel those jumps.
+  let holdingBreath = false
   bot.on('physicsTick', () => {
-    const feet = bot.entity.position
-    const head = bot.blockAt(feet.offset(0, 1, 0))?.name
-    bot.setControlState('jump', head !== undefined && WATER_BLOCK.test(head))
+    const head = bot.blockAt(bot.entity.position.offset(0, 1, 0))?.name
+    const submerged = head !== undefined && WATER_BLOCK.test(head)
+    if (submerged) bot.setControlState('jump', true)
+    else if (holdingBreath) bot.setControlState('jump', false)
+    holdingBreath = submerged
   })
 }
 
