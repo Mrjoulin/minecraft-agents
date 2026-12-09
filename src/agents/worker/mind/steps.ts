@@ -77,7 +77,11 @@ function sendReport(
   { alarm = false, to = core.mission?.packet.reportTo, tries = 0 }: SendOptions = {},
 ): boolean {
   if (!to) return false
-  const sent = core.deps.missions.report(core.deps.agent, to, report, { alarm })
+  const sent = core.deps.missions.report(core.deps.agent, to, report, {
+    alarm,
+    // A retry nobody heard is shouted, the way the ask escalation does it (#183, #198).
+    volume: tries >= 1 ? 'shout' : undefined,
+  })
   if (sent.ok) core.deps.record('plan.report', { agent: core.deps.agent, to, report })
   const { reportRetryMs, reportRetryMaxMs } = core.options
   const retryAt = core.deps.clock.now() + retryDelay(tries + 1, reportRetryMs, reportRetryMaxMs)
@@ -97,6 +101,8 @@ function block(core: MindCore, reason: string, alarm: boolean): void {
   // The blocked report is the first ask for a way on; the next ask waits `blockedReplanMs`, doubling.
   core.blockedAskedAt = core.deps.clock.now()
   core.blockedAsks = 0
+  // One more blocked episode on this mission (#197): enough of them and the worker stops asking.
+  core.blockedEpisodes += 1
   publishPlan(core, core.mission)
   // A commander who heard this in person is close and knows; one who did not gets a walk back (#191).
   core.returnNeeded = !sendReport(core, statusReportOf(core.mission, [reason]), { alarm })
@@ -223,6 +229,8 @@ export async function takeNextMission(core: MindCore, signal?: AbortSignal): Pro
   core.mission = startMission(packet, usable(core, reply.steps))
   // The hand-over was in person: this is where the reportee was last seen (#191).
   core.lastSeenReportTo = core.deps.position?.() ?? null
+  // A new mission starts the blocked-episode count fresh (#197).
+  core.blockedEpisodes = 0
   core.runningStep = -1
   core.failure = null
   publishPlan(core, core.mission)
@@ -345,6 +353,11 @@ function startReturn(core: MindCore, mission: MissionState): Decision {
   return { kind: 'act', skill: step.skill, args: step.args, why: step.do }
 }
 
+/** Whether a walk back to the reportee may start (#191): the block went unheard, no walk runs, and the mission names who to report to. */
+function mayReturn(core: MindCore, mission: MissionState): boolean {
+  return core.returnNeeded && !core.returnWalking && Boolean(mission.packet.reportTo)
+}
+
 /**
  * A blocked worker asks for a way around after a wait (throttled, doubling up to `blockedReplanMaxMs`).
  * Steps in the reply resume the mission; an empty reply leaves it blocked and the next ask comes later.
@@ -360,6 +373,11 @@ async function recoverBlocked(core: MindCore, signal?: AbortSignal): Promise<Dec
     return { kind: 'wait', ms: Math.max(1, Math.ceil(delay - due)), why: 'blocked, waiting for a way on' }
   core.blockedAskedAt = deps.clock.now()
   core.blockedAsks += 1
+  // Enough blocked episodes on this mission: the material is not easily obtained — stop asking the
+  // worker and go back to report (#197). A commander who heard in person stays close: then the
+  // worker keeps trying ways around instead of walking.
+  if (core.blockedEpisodes >= options.returnAfterEpisodes && mayReturn(core, mission))
+    return startReturn(core, mission)
   const blocker = mission.blockers.join('; ') || 'I am stuck'
   const asked = await askOrReject(() =>
     core.ask(
@@ -382,7 +400,7 @@ async function recoverBlocked(core: MindCore, signal?: AbortSignal): Promise<Dec
   const steps = usable(core, reply.steps)
   if (steps.length === 0) {
     // No way around: if the commander never heard the block in person, go back and say it (#191).
-    if (core.returnNeeded && !core.returnWalking && mission.packet.reportTo) return startReturn(core, mission)
+    if (mayReturn(core, mission)) return startReturn(core, mission)
     return { kind: 'wait', ms: SHORT_WAIT_MS, why: reply.reason ?? 'no way around' }
   }
   resume(core, steps, `asked for a way around: ${blocker}`)
@@ -434,6 +452,7 @@ async function finishMission(core: MindCore, mission: MissionState, signal?: Abo
   publishPlan(core, core.mission)
   sendReport(core, statusReportOf(core.mission))
   core.mission = null
+  core.blockedEpisodes = 0
   if (!mission.packet.standing) return { kind: 'wait', ms: SHORT_WAIT_MS, why: 'mission done' }
   return nextRoundOf(core, mission, signal)
 }

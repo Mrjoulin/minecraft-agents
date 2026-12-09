@@ -1,10 +1,11 @@
-// Skill scenario (S8): "4 beds crafted". Four sheep stand next to the agent; it shears them for wool without
-// killing any and crafts four beds (the kit has planks and shears).
+// Skill scenario (S8): "4 beds crafted". Twenty-four sheep stand next to the agent; it shears for the
+// 12 wool four beds need without killing any, then crafts the beds (the kit has planks and shears).
 import type { SkillScenarioContext } from '../../../runner/index.js'
 import { skillScenario, summonRow } from '../../../suite/index.js'
 
 const SHEPHERD = 'Shepherd'
-const SHEEP = 4
+const SHEEP = 24
+const SHEAR_COUNT = 12
 const BEDS = 4
 
 export default skillScenario({
@@ -18,7 +19,9 @@ export default skillScenario({
   suites: ['nightly'],
 })
 
-export async function act({ invokeSkill }: SkillScenarioContext): Promise<void> {
-  await invokeSkill(SHEPHERD, 'shear', { count: SHEEP })
+export async function act({ invokeSkill, rcon }: SkillScenarioContext): Promise<void> {
+  await invokeSkill(SHEPHERD, 'shear', { count: SHEAR_COUNT })
+  // The herd walks the bot away from the camp table; put a table where it finished.
+  await rcon.query(`execute at ${SHEPHERD} run setblock ~2 ~ ~ minecraft:crafting_table`)
   await invokeSkill(SHEPHERD, 'craft', { item: 'white_bed', count: BEDS })
 }

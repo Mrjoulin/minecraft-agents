@@ -26,7 +26,12 @@ export interface MissionPort {
     to: string,
     response: { mission: string; answer: 'accept' | 'negotiate' | 'refuse'; reason: string | null },
   ): SendResult
-  report(from: string, to: string, report: StatusReport, options?: { alarm?: boolean }): SendResult
+  report(
+    from: string,
+    to: string,
+    report: StatusReport,
+    options?: { alarm?: boolean; volume?: 'whisper' | 'talk' | 'shout' },
+  ): SendResult
 }
 
 /** The worker's own memory (K4), seen as prompt lines and notes. */
@@ -50,6 +55,8 @@ export interface WorkerMindOptions {
   readonly blockedReplanMs: number
   /** The longest wait between two asks for a way around a block. */
   readonly blockedReplanMaxMs: number
+  /** After this many blocked episodes on one mission the worker stops asking and goes back to report (#197). */
+  readonly returnAfterEpisodes: number
   readonly lookupRounds: number
   /** First wait before an unheard report is sent again; it doubles after each miss. */
   readonly reportRetryMs: number
@@ -67,6 +74,7 @@ export const DEFAULT_WORKER_MIND_OPTIONS: WorkerMindOptions = Object.freeze({
   askWorkMaxMs: 240_000,
   blockedReplanMs: 60_000,
   blockedReplanMaxMs: 300_000,
+  returnAfterEpisodes: 3,
   lookupRounds: 2,
   reportRetryMs: 10_000,
   reportRetryMaxMs: 120_000,
@@ -134,6 +142,8 @@ export interface MindCore {
   /** When the worker was last blocked (clock ms), and how many ways around it has asked for. */
   blockedAskedAt: number
   blockedAsks: number
+  /** Blocked episodes on the current mission with no new mission in between (#197). */
+  blockedEpisodes: number
   /** Where the mission's reportee was last seen in person: the worker's own position at hand-over (#191). */
   lastSeenReportTo: Position | null
   /** The block report was not heard in person: go back and report it when no way around is found (#191). */

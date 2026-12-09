@@ -80,6 +80,8 @@ export interface ReportOptions {
   readonly text?: string
   /** An alarm is shouted (40 blocks); everything else is said at talk volume. */
   readonly alarm?: boolean
+  /** Overrides the alarm-based volume (#198): a retry that was not heard is shouted. */
+  readonly volume?: 'whisper' | 'talk' | 'shout'
 }
 
 export interface AnnounceOptions {
