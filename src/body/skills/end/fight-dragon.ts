@@ -234,7 +234,7 @@ async function retreat(
   const { ctx, hasStepFooting } = encounter
   if (!hasSettled(ctx.bot)) return
   const to = chooseBreathRetreat(from, clouds, (to) => hasStepFooting(ctx.bot, from, to))
-  if (!to) return failed('DANGER', 'No verified supported retreat from observed dragon breath', 0)
+  if (!to) return
   const result = await walkOrRecover(encounter, { from, to }, signal)
   if (!result || result.ok || !RETRYABLE_FAILURES.has(result.code)) return result
   if (inDragonBreath(ctx.bot.entity.position, observeDragonBreath(ctx.bot)))
