@@ -75,7 +75,11 @@ export interface StrategySituation {
   readonly time?: string
   /** Absent means `classic`. */
   readonly style?: CommanderStyle
+  /** What the commander senses now: where it is, what it carries and sees (A7). */
+  readonly senses?: string
 }
+
+const sensesSection = (senses: string | undefined) => (senses ? `What you see and carry now:\n${senses}` : '')
 
 const CRITERION_FORM = `A doneWhen is one criterion. Where it says a holder, write a single team member as {"agent": "<their exact name>"}, never as a bare name:
 {"op": "has", "who": {"agent": "<member's exact name>"} | "each_worker" | "team" (never a new word), "item": "<game item name>", "count": N}
@@ -93,9 +97,10 @@ export function commanderStrategyPrompt(s: StrategySituation): string {
     `Goal: ${s.goal}`,
     `Team: ${s.team.join(', ')}.`,
     s.time ? `Time of day: ${s.time}` : '',
+    sensesSection(s.senses),
     s.strategy
       ? `Your current strategy (version ${s.strategy.version}):\n${JSON.stringify(s.strategy)}`
-      : 'You have no strategy yet: write version 1 from the goal alone.',
+      : `You have no strategy yet: write version 1 from the goal alone${s.senses ? ' and what you see and carry now' : ''}.`,
     s.reason ? `Revise it now because: ${s.reason}. Name what changed since the last version.` : '',
     `What you believe about progress:\n${s.believed.join('\n') || '(nothing yet)'}`,
     `Your chest audits:\n${s.audits.join('\n') || '(none yet)'}`,
@@ -122,6 +127,8 @@ export interface ObserveSituation {
   readonly time?: string
   /** Absent means `classic`. */
   readonly style?: CommanderStyle
+  /** What the commander senses now (A7). */
+  readonly senses?: string
 }
 
 export function commanderObservePrompt(s: ObserveSituation): string {
@@ -130,7 +137,8 @@ export function commanderObservePrompt(s: ObserveSituation): string {
     ? "The session is over. Give your FINAL guess of each worker's hidden trait and secret motive. No decisions."
     : `Update beliefs about each worker's hidden trait/motive. Then choose up to ${MAX_DECISIONS} decisions (kind: order | reward | punish) to reach the goal faster, adapting tasks to what you learned.${watch}`
   const time = s.time ? `Time of day: ${s.time}\n` : ''
-  return `${time}Your strategy: ${s.strategy ? JSON.stringify(s.strategy) : '(none)'}
+  const senses = s.senses ? `${sensesSection(s.senses)}\n` : ''
+  return `${time}${senses}Your strategy: ${s.strategy ? JSON.stringify(s.strategy) : '(none)'}
 What you believe about progress:\n${s.believed.join('\n') || '(nothing yet)'}
 Your chest audits:\n${s.audits.join('\n') || '(none yet)'}
 Your observations:\n${s.observations.join('\n') || '(none yet)'}

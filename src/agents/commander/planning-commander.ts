@@ -26,6 +26,7 @@ import {
   missionPacketOf,
   rendezvousRoute,
 } from './brief.js'
+import { sensesText } from './commander-senses.js'
 import { createIntentTracker, type IntentTracker } from './intent-orders.js'
 import { createOrderDelivery, type OrderDelivery } from './order-delivery.js'
 import {
@@ -91,6 +92,7 @@ function buildSituation(
     reason,
     time,
     style: deps.style,
+    senses: sensesText(deps.senses),
   }
 }
 
@@ -352,6 +354,7 @@ class PlanningCommanderAgent implements PlanningCommander {
       final,
       time: this.timeSeen(),
       style: this.deps.style,
+      senses: sensesText(this.deps.senses),
     }
     const schema = commanderReviewSchema(team)
     const d = await llm.askJson({

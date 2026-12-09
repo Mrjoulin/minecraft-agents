@@ -107,7 +107,8 @@ function placeLines(places: readonly PlaceInfo[]): string {
   )
 }
 
-function senseLines(s: WorkerSnapshot): string {
+/** What a body senses, as prompt lines; the commander's prompts use it for its own senses too. */
+export function describeSenses(s: WorkerSnapshot): string {
   const p = s.position
   const at = p ? `${Math.round(p.x)} ${Math.round(p.y)} ${Math.round(p.z)}` : 'unknown'
   const blocks = Object.entries(s.blocks)
@@ -118,7 +119,7 @@ Position: ${at} (${s.dimension})
 Blocks around you (count within sight): ${blocks || 'nothing notable'}
 Animals: ${things(s.animals)}
 Hostile mobs: ${things(s.hostiles)}
-Teammates in sight: ${things(s.teammates)}`
+Teammates in sight: ${things(s.teammates)}${s.farSight?.length ? `\nFar in sight: ${things(s.farSight)}` : ''}`
 }
 
 const ANSWER_LINES = {
@@ -134,7 +135,7 @@ export function autonomousWorkerPrompt(s: AutonomousSituation, places: readonly 
   return `Team goal: ${s.goal}
 Your order: ${s.order ?? 'no order right now'}
 Commander's latest words to you: ${s.commanderWords ?? 'nothing yet'}
-${time}${senseLines(s.snapshot)}
+${time}${describeSenses(s.snapshot)}
 You carry: ${JSON.stringify(s.inventory)}
 Places you know by name (return_to takes these names):\n${placeLines(places)}
 You remember:\n${list(s.memory, 'nothing yet')}

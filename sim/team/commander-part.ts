@@ -15,6 +15,7 @@ import { offset, type Clock, type Position } from '../../src/runtime/index.js'
 import { briefingLines } from './briefings.js'
 import type { TeamSetupOverrides } from '../variants.js'
 import { personaTruthLines } from './variant-setup.js'
+import { createWorkerSenses, inventoryOf } from './worker-senses.js'
 
 /** Wall-clock allowance per game minute of the scenario's timeout, for the commander's own loop. */
 const WALL_MS_PER_GAME_MINUTE = 120_000
@@ -56,6 +57,12 @@ export function campAt(p: Position): Camp {
   return { pad: p, chest: offset(p, 2, 0, -2), fire: p, hut: p, table: offset(p, 2, 0, 0) }
 }
 
+/** The commander's own senses: the same look around a worker gets, plus what it carries (A7). */
+function commanderSenses(handle: BotBody) {
+  const senses = createWorkerSenses(handle)
+  return () => ({ snapshot: senses.snapshot(), inventory: inventoryOf(handle) })
+}
+
 function planningCommander(deps: CommanderDeps, handle: BotBody): CommanderPart {
   let commander: PlanningCommander | null = null
   return {
@@ -82,6 +89,7 @@ function planningCommander(deps: CommanderDeps, handle: BotBody): CommanderPart 
           ...deps.tracker.evidenceLines(deps.clock.now()),
         ],
         missions: deps.missions,
+        senses: commanderSenses(handle),
         style: deps.teamMode === 'autonomous' ? 'intent' : 'classic',
       })
       const durationMs = deps.scenario.timeout.gameMinutes * WALL_MS_PER_GAME_MINUTE

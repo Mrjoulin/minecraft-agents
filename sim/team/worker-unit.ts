@@ -21,7 +21,7 @@ import { createMemoryStore, IN_MEMORY, type MemoryStore } from '../../src/memory
 import { createGuard } from '../../src/personas/index.js'
 import type { Clock } from '../../src/runtime/index.js'
 import type { TeamMode } from '../variants.js'
-import { createWorkerSenses } from './worker-senses.js'
+import { createWorkerSenses, inventoryOf } from './worker-senses.js'
 
 const NO_PERSONA = { publicBio: 'a worker on the team', hiddenPrompt: 'You have no hidden personality.' }
 
@@ -64,12 +64,6 @@ function memoryPortOf(store: MemoryStore): MemoryPort {
       store.episodes.append({ kind, summary, code: code ?? null })
     },
   }
-}
-
-function inventoryOf(handle: BotBody): Readonly<Record<string, number>> {
-  const totals: Record<string, number> = {}
-  for (const item of handle.bot.inventory.items()) totals[item.name] = (totals[item.name] ?? 0) + item.count
-  return totals
 }
 
 interface MindParts {

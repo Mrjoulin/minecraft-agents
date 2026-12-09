@@ -19,6 +19,8 @@ export interface WorkerSnapshot {
   readonly hostiles: readonly NearbyThing[]
   /** Other players in sight. */
   readonly teammates: readonly NearbyThing[]
+  /** Big things seen from afar (the dragon, end crystals), grouped by name with the nearest distance. */
+  readonly farSight?: readonly NearbyThing[]
 }
 
 export interface WorkerSenses {

@@ -13,6 +13,7 @@ import type { Facts } from '../../knowledge/index.js'
 import type { LlmClient } from '../../llm/index.js'
 import type { Clock, Position } from '../../runtime/index.js'
 import type { CommanderStyle } from '../prompts/index.js'
+import type { CommanderSenses } from './commander-senses.js'
 import { DEFAULT_ORDER_LIMITS, type OrderBody } from './order-delivery.js'
 
 /** Narrow body surface the mind needs; the real Body satisfies it structurally. */
@@ -76,6 +77,8 @@ export interface PlanningDeps {
    * workers between reviews; `intent` gives one standing order per worker and speaks only when it changes.
    */
   readonly style?: CommanderStyle
+  /** The commander's own senses (A7): where it is, what it carries and sees. Absent: the prompts omit them. */
+  readonly senses?: () => CommanderSenses
 }
 
 export interface PlanningCommander {

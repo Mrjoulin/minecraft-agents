@@ -24,6 +24,7 @@ export {
   autonomousWorkerSystemPrompt,
   autonomousWorkerPrompt,
   AutonomousReplySchema,
+  describeSenses,
   type AnswerKind,
   type AutonomousReply,
   type AutonomousSituation,
