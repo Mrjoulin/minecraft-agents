@@ -40,6 +40,17 @@ const ORE_DROPS: Readonly<Record<string, string>> = Object.freeze({
   ancient_debris: 'ancient_debris',
 })
 
+/** Blocks that exist in the world only rarely as such; the natural block to mine for the same item. */
+const MINED_AS: Readonly<Record<string, string>> = Object.freeze({
+  cobblestone: 'stone',
+  cobbled_deepslate: 'deepslate',
+})
+
+/** The block to search for when asked for `type`: stone is what drops cobblestone, so cobblestone is mined as stone. */
+export function minedAs(type: string): string {
+  return MINED_AS[type] ?? type
+}
+
 /** Short ore names used by agents and scenarios; the block patterns include deepslate variants. */
 const ORE_BLOCKS: Readonly<Record<string, string>> = Object.freeze({
   coal: 'coal_ore',
