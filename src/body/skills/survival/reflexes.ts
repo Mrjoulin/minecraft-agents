@@ -60,7 +60,9 @@ function stepRunner(r: Runner, chain: Chain) {
     const ready = await armedFor(r.ctx, planned)
     const result = await r.scheduler.execute(ready, signal)
     const kind = reactionOf(ready)
-    if (kind) r.log.note(kind, result.ok ? null : result.code, r.ctx.clock.now())
+    const now = r.ctx.clock.now()
+    if (kind) r.log.note(kind, result.ok ? null : result.code, now)
+    if (ready.skill === 'flee' && ready.terrain) r.log.noteTerrain(ready.terrain, now)
     return result
   }
 }
