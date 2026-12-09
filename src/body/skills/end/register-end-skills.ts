@@ -128,7 +128,10 @@ export function registerEndSkills(
   })
   const defense = { inspectFooting: inspectEndFooting, strike: strikeOnce }
   const protectedCrystal = protectEndFromEnderman(
-    protectCrystalFromBreath(destroyCrystal, inspectEndFooting),
+    protectCrystalFromBreath(destroyCrystal, inspectEndFooting, {
+      canEat: () => isMealAvailable(ctx),
+      run: (signal) => eatSkill.run(ctx, {}, signal),
+    }),
     (bot, { crystalId }) => bot.entities[crystalId],
     defense,
   )

@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { failed, succeeded, type SkillResult, type SkillSpec } from '../../../contracts/index.js'
 import { position, systemClock } from '../../../runtime/index.js'
 import type { BodyContext } from '../../context.js'
-import { protectCrystalFromBreath } from './breath-safe-crystal.js'
+import { dangerAt, protectCrystalFromBreath } from './breath-safe-crystal.js'
 import { protectEndTravel } from './index.js'
 
 type Bot = BodyContext['bot']
@@ -112,6 +112,59 @@ it('releases the draw before dodging a fireball and verifies new footing after d
   expect(f.run.mock.calls.map(([, invocation]) => invocation)).toEqual([args, args])
   expect(f.bot.listenerCount('entityMoved')).toBe(0)
   expect(f.bot.listenerCount('physicsTick')).toBe(0)
+})
+
+it('uses available food to recover before another crystal attack at low health', async () => {
+  const f = setup()
+  Object.assign(f.bot, { health: 8 })
+  const calls: string[] = []
+  const recovery = {
+    canEat: vi.fn(() => true),
+    run: vi.fn(() => {
+      calls.push('eat')
+      return Promise.resolve(succeeded({ ate: 'cooked_beef' }, 0))
+    }),
+  }
+  const spec = protectCrystalFromBreath(
+    {
+      name: 'destroy_crystal',
+      description: 'Destroy one crystal',
+      args: Args,
+      preconditions: () => [],
+      run: vi.fn(() => {
+        calls.push('attack')
+        return Promise.resolve(succeeded(null, 0))
+      }),
+    },
+    f.inspectFooting,
+    recovery,
+  )
+
+  await spec.run(
+    { bot: f.bot as unknown as Bot, clock: systemClock },
+    { crystalId: CRYSTAL_ID },
+    new AbortController().signal,
+  )
+
+  expect(calls).toEqual(['eat', 'attack'])
+  expect((f.bot as unknown as Bot).health).toBe(8)
+  expect(recovery.canEat).toHaveBeenCalledOnce()
+  expect(f.inspectFooting).toHaveBeenCalled()
+  expect(recovery.run).toHaveBeenCalledOnce()
+})
+
+it('treats a nearby dragon as an unsafe crystal attack position', () => {
+  const f = setup()
+  const dragon = {
+    id: PROJECTILE_ID + 1,
+    name: 'ender_dragon',
+    isValid: true,
+    position: new Vec3(0.5, FLOOR_Y, 12),
+    velocity: new Vec3(0, 0, 0),
+  }
+  Object.assign(f.bot, { entities: { ...f.entities, [dragon.id]: dragon } })
+
+  expect(dangerAt(f.bot as unknown as Bot)).toBe(true)
 })
 
 it('waits for interrupted End travel to release its goal and resumes within the original time budget', async () => {

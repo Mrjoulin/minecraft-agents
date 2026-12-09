@@ -1,4 +1,3 @@
-// Skill scenario (S12, first half): destroy every end crystal from the arrival platform with the End kit.
 import type { Body, ScenarioPredicate } from '../../../../src/contracts/index.js'
 import type { ServerConsole } from '../../../../src/gm/index.js'
 import type { SkillScenarioContext } from '../../../runner/index.js'
@@ -24,17 +23,18 @@ const ARENA_SECTORS = [
   [1, 0],
   [1, -1],
 ] as const
-const OUTER_VIEW_RADIUS = 32
-const ARENA_VIEWS = [16, OUTER_VIEW_RADIUS].flatMap((radius) =>
+const ARENA_VIEW_RADII = [16, 32] as const
+const OUTER_VIEW_RADIUS = ARENA_VIEW_RADII[ARENA_VIEW_RADII.length - 1]
+const ARENA_VIEWS = ARENA_VIEW_RADII.flatMap((radius) =>
   ARENA_SECTORS.map(([x, z]) => [x * radius, z * radius] as const),
 )
 const MAX_VIEW_MOVES = MAX_INWARD_VIEW_MOVES + ARENA_VIEWS.length
 const ARENA_VIEW_DROP = 4
 const VIEW_SETTLE_MS = 250
 const MIN_VIEW_SEPARATION = 4
-const VIEW_STEP_RANGES = [8, 6, 4, 2] as const
-const VIEW_STEP_OFFSETS = [0, -2, 2] as const
-const MAX_STANCE_RISE = 8
+const NEARBY_VIEW_STEP = 8
+const VERTICAL_STEP_COST = 2
+const STANCE_VERTICAL_OFFSETS = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7, 8, -8] as const
 const CHUNK_SIZE = 16
 const ARENA_RADIUS = 3 * CHUNK_SIZE
 const ARENA_MAX = ARENA_RADIUS - 1
@@ -54,8 +54,6 @@ type EndTarget = typeof CRYSTAL | typeof DRAGON
 export const loadEndArena = `execute in ${END} run forceload add -${ARENA_RADIUS} -${ARENA_RADIUS} ${ARENA_MAX} ${ARENA_MAX}`
 export const endMarkerReached: ScenarioPredicate = (view) => view.team.deaths === 0 && markerReached(view)
 
-// The bridging step expects a stretch of air west of the arrival platform, as in `local`; in generated worlds the
-// End island can reach the platform (pool-1: end stone at 97, 49, 0), so the scenario stays in its own world.
 export default skillScenario({
   fixedWorld: true,
   id: 'destroy-crystals',
@@ -200,7 +198,6 @@ function findCrossing(body: Body, start: Position): Crossing {
 
   let edge = start
   let length = 0
-  // The vanilla arrival platform is east of the island. Bridge only the observed level air span.
   for (let distance = 1; distance <= MAX_ROUTE_COLUMNS; distance++) {
     const feet = position(start.x - distance, start.y, start.z)
     const floor = below(feet)
@@ -223,7 +220,6 @@ function isAt(body: Body, expected: Position): boolean {
   const feet = cell(at)
   return feet.x === expected.x && feet.y === expected.y && feet.z === expected.z
 }
-/** Sends an exact-position walk and confirms the bot reached the requested cell. */
 export async function walkTo(
   ctx: SkillScenarioContext,
   agent: string,
@@ -257,7 +253,6 @@ async function buildCrossing(
   return true
 }
 
-/** Crosses the observed arrival platform gap through the registered body skills. */
 async function crossEndArrival(ctx: SkillScenarioContext, agent: string, body: Body): Promise<boolean> {
   if (ctx.signal.aborted) return false
   const start = body.position()
@@ -276,9 +271,10 @@ async function crossEndArrival(ctx: SkillScenarioContext, agent: string, body: B
     throw new Error(`Could not verify safe footing beneath the landing at ${coordinates(landing)}`)
   return true
 }
-/** Locates loaded End stone with two air blocks for the body above it. */
 export function findEndStoneStance(body: Body, { x, y: fromY, z }: Position, drop = 1): Position | undefined {
-  for (let y = fromY + MAX_STANCE_RISE; y >= fromY - drop; y--) {
+  for (const offset of STANCE_VERTICAL_OFFSETS) {
+    if (offset < -drop) continue
+    const y = fromY + offset
     const feet = position(x, y, z)
     const head = position(x, y + 1, z)
     const supported = body.isBuilt(below(feet), END_STONE)
@@ -297,23 +293,21 @@ function isUnvisited(stance: Position, visited: readonly Position[]): boolean {
   return visited.every((at) => Math.hypot(stance.x - at.x, stance.z - at.z) >= MIN_VIEW_SEPARATION)
 }
 
-function findInwardStance(body: Body, from: Position, visited: readonly Position[]): Position | undefined {
+function findNearbyStance(body: Body, from: Position, visited: readonly Position[]): Position | undefined {
   const { x, y, z } = cell(from)
-  const centerX = x + 0.5
-  const centerZ = z + 0.5
-  const distance = Math.hypot(centerX, centerZ)
-  const inwardX = -centerX / distance
-  const inwardZ = -centerZ / distance
-  for (const range of VIEW_STEP_RANGES) {
-    if (range > distance) continue
-    for (const offset of VIEW_STEP_OFFSETS) {
-      const nextX = Math.floor(centerX + inwardX * range - inwardZ * offset)
-      const nextZ = Math.floor(centerZ + inwardZ * range + inwardX * offset)
-      if (Math.hypot(nextX + 0.5, nextZ + 0.5) >= distance) continue
-      const stance = findEndStoneStance(body, position(nextX, y, nextZ))
-      if (stance && isUnvisited(stance, visited)) return stance
+  const nearby: { score: number; stance: Position }[] = []
+  for (let dx = -NEARBY_VIEW_STEP; dx <= NEARBY_VIEW_STEP; dx++)
+    for (let dz = -NEARBY_VIEW_STEP; dz <= NEARBY_VIEW_STEP; dz++) {
+      const distance = Math.hypot(dx, dz)
+      if (distance < MIN_VIEW_SEPARATION || distance > NEARBY_VIEW_STEP) continue
+      const stance = findEndStoneStance(body, position(x + dx, y, z + dz))
+      if (stance && isUnvisited(stance, visited)) {
+        const score = distance + Math.abs(stance.y - y) * VERTICAL_STEP_COST
+        nearby.push({ score, stance })
+      }
     }
-  }
+  nearby.sort((a, b) => a.score - b.score)
+  return nearby[0]?.stance
 }
 
 function findArenaStance(body: Body, from: Position, search: ViewSearch): Position | undefined {
@@ -336,9 +330,9 @@ async function moveForView(
   const from = body.position()
   if (!from) throw new Error('No observed position for the End crystal search')
   search.visited.push(from)
-  const inward = search.moves < MAX_INWARD_VIEW_MOVES && search.sectors.size === 0
+  const nearby = search.moves < MAX_INWARD_VIEW_MOVES && search.sectors.size === 0
   const stance =
-    (inward ? findInwardStance(body, from, search.visited) : undefined) ?? findArenaStance(body, from, search)
+    (nearby ? findNearbyStance(body, from, search.visited) : undefined) ?? findArenaStance(body, from, search)
   if (!stance) return 'exhausted'
   search.visited.push(stance)
   search.moves++
