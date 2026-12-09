@@ -225,7 +225,7 @@ async function launchTeam(o: TeamLauncherOptions, ctx: TeamLaunchContext): Promi
   const teamMode = overrides.teamMode ?? 'classic'
   const mcVersion = ctx.server.version
   const units = unitsOf(
-    { llm, speech, missions, record, clock, mcVersion, factTools, teamMode },
+    { llm, speech, missions, record, clock, mcVersion, factTools, teamMode, goal: scenario.goal },
     workerHandles,
     personas,
   )

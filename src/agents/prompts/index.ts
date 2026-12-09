@@ -19,3 +19,11 @@ export {
   standingTrigger,
   type WorkerMindSituation,
 } from './worker-mind-prompts.js'
+export {
+  autonomousWorkerSystemPrompt,
+  autonomousWorkerPrompt,
+  AutonomousReplySchema,
+  type AnswerKind,
+  type AutonomousReply,
+  type AutonomousSituation,
+} from './autonomous-worker-prompts.js'
