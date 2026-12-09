@@ -37,6 +37,7 @@ import { shootSkill } from './skills/ranged/index.js'
 import {
   attachSurvivalReflexes,
   brawlSkill,
+  createSwimOutSkill,
   eatSkill,
   equipBestSkill,
   fleeSkill,
@@ -101,6 +102,7 @@ function registerAllSkills(ctx: BodyContext, deps: Pick<BodyDeps, 'server' | 'en
   registry.register(eatSkill)
   registry.register(equipBestSkill)
   registry.register(fleeSkill)
+  registry.register(createSwimOutSkill())
   registry.register(sleepSkill)
   registry.register(surviveNightSkill)
   registry.register(fight)

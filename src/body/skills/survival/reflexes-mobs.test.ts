@@ -37,6 +37,7 @@ function fixture(options: { standDown?: () => boolean; runSteps?: boolean } = {}
     game: { gameMode: 'survival', dimension: 'overworld' },
     health: 20,
     food: 20,
+    oxygenLevel: 20,
     isSleeping: false,
   })
   let now = 10_000
