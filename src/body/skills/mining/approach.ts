@@ -6,10 +6,8 @@ import { Vec3 } from 'vec3'
 import { checkFooting } from './dig-down-safe.js'
 import { digAt, walkTo } from './dig.js'
 
-/** A block this close to the eyes can be broken from where the bot stands. */
+/** The highest a target may sit above the bot's feet; the staircase only goes level or down. */
 export const REACH_BLOCKS = 4
-const EYE_HEIGHT = 1.62
-const BLOCK_CENTRE = 0.5
 /** More steps than any search radius needs; keeps one call bounded. */
 const MAX_APPROACH_STEPS = 40
 const DIRECTIONS = Object.freeze([
@@ -26,11 +24,14 @@ export type Approach =
   | { readonly kind: 'step'; readonly dx: number; readonly dy: number; readonly dz: number }
   | { readonly kind: 'blocked'; readonly reason: string }
 
-function reachDistance(feet: Position, target: Position): number {
-  const dx = feet.x - target.x
-  const dy = feet.y + EYE_HEIGHT - (target.y + BLOCK_CENTRE)
-  const dz = feet.z - target.z
-  return Math.hypot(dx, dy, dz)
+/**
+ * True when the target is the block in front of the bot's feet or head. Only such a block is broken: its drop
+ * lands where the bot can step in and pick it up. Breaking a block deeper in the ground left the drop in a
+ * sealed pocket, so the 2026-12-09 live run "mined" stone for 256 s and collected none (A7).
+ */
+function inFront(feet: Position, target: Position): boolean {
+  const beside = Math.abs(target.x - feet.x) + Math.abs(target.z - feet.z) === 1
+  return beside && (target.y === feet.y || target.y === feet.y + 1)
 }
 
 /** Horizontal directions in the order that closes the larger gap first, then the rest. */
@@ -45,7 +46,7 @@ function directionOrder(feet: Position, target: Position): readonly (readonly [n
 
 /** Decides the next move towards `target`: dig it, take one staircase step, or give up. Pure. */
 export function planApproach(feet: Position, target: Position, blockAt: Lookup): Approach {
-  if (reachDistance(feet, target) <= REACH_BLOCKS) return { kind: 'dig' }
+  if (inFront(feet, target)) return { kind: 'dig' }
   if (target.y - feet.y > REACH_BLOCKS) return { kind: 'blocked', reason: 'the block is above the bot' }
   const dy = target.y < feet.y ? -1 : 0
   for (const [dx, dz] of directionOrder(feet, target)) {

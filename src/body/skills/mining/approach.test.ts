@@ -6,8 +6,10 @@ const solid = () => ({ name: 'stone' })
 const feet = { x: 0, y: 64, z: 0 }
 
 describe('planApproach', () => {
-  it('digs the block when it is within reach', () => {
-    expect(planApproach(feet, { x: 1, y: 62, z: 0 }, solid)).toEqual({ kind: 'dig' })
+  it('digs only the block in front of the feet or head, where its drop can be picked up', () => {
+    expect(planApproach(feet, { x: 1, y: 64, z: 0 }, solid)).toEqual({ kind: 'dig' })
+    expect(planApproach(feet, { x: 0, y: 65, z: -1 }, solid)).toEqual({ kind: 'dig' })
+    expect(planApproach(feet, { x: 1, y: 62, z: 0 }, solid)).toMatchObject({ kind: 'step', dy: -1 })
   })
   it('steps down and sideways towards buried stone, never straight down', () => {
     expect(planApproach(feet, { x: 6, y: 58, z: 0 }, solid)).toEqual({ kind: 'step', dx: 1, dy: -1, dz: 0 })
