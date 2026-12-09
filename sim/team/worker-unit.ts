@@ -12,7 +12,7 @@ import {
 import { skillPortOf, type BotBody } from '../../src/body/index.js'
 import type { Persona, RecordEvent, SpeechBus, SpeechMessage, Volume } from '../../src/contracts/index.js'
 import type { MissionBus } from '../../src/coordination/index.js'
-import { createFacts, createMaterials } from '../../src/knowledge/index.js'
+import { createFacts, createMaterials, createSkyReader } from '../../src/knowledge/index.js'
 import type { LlmClient } from '../../src/llm/index.js'
 import { createMemoryStore, IN_MEMORY, type MemoryStore } from '../../src/memory/index.js'
 import { createGuard } from '../../src/personas/index.js'
@@ -85,7 +85,7 @@ export function createWorkerUnit(deps: WorkerUnitDeps): WorkerUnit {
     skills,
     missions: deps.missions,
     inventory: () => inventoryOf(handle),
-    timeOfDay: () => handle.body.timeOfDay(),
+    timeSeen: createSkyReader(clock, () => handle.body.timeOfDay()),
     position: () => handle.body.position(),
     record,
     clock,

@@ -20,6 +20,8 @@ export interface AskDeps {
   readonly lookupRounds: number
   /** The body's `timeOfDay` in ticks; each prompt then states the time of day as a fact. */
   readonly timeOfDay?: () => number
+  /** The sky as text (it can say the sun has not moved); preferred over `timeOfDay` when given. */
+  readonly timeSeen?: () => string
 }
 
 /** Runs one lookup and returns a line for the next prompt; bad tool names and arguments are facts too. */
@@ -37,6 +39,11 @@ function carriesPlan(reply: WorkerMindReply): boolean {
   return reply.answer !== 'refuse' && reply.answer !== 'negotiate' && reply.steps.length > 0
 }
 
+function withTime(deps: AskDeps, situation: WorkerMindSituation): WorkerMindSituation {
+  if (deps.timeSeen) return { ...situation, time: deps.timeSeen() }
+  return deps.timeOfDay ? { ...situation, time: describeTimeOfDay(deps.timeOfDay()) } : situation
+}
+
 /** One LLM call whose reply must parse and whose steps must pass the body's form check. */
 async function askOnce(
   deps: AskDeps,
@@ -49,10 +56,7 @@ async function askOnce(
     return await deps.llm.askJson({
       agent: deps.agent,
       system: deps.system,
-      user: workerMindPrompt(
-        deps.timeOfDay ? { ...situation, time: describeTimeOfDay(deps.timeOfDay()) } : situation,
-        deps.skills.places(),
-      ),
+      user: workerMindPrompt(withTime(deps, situation), deps.skills.places()),
       parse: (raw) => {
         rejected = []
         const reply = WorkerMindReplySchema.parse(raw)
