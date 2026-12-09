@@ -103,6 +103,7 @@ function coreWith(
     lastSaid: null,
     blockedAskedAt: now.ms - options.blockedReplanMs,
     blockedAsks: 0,
+    blockedEpisodes: 0,
     lastSeenReportTo: null,
     returnNeeded: false,
     returnWalking: false,
@@ -312,6 +313,70 @@ describe('a blocked worker with an unheard block goes back and reports (A3, #191
     const decision = await next(core)
     expect(decision).toMatchObject({ kind: 'act', skill: 'mine_coal' })
     expect(core.errand).toBe(null)
+  })
+})
+
+describe('enough blocked episodes ends the asking and starts the walk back (#197)', () => {
+  const limit = DEFAULT_WORKER_MIND_OPTIONS.returnAfterEpisodes
+  const blocked = (core: MindCore): void => {
+    core.mission = withStatus(startMission(packet(false), [step('mine_iron')]), 'blocked', [
+      'Missing: 3 coal',
+    ])
+  }
+
+  it('walks back without asking the worker once the episode count reaches the limit', async () => {
+    const { core, now, asked } = coreWith([reply({ steps: [step('mine_coal')] })])
+    blocked(core)
+    core.blockedEpisodes = limit
+    core.returnNeeded = true
+    core.lastSeenReportTo = position(3, 64, 0)
+    now.ms += DEFAULT_WORKER_MIND_OPTIONS.blockedReplanMs
+    const decision = await next(core)
+    expect(decision).toMatchObject({ kind: 'act', skill: 'approach_player' })
+    expect(asked).toHaveLength(0) // the way-around query is skipped
+    expect(core.returnWalking).toBe(true)
+  })
+
+  it('still asks for a way around one episode below the limit', async () => {
+    const { core, now, asked } = coreWith([reply({ steps: [step('mine_coal')] })])
+    blocked(core)
+    core.blockedEpisodes = limit - 1
+    core.returnNeeded = true
+    now.ms += DEFAULT_WORKER_MIND_OPTIONS.blockedReplanMs
+    const decision = await next(core)
+    expect(decision).toMatchObject({ kind: 'act', skill: 'mine_coal' })
+    expect(asked).toHaveLength(1)
+  })
+
+  it('keeps asking for a way around when the commander is close and heard the block', async () => {
+    const { core, now, asked } = coreWith([reply({ steps: [step('mine_coal')] })])
+    blocked(core)
+    core.blockedEpisodes = limit
+    core.returnNeeded = false // heard in person: no walk, the worker keeps trying
+    now.ms += DEFAULT_WORKER_MIND_OPTIONS.blockedReplanMs
+    const decision = await next(core)
+    expect(decision).toMatchObject({ kind: 'act', skill: 'mine_coal' })
+    expect(asked).toHaveLength(1)
+  })
+
+  it('counts a blocked episode when the mission blocks', async () => {
+    const { core } = coreWith([])
+    core.mission = {
+      ...startMission(packet(false), [step('mine_iron')]),
+      replans: DEFAULT_WORKER_MIND_OPTIONS.maxReplans,
+    }
+    core.failure = { detail: 'no way', code: 'NO_PATH' }
+    await next(core)
+    expect(core.blockedEpisodes).toBe(1)
+    expect(core.mission.status).toBe('blocked')
+  })
+
+  it('starts the episode count fresh on a new mission', async () => {
+    const { core } = coreWith([reply({ answer: 'accept', steps: [step('mine_coal')] })])
+    core.blockedEpisodes = 5
+    core.waiting = [packet(false)]
+    await takeNextMission(core)
+    expect(core.blockedEpisodes).toBe(0)
   })
 })
 

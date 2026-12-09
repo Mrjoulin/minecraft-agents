@@ -11,7 +11,7 @@ const { goals } = pathfinderPkg
 const SEARCH_RADIUS = 32
 const SHEAR_RANGE = 3
 const SHEAR_WAIT_MS = 400
-const MAX_SHEEP_ATTEMPTS = 8
+const MAX_SHEEP_ATTEMPTS = 32
 /** How long to look for the first sheep: summoned animals may not be in the entity list yet. */
 const SIGHT_WAIT_MS = 3_000
 const SIGHT_POLL_MS = 250
