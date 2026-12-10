@@ -32,11 +32,11 @@ const outcome = (patch: Partial<RunOutcome> = {}): RunOutcome => ({
 })
 
 describe('ablation matrix', () => {
-  it('covers the six axes one at a time from the baseline', () => {
+  it('covers the axes one at a time from the baseline, plus the autonomous demo pair', () => {
     const conditions = ablationMatrix()
     const byId = new Map(conditions.map((c) => [c.id, c]))
-    expect(conditions).toHaveLength(11)
-    expect(new Set(conditions.map((c) => c.id)).size).toBe(11)
+    expect(conditions).toHaveLength(13)
+    expect(new Set(conditions.map((c) => c.id)).size).toBe(13)
     expect(byId.get('baseline')).toEqual(BASELINE)
     const axes = conditions
       .filter((c) => c.id !== BASELINE.id)
@@ -58,6 +58,8 @@ describe('ablation matrix', () => {
         'revisionLimits',
         'revisionLimits',
         'commanderBriefing',
+        'teamMode',
+        'personas,teamMode (not one axis)',
       ]),
     )
   })

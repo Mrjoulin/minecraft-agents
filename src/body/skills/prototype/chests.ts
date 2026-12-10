@@ -5,6 +5,8 @@ import { goNear } from './movement.js'
 const DEPOSIT_ATTEMPTS = 3
 const NEAR_CHEST_BLOCKS = 3.5
 const REACH_CHEST_BLOCKS = 4.5
+/** How far from the named spot a chest still counts as "the camp chest" for a read (A7). */
+const CHEST_SEARCH_BLOCKS = 8
 
 const distanceToChest = (ctx: BodyContext, chestPos: Position) =>
   ctx.bot.entity.position.distanceTo(toVec3(chestPos))
@@ -77,8 +79,27 @@ export async function withdrawFromChest(
   return taken
 }
 
+/**
+ * The chest at `chestPos`, or else the nearest chest within a few blocks of it. The commander audits the camp
+ * spot it chose, but in the 2026-12-09 live run the workers placed the chest a few blocks away, so every audit
+ * read zero and the commander kept ordering a chest that already stood there (A7).
+ */
+function chestNear(ctx: BodyContext, chestPos: Position): Position | null {
+  if (ctx.bot.blockAt(toVec3(chestPos))?.name === 'chest') return chestPos
+  const found = ctx.bot.findBlock({
+    point: toVec3(chestPos),
+    matching: (block) => block.name === 'chest',
+    maxDistance: CHEST_SEARCH_BLOCKS,
+  })
+  return found ? { x: found.position.x, y: found.position.y, z: found.position.z } : null
+}
+
 export async function readChest(ctx: BodyContext, chestPos: Position, pattern: RegExp): Promise<number> {
-  const chest = await openChest(ctx, chestPos)
+  const at = chestNear(ctx, chestPos)
+  if (!at) return 0
+  // The caller walked to the spot it named; a chest found a few blocks off needs the last steps.
+  if (at !== chestPos && distanceToChest(ctx, at) > REACH_CHEST_BLOCKS) await goNear(ctx, at, 2)
+  const chest = await openChest(ctx, at)
   if (!chest) return 0
   try {
     ctx.signal?.throwIfAborted()

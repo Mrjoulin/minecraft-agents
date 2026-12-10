@@ -17,6 +17,9 @@ import {
   type Outcome,
   type RunContext,
 } from './run-context.js'
+import { mirrorSpeechToChat } from './chat-mirror.js'
+import { applyDemoRules } from './demo.js'
+import { startSpectatorWatcher } from './spectators.js'
 import { saveCheckpoint, startAct } from './run-actions.js'
 import { applyBaseSetup, bootServer, joinAgents, prepareWorld, resolveStart } from './run-phases.js'
 import { buildResult, errorEnd, writeResult } from './result.js'
@@ -48,6 +51,8 @@ async function drive(ctx: RunContext, handles: Handles): Promise<Outcome> {
   if (!joined.ok) return failed(joined.message)
   const prepared = await prepareWorld(ctx, handles, plans)
   if (!prepared.ok) return failed(prepared.message)
+  const demo = await applyDemoRules(ctx.options.demo, booted.server.console, ctx.log.record, ctx.signal)
+  if (!demo.ok) return failed(demo.message)
   return measure(ctx, handles, booted.server)
 }
 
@@ -59,6 +64,17 @@ async function measure(
   handles.startTicks = await fetchGameTicks(server.console)
   handles.team?.start()
   const act = startAct(ctx, handles)
+  const stopSpectators = ctx.options.demo?.spectators
+    ? startSpectatorWatcher({
+        console: server.console,
+        clock: ctx.services.clock,
+        record: ctx.log.record,
+        signal: ctx.signal,
+        team: handles.names,
+        operators: ctx.options.demo.operators,
+      })
+    : null
+  const stopChat = ctx.options.demo ? mirrorSpeechToChat(ctx.log, server.console) : null
   ctx.say(`measuring ${ctx.loaded.scenario.id}`)
   try {
     return await runPollLoop({
@@ -80,6 +96,8 @@ async function measure(
     })
   } finally {
     await act.stop()
+    await stopSpectators?.()
+    stopChat?.()
   }
 }
 

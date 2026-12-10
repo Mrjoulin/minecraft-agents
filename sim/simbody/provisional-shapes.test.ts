@@ -11,8 +11,6 @@ const PROVISIONAL_SHAPES: readonly Shape[] = [
   ['explore', { target: 'village' }],
   ['explore', { target: 'village', radius: 700 }],
   ['return_to', { place: 'camp' }],
-  ['place_block', { item: 'chest' }],
-  ['place_block', { item: 'chest', position: HERE }],
   ['use_portal', {}],
   ['mine_block', { block: 'stone', count: 16 }],
   ['branch_mine', { ore: 'iron', count: 12 }],
@@ -33,7 +31,6 @@ const PROVISIONAL_SHAPES: readonly Shape[] = [
 const DRIFTED_SHAPES: readonly Shape[] = [
   ['explore', { direction: 'any', radius: 700, until: { block: 'bell' } }],
   ['return_to', { x: 0, z: 0 }],
-  ['place_block', { block: 'chest' }],
   ['use_portal', { to: 'the_nether' }],
   ['mine_block', { block: 'stone', n: 16 }],
   ['branch_mine', { ore: 'iron', n: 12 }],

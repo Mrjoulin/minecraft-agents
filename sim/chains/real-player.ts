@@ -16,6 +16,7 @@ import {
 } from '../runner/index.js'
 import { createTeamRunServices } from '../team/index.js'
 import { createAssistPlayer } from './assist-player.js'
+import type { ChainFlags } from './chain-flags.js'
 import { DEFAULT_PLAYER_PORT_RANGE, type PlayerArgs } from './player-args.js'
 import type { StagePlayer } from './runner.js'
 import { createScenarioPlayer, type ScenarioPlayerDeps } from './scenario-player.js'
@@ -55,6 +56,19 @@ function assistSetup(): PlayerSetup {
   }
 }
 
+/** The scenario player's deps that only a demo run sets (`--world`, `--demo`, `--continue-on-fail`, ...). */
+function demoDeps(flags: ChainFlags | undefined): Partial<ScenarioPlayerDeps> {
+  if (!flags) return {}
+  return {
+    world: flags.world,
+    ...(flags.demo ? { demo: flags.demo } : {}),
+    fromCheckpoint: flags.fromCheckpoint,
+    continueOnFail: flags.continueOnFail,
+    // Every stage leaves a checkpoint to restart from, the last one too.
+    checkpointLast: flags.continueOnFail || flags.demo !== null,
+  }
+}
+
 async function scenarioDeps(
   args: PlayerArgs,
   tracker: ServerTracker,
@@ -85,6 +99,7 @@ async function scenarioDeps(
 export async function createPlayerSetup(
   args: PlayerArgs,
   log: (line: string) => void,
+  flags?: ChainFlags,
 ): Promise<PlayerSetupResult> {
   if (args.player === 'assist') return { ok: true, setup: assistSetup() }
   const tracker = createServerTracker({ probe: createSystemProbe() })
@@ -93,11 +108,11 @@ export async function createPlayerSetup(
   return {
     ok: true,
     setup: {
-      playerFor: (label) => createScenarioPlayer({ ...deps, ...label }),
+      playerFor: (label) => createScenarioPlayer({ ...deps, ...demoDeps(flags), ...label }),
       killServers: () => {
         tracker.killAll()
       },
-      describe: `scenario player, ${args.llm} LLM mode, runs from checkpoints`,
+      describe: `scenario player, ${args.llm} LLM mode, runs from checkpoints${flags?.demo ? ', DEMO (assisted)' : ''}`,
     },
   }
 }

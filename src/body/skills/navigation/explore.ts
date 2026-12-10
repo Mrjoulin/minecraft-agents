@@ -5,7 +5,9 @@ import type { BodyContext } from '../../context.js'
 import { spiralOffsets } from './math.js'
 import { travelTo, type TravelOut } from './travel.js'
 
-const DEFAULT_RADIUS = 256
+/** A search that goes further than this takes a worker out of reach of the team for minutes. */
+export const DEFAULT_EXPLORE_RADIUS = 128
+export const MAX_EXPLORE_RADIUS = 160
 const MIN_STEP_BLOCKS = 64
 const FEATURE_RADIUS = 48
 const VILLAGE_BLOCKS = /^(bell|composter|hay_block)$/
@@ -30,10 +32,15 @@ function villageNearby(ctx: BodyContext): boolean {
   )
 }
 
+/** The search radius to use: the default when none is given, never more than the maximum. */
+export function exploreRadius(requested?: number): number {
+  return Math.min(requested ?? DEFAULT_EXPLORE_RADIUS, MAX_EXPLORE_RADIUS)
+}
+
 /** Searches outward for `target`; only villages are recognised today. */
 export async function explore(ctx: BodyContext, args: ExploreArgs): Promise<SkillResult<ExploreOut>> {
   const started = ctx.clock.now()
-  const radius = args.radius ?? DEFAULT_RADIUS
+  const radius = exploreRadius(args.radius)
   if (args.target !== 'village') {
     return failed('TARGET_GONE', `Unknown explore target "${args.target}"`, 0)
   }

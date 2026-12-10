@@ -45,3 +45,25 @@ it('opens a nearby chest only when the bot can use its own window', async () => 
   expect(openContainer).toHaveBeenCalledOnce()
   expect(close).toHaveBeenCalledOnce()
 })
+
+it('reads the nearest chest a few blocks from the named spot when none stands on it (A7)', async () => {
+  const openContainer = vi.fn().mockResolvedValue({
+    close: vi.fn().mockResolvedValue(undefined),
+    containerItems: () => [{ name: 'cobblestone', count: 33 }],
+  })
+  const bot = {
+    entity: { position: new Vec3(5, 64, 0) },
+    blockAt: (p: Vec3) => ({ name: p.x === 6 ? 'chest' : 'air' }),
+    findBlock: () => ({ position: new Vec3(6, 64, 0) }),
+    currentWindow: null,
+    openContainer,
+  }
+  const ctx = {
+    bot: bot as unknown as Bot,
+    clock: systemClock,
+    record: vi.fn(),
+    onPathError: vi.fn(),
+  } satisfies BodyContext
+  await expect(readChest(ctx, position(0, 64, 0), /^cobblestone$/)).resolves.toBe(33)
+  expect(openContainer).toHaveBeenCalledWith({ name: 'chest' })
+})

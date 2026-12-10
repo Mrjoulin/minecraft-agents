@@ -42,6 +42,19 @@ describe('kits', () => {
   it('turn into a clear followed by one give per item', () => {
     expect(kitCommands('Bram', [['bow', 1]])).toEqual(['clear Bram', 'give Bram minecraft:bow 1'])
   })
+  it('put armour on the body, a golden piece first, and carry the spare piece', () => {
+    const commands = kitCommands('Bram', [
+      ['iron_helmet', 1],
+      ['iron_boots', 1],
+      ['golden_helmet', 1],
+    ])
+    expect(commands).toEqual([
+      'clear Bram',
+      'item replace entity Bram armor.head with minecraft:golden_helmet',
+      'item replace entity Bram armor.feet with minecraft:iron_boots',
+      'give Bram minecraft:iron_helmet 1',
+    ])
+  })
   it('report an unknown kit with the known names', () => {
     const found = findKit('nope')
     expect(found.ok).toBe(false)

@@ -57,3 +57,11 @@ export function pickPlacementSpot(
   }
   return null
 }
+
+/** The spot that puts a block exactly in `target`, when solid ground lies below it and two cells are free. */
+export function spotAt(target: Cell, world: PlacementWorld): PlacementSpot | null {
+  const reference = { x: target.x, y: target.y - 1, z: target.z }
+  return world.isSolid(reference) && world.isFree(target) && world.isFree(above(target))
+    ? { reference, target }
+    : null
+}

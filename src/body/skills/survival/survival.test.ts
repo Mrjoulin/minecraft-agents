@@ -32,6 +32,7 @@ function context(items: readonly Item[], food = 12) {
     food,
     foodSaturation: 0,
     registry: DATA,
+    game: { dimension: 'minecraft:overworld' },
     inventory,
     equip: vi.fn(async (stack: Item, destination: keyof typeof EQUIPMENT_SLOTS) => {
       await Promise.resolve()
@@ -180,6 +181,22 @@ describe('equip_best', () => {
       out: { equipped: [] },
     })
     expect(bot.equip).not.toHaveBeenCalled()
+  })
+
+  it('keeps a golden helmet on in the Nether instead of swapping to iron, and wears it when carried', async () => {
+    const gold = item('golden_helmet', EQUIPMENT_SLOTS.head)
+    const worn = context([gold, item('iron_helmet', 9)])
+    worn.bot.game.dimension = 'minecraft:the_nether'
+    await expect(equipBestSkill.run(worn.ctx, {}, new AbortController().signal)).resolves.toMatchObject({
+      ok: true,
+      out: { equipped: [] },
+    })
+    const carried = context([item('iron_helmet', EQUIPMENT_SLOTS.head), item('golden_helmet', 9)])
+    carried.bot.game.dimension = 'minecraft:the_nether'
+    await expect(equipBestSkill.run(carried.ctx, {}, new AbortController().signal)).resolves.toMatchObject({
+      ok: true,
+      out: { equipped: [{ destination: 'head', item: 'golden_helmet' }] },
+    })
   })
 
   it('does not report a swapped piece if Mineflayer leaves the slot unchanged', async () => {

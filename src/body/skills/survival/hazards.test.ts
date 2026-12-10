@@ -53,6 +53,16 @@ describe('observeHazard', () => {
     expect(observeHazard(view)).toBeUndefined()
   })
 
+  it('leaves a deep gap to the pathfinder while it walks a route, but never lava (A7)', () => {
+    const { view, bot, entity, blockAt } = fixture()
+    entity.velocity.x = 0.21
+    Object.assign(bot, { pathfinder: { isMoving: () => true } })
+    blockAt.mockImplementation((p) => (p.x === 1 ? AIR : STONE))
+    expect(observeHazard(view)).toBeUndefined()
+    blockAt.mockImplementation((p) => (p.x === 1 && p.y === 64 ? LAVA : STONE))
+    expect(observeHazard(view)).toMatchObject({ kind: 'lava' })
+  })
+
   it('requires sight and skips mobs whose hostility depends on the encounter', () => {
     const { view, bot, raycast } = fixture()
     bot.entities[1] = mob(1, 'piglin', 1)

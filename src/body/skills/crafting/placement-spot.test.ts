@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pickPlacementSpot, type Cell, type PlacementWorld } from './placement-spot.js'
+import { pickPlacementSpot, spotAt, type Cell, type PlacementWorld } from './placement-spot.js'
 
 const key = (c: Cell) => `${c.x},${c.y},${c.z}`
 
@@ -60,5 +60,14 @@ describe('pickPlacementSpot on wider ground', () => {
       reference: { x: bankX, y: 64, z: 0 },
       target: { x: bankX, y: 65, z: 0 },
     })
+  })
+})
+
+describe('spotAt', () => {
+  it('accepts a free cell on solid ground and refuses a blocked or floating one', () => {
+    const target = { x: 12, y: 64, z: 10 }
+    expect(spotAt(target, flatWorld(63))).toEqual({ reference: { x: 12, y: 63, z: 10 }, target })
+    expect(spotAt(target, flatWorld(63, [target]))).toBeNull()
+    expect(spotAt({ ...target, y: 66 }, flatWorld(63))).toBeNull()
   })
 })

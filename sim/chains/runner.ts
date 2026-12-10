@@ -1,5 +1,6 @@
 // Runs a chain of stages back to back (E3): each stage starts from the end state of the previous
-// one, and the chain stops at the first stage that fails. Game Master assists are logged as
+// one, and the chain stops at the first stage that fails
+// (unless `continueOnFail` is set, for an assisted demo run). Game Master assists are logged as
 // `gm.assist` and excluded from success numbers (docs/dragon/05 §5.5.5); an L3 chain refuses them.
 // A player error or a stop() abort records the failed stage instead of losing the whole night.
 import {
@@ -35,7 +36,13 @@ export interface ChainRunnerDeps {
   readonly player: StagePlayer
   readonly record: RecordEvent
   readonly clock: Clock
+  /** Go on after a stage that was not reached (the next hand-over is a Game Master assist); refused for L3. */
+  readonly continueOnFail?: boolean
+  /** One progress line per event (stage start, result, checkpoint); the runner itself prints nothing. */
+  readonly say?: (line: string) => void
 }
+
+const MS_PER_MINUTE = 60_000
 
 function checked(record: RecordEvent, kind: EventKind, data: EventData): void {
   const verdict = checkEventPayload(kind, data)
@@ -103,7 +110,24 @@ function failedStage(stage: Stage, tookMs: number, note: string): StageResult {
   }
 }
 
+function progress(deps: ChainRunnerDeps, stage: Stage, index: number, result: StageResult): void {
+  const say = deps.say ?? (() => undefined)
+  const where = `stage ${stage.id} (${index + 1}/${deps.config.stages.length})`
+  const minutes = (result.gameMs / MS_PER_MINUTE).toFixed(1)
+  const outcome = result.ok ? 'REACHED' : 'NOT reached'
+  say(
+    `${where}: ${outcome}${result.assisted ? ' (ASSISTED, no success)' : ''} after ${minutes} game min: ${result.note}`,
+  )
+  say(
+    result.checkpoint === null
+      ? `${where}: no checkpoint saved`
+      : `${where}: checkpoint saved: ${result.checkpoint}`,
+  )
+}
+
 export function createChainRunner(deps: ChainRunnerDeps): ChainRunner {
+  if (deps.continueOnFail && deps.config.autonomy === 'L3')
+    throw new Error('continue-on-fail is refused for L3 chains: a Game Master assist is a failed stage there')
   const controller = new AbortController()
   return {
     stop(): void {
@@ -113,6 +137,9 @@ export function createChainRunner(deps: ChainRunnerDeps): ChainRunner {
       const stages: StageResult[] = []
       for (const [index, stage] of deps.config.stages.entries()) {
         const startedAt = deps.clock.now()
+        deps.say?.(
+          `stage ${stage.id} (${index + 1}/${deps.config.stages.length}) ${stage.title}: start, budget ${stage.timeoutGameMin} game min`,
+        )
         let result: StageResult
         try {
           ;({ result } = await playStage(deps, {
@@ -127,7 +154,8 @@ export function createChainRunner(deps: ChainRunnerDeps): ChainRunner {
           result = failedStage(stage, deps.clock.now() - startedAt, errorMessage(err))
         }
         stages.push(result)
-        if (!result.ok || controller.signal.aborted) break
+        progress(deps, stage, index, result)
+        if (controller.signal.aborted || (!result.ok && !deps.continueOnFail)) break
       }
       return {
         chain: deps.config.id,

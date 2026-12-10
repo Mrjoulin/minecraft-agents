@@ -186,6 +186,16 @@ with the reason for each combination, or with `--skip-unfit` those combinations 
 `npm run sim -- run <scenario> --world <id>`. `result.json` and `batch.json` record the world id and its
 Minecraft seed. Choosing the map is test setup only: agents never see seeds, coordinates or the pool.
 
+**Demo runs.** `npm run sim -- run <scenario> --world <id> --demo [--public-host <ip>] [--view-distance <n>]`
+is an assisted run that colleagues watch. `--demo` sends `difficulty easy`, `keepInventory true`, a fixed
+daytime (`doDaylightCycle false`, `time set 6000`), `doImmediateRespawn true` and `doInsomnia false` after the
+scenario's own setup, and records one `gm.assist`, so the run is never counted as a success (`result.json`
+shows `assists: 1`); agents are told nothing. Anyone who joins and is not on the team is put into spectator
+mode and teleported to the first team member (`spectator.joined` event). `--public-host` sets `server-ip` (bots
+and RCON then connect to that host; `0.0.0.0` listens everywhere), `--view-distance` sets `view-distance`
+(2 to 32), `--ops a,b` makes those watchers operators on joining (permission level 2: `/tp` and `/gamemode`,
+not `/stop`). Speech is mirrored to the game chat. The flags work for `run` and `npm run chain`. Implementation: `sim/runner/demo.ts`, `sim/runner/spectators.ts`.
+
 ```bash
 npx tsx src/cli/worlds.ts build-missing
 ```
