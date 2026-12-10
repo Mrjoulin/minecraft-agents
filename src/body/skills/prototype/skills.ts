@@ -23,6 +23,11 @@ import {
 import { giveToPlayer } from './perception.js'
 
 const MS_PER_SECOND = 1_000
+const TRAVEL_BLOCKS_PER_SECOND = 2.5
+const TRAVEL_MARGIN_MS = 30_000
+const LEG_BLOCKS = 48
+const MAX_SINGLE_LEG_BLOCKS = 64
+const MIN_LEG_MS = 15_000
 const PER_LOG_SECONDS = 30
 const COLLECT_RETRY_SECONDS = 4 * PER_LOG_SECONDS
 const PER_CELL_SECONDS = 150
@@ -68,14 +73,54 @@ function register<Args, Out>(registry: Registry, { perform, failure, ...spec }: 
   })
 }
 
+function travelTimeoutMs(ctx: BodyContext, position: { x: number; y: number; z: number }): number {
+  const here = ctx.bot.entity.position
+  const distance = Math.hypot(position.x - here.x, position.y - here.y, position.z - here.z)
+  return Math.max(
+    SKILL_TIMEOUT_MS,
+    Math.ceil((distance / TRAVEL_BLOCKS_PER_SECOND) * MS_PER_SECOND) + TRAVEL_MARGIN_MS,
+  )
+}
+
+interface LongTravelOptions {
+  readonly position: { x: number; y: number; z: number }
+  readonly range: number
+  readonly timeoutMs?: number
+  readonly travel: typeof goNear
+}
+
+/** Long walks are split into legs the pathfinder's 64-block search radius can cover. */
+async function longTravel(ctx: BodyContext, options: LongTravelOptions): Promise<boolean> {
+  const { position, range, timeoutMs, travel } = options
+  const here = ctx.bot.entity.position
+  const distance = Math.hypot(position.x - here.x, position.y - here.y, position.z - here.z)
+  if (distance <= MAX_SINGLE_LEG_BLOCKS) return travel(ctx, position, range, timeoutMs)
+  const legs = Math.ceil(distance / LEG_BLOCKS)
+  const totalMs = timeoutMs ?? travelTimeoutMs(ctx, position)
+  const legMs = Math.max(MIN_LEG_MS, Math.ceil(totalMs / legs))
+  for (let index = 1; index <= legs; index++) {
+    const progress = index / legs
+    const leg = {
+      x: here.x + (position.x - here.x) * progress,
+      y: here.y + (position.y - here.y) * progress,
+      z: here.z + (position.z - here.z) * progress,
+    }
+    if (!(await travel(ctx, leg, index === legs ? range : 2, legMs))) return false
+  }
+  return true
+}
+
 function registerMovement(registry: Registry, travel: typeof goNear) {
   return {
     goNear: register(registry, {
       name: 'go_to',
       description: 'Walk to within range of a position',
       args: z.object({ position: PositionSchema, range: z.number().optional(), timeoutMs: TimeoutSchema }),
-      estimate: (_, { timeoutMs }) => ({ seconds: (timeoutMs ?? SKILL_TIMEOUT_MS) / MS_PER_SECOND }),
-      perform: (ctx, { position, range, timeoutMs }) => travel(ctx, position, range, timeoutMs),
+      estimate: (ctx, { position, timeoutMs }) => ({
+        seconds: (timeoutMs ?? travelTimeoutMs(ctx, position)) / MS_PER_SECOND,
+      }),
+      perform: (ctx, { position, range, timeoutMs }) =>
+        longTravel(ctx, { position, range: range ?? 2, timeoutMs, travel }),
       failure: (reached) => (reached ? undefined : failed('NO_PATH', 'Could not reach position', 0)),
     }),
     approachPlayer: register(registry, {
