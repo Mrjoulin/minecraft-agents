@@ -3,7 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { config as loadDotenv } from 'dotenv'
 import { z } from 'zod'
-import { LLM_MODES } from '../contracts/index.js'
+import { LLM_MODES, LLM_TRANSPORTS, type LlmTransport } from '../contracts/index.js'
 import {
   DEFAULT_SERVER_FLAVOUR,
   SERVER_FLAVOURS,
@@ -20,6 +20,9 @@ const ORDER_RADIUS_BLOCKS = 6
 const DEFAULT_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 
 const port = (fallback: number) => z.coerce.number().int().min(1).max(65535).default(fallback)
+
+/** Like `port`, but 0 is allowed and means the component is disabled. */
+const portAllowDisabled = (fallback: number) => z.coerce.number().int().min(0).max(65535).default(fallback)
 const durationMs = (fallback: number) => z.coerce.number().int().positive().default(fallback)
 const optionalLimit = z.coerce.number().int().positive().optional()
 
@@ -52,6 +55,9 @@ const EnvSchema = z.object({
   LLM_MODEL: z.string().min(1).default('deepseek-v4.1-flash'),
   LLM_TIMEOUT_MS: durationMs(60000),
   LLM_MODE: z.enum(LLM_MODES).default('live'),
+  // http = the OpenAI-compatible endpoint above; claude-code = a local headless `claude -p` process
+  // per call (uses this machine's Claude Code login, no API key).
+  LLM_TRANSPORT: z.enum(LLM_TRANSPORTS).default('http'),
   LLM_AGENT_MODELS: AgentModelsSchema,
   LLM_CASSETTE: z.string().min(1).optional(),
   LLM_MAX_CALLS: optionalLimit,
@@ -62,8 +68,9 @@ const EnvSchema = z.object({
   // lane 5: ablation model slots (E4 commander model size)
   LLM_MODEL_SMALL: z.string().min(1).optional(),
   LLM_MODEL_STRONG: z.string().min(1).optional(),
-  VIEWER_PORT: port(3007),
-  DASHBOARD_PORT: port(3100),
+  // 0 disables the component: the demo skips the viewer and the spectator web server.
+  VIEWER_PORT: portAllowDisabled(3007),
+  DASHBOARD_PORT: portAllowDisabled(3100),
   // lane 1: Mission Control
   MISSION_CONTROL_PORT: port(3200),
   SESSION_MS: durationMs(450000),
@@ -89,8 +96,12 @@ export interface AppConfig {
   readonly server: Readonly<{ flavour: ServerFlavour; jar: string; jarIsExplicit: boolean }>
   readonly llm: Readonly<{
     mode: (typeof LLM_MODES)[number]
+    /** How live calls are produced: the HTTP endpoint or the local Claude Code CLI. */
+    transport: LlmTransport
     baseUrl: string
     model: string
+    /** True when LLM_MODEL was set explicitly; the claude-code transport passes --model only then. */
+    modelExplicit: boolean
     agentModels: Readonly<Record<string, string>>
     timeoutMs: number
     apiKey: string | null
@@ -127,11 +138,14 @@ export function readProcessEnv(): Env {
   return process.env
 }
 
-function llmConfigOf(e: z.infer<typeof EnvSchema>): AppConfig['llm'] {
+function llmConfigOf(e: z.infer<typeof EnvSchema>, env: Env): AppConfig['llm'] {
   return Object.freeze({
     mode: e.LLM_MODE,
+    transport: e.LLM_TRANSPORT,
     baseUrl: e.LLM_BASE_URL,
     model: e.LLM_MODEL,
+    // Against the raw env: the parsed schema has already filled in the default model.
+    modelExplicit: env.LLM_MODEL !== undefined,
     agentModels: e.LLM_AGENT_MODELS,
     timeoutMs: e.LLM_TIMEOUT_MS,
     apiKey: e.OPENCODE_API_KEY ?? null,
@@ -167,7 +181,7 @@ export function loadConfig(env: Env): AppConfig {
         : defaultServerJar(ROOT, e.MC_SERVER_FLAVOUR),
       jarIsExplicit: e.MC_SERVER_JAR !== undefined,
     }),
-    llm: llmConfigOf(e),
+    llm: llmConfigOf(e, env),
     hearing: HEARING_RADII,
     sightRadius: SIGHT_RADIUS_BLOCKS,
     orderRadius: ORDER_RADIUS_BLOCKS,

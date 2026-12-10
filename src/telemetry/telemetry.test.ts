@@ -23,7 +23,7 @@ afterEach(() => {
 })
 
 describe('createRunLog', () => {
-  it('writes events with run time and notifies subscribers', () => {
+  it('writes events with run time and notifies subscribers', async () => {
     const clock = fakeClock(1_000_000)
     const log = createRunLog({ logDir: tempDir(), clock })
     const seen: string[] = []
@@ -32,6 +32,7 @@ describe('createRunLog', () => {
     const event = log.record('speech', { agent: 'Bram', kind: 'ignored' })
     unsubscribe()
     log.record('gm', { text: 'after unsubscribe' })
+    await log.close()
 
     expect(event).toMatchObject({ agent: 'Bram', t: 250, kind: 'speech' })
     expect(Object.isFrozen(event)).toBe(true)
@@ -39,15 +40,43 @@ describe('createRunLog', () => {
     expect(readEvents(log.logFile).map((e) => e.kind)).toEqual(['speech', 'gm'])
   })
 
-  it('writes to a fixed file name when one is given', () => {
+  it('writes to a fixed file name when one is given', async () => {
     const dir = tempDir()
     const log = createRunLog({ logDir: dir, clock: fakeClock(0), fileName: 'events.jsonl' })
     log.record('gm', { text: 'hello' })
+    await log.close()
     expect(log.logFile).toBe(path.join(dir, 'events.jsonl'))
     expect(readEvents(log.logFile)).toHaveLength(1)
   })
 
-  it('reports write errors and still delivers the event', () => {
+  it('keeps record order across a burst of events and flushes every one on close', async () => {
+    const log = createRunLog({ logDir: tempDir(), clock: fakeClock(0), fileName: 'events.jsonl' })
+    const total = 200
+    for (let n = 0; n < total; n++) log.record('status', { agent: 'Bram', n })
+
+    await log.close()
+    const events = readEvents(log.logFile)
+    expect(events).toHaveLength(total)
+    expect(events.map((e) => (e as unknown as { n: number }).n)).toEqual(
+      Array.from({ length: total }, (_, n) => n),
+    )
+  })
+
+  it('close() waits out pending writes and stays safe to repeat', async () => {
+    const log = createRunLog({ logDir: tempDir(), clock: fakeClock(0), fileName: 'events.jsonl' })
+    for (let n = 0; n < 50; n++) log.record('gm', { text: `m${n}` })
+
+    const pending = log.close()
+    await log.close() // a second call must not resolve early either
+    await pending
+    expect(readEvents(log.logFile)).toHaveLength(50)
+
+    log.record('gm', { text: 'after close' }) // close is a barrier, not a shutdown
+    await log.close()
+    expect(readEvents(log.logFile)).toHaveLength(51)
+  })
+
+  it('reports write errors and still delivers the event', async () => {
     const dir = tempDir()
     const errors: unknown[] = []
     const log = createRunLog({ logDir: dir, clock: fakeClock(0), onWriteError: (e) => errors.push(e) })
@@ -55,6 +84,7 @@ describe('createRunLog', () => {
     const seen: string[] = []
     log.subscribe((e) => seen.push(e.kind))
     log.record('error', { message: 'x' })
+    await log.close()
     expect(errors).toHaveLength(1)
     expect(seen).toEqual(['error'])
   })

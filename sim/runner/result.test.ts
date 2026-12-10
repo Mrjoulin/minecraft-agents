@@ -77,6 +77,7 @@ describe('trackRun', () => {
     tracker.dispose()
     log.record('gm.assist', { text: 'again' })
     expect(tracker.assists()).toBe(1)
+    await log.close() // the async append must be done before the temp dir goes away
     await fs.rm(dir, { recursive: true, force: true })
   })
 })

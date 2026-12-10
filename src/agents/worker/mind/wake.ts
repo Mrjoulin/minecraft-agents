@@ -1,6 +1,6 @@
-// Waking a worker for a request to meet (task A2, #128): the mind is not asked for decisions while a
-// skill runs, so a call from someone who cannot give an order from where it stands would wait behind a
-// long walk. The wiring code subscribes the worker's runtime to its inbox with this function.
+// Waking a worker for a request to meet (task A2, #128): a call from someone who cannot give an order
+// from where it stands should not wait behind a long walk, so the running skill is interrupted and the
+// mind wakes at once. The wiring code subscribes the worker's runtime to its inbox with this function.
 import type { SpeechMessage } from '../../../contracts/index.js'
 import type { MissionBus } from '../../../coordination/index.js'
 import type { AgentRuntime } from '../../runtime/index.js'

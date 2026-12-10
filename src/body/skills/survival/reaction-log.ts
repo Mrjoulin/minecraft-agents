@@ -1,9 +1,11 @@
-// Remembers how the body's recent reactions to mobs went (pure, time is passed in), so that a reaction that
+// Remembers how the body's recent reactions went (pure, time is passed in), so that a reaction that
 // fails or goes nowhere is not repeated at once: no tight retry loops, and no endless running from a mob
-// that keeps up.
-import type { Reaction, ReactionBlocks } from './reaction.js'
+// that keeps up. The swim is the exception: waiting underwater is dying, so a failed swim is retried at
+// once and never parked here.
+import type { ReactionBlocks, ReactionKind } from './reaction.js'
 
-type Kind = Reaction['kind']
+type Kind = ReactionKind
+type MobKind = Exclude<Kind, 'swim'>
 
 /** How long a failed reaction stays off the table (ms). */
 export const FAIL_BACKOFF_MS = 2_500
@@ -34,7 +36,7 @@ export interface ReactionLog {
 }
 
 export function createReactionLog(): ReactionLog {
-  const blockedUntil: Record<Kind, number> = { fight: 0, flee: 0 }
+  const blockedUntil: Record<MobKind, number> = { fight: 0, flee: 0 }
   let fled: readonly number[] = []
   let dropAlarms: readonly number[] = []
   let dropQuietUntil = 0
@@ -48,6 +50,7 @@ export function createReactionLog(): ReactionLog {
     },
     terrainQuiet: (kind, now) => kind === 'drop' && now < dropQuietUntil,
     note(kind, code, now) {
+      if (kind === 'swim') return
       if (code !== null && !NEUTRAL_CODES.has(code)) blockedUntil[kind] = now + FAIL_BACKOFF_MS
       if (kind !== 'flee' || code !== null) return
       fled = [...fled.filter((at) => now - at <= FLEE_WINDOW_MS), now]
@@ -56,6 +59,11 @@ export function createReactionLog(): ReactionLog {
         fled = []
       }
     },
-    blocked: (now) => ({ fight: now < blockedUntil.fight, flee: now < blockedUntil.flee }),
+    // A swim is never blocked: a surfaced body has no hazard to repeat, a submerged one must retry now.
+    blocked: (now) => ({
+      fight: now < blockedUntil.fight,
+      flee: now < blockedUntil.flee,
+      swim: false,
+    }),
   }
 }

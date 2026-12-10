@@ -52,7 +52,7 @@ async function main(): Promise<number> {
   const log = createRunLog({ logDir: dir, clock: systemClock })
   const runner = createChainRunner({
     config,
-    player: made.setup.playerFor(flags.variant ? { variant: flags.variant } : {}),
+    player: made.setup.playerFor({ variant: parsed.args.variant ?? undefined }),
     record: log.record,
     clock: systemClock,
     continueOnFail: flags.continueOnFail,

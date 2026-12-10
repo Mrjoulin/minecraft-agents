@@ -9,6 +9,12 @@ import type { CloneResult } from './types.js'
 const execFileAsync = promisify(execFile)
 const CLONE_TIMEOUT_MS = 120_000
 
+/**
+ * The live server holds this lock file open exclusively, so a plain copy of a running world fails with
+ * EBUSY on Windows; no restored world needs it, because every server start makes its own.
+ */
+const SERVER_LOCK_FILE = 'session.lock'
+
 /** The `cp` invocation that clones `from` to a new folder `to`; null on platforms without one. */
 export function cloneCommand(
   platform: NodeJS.Platform,
@@ -45,6 +51,6 @@ export async function cloneFolder(
       await fs.rm(to, { recursive: true, force: true })
     }
   }
-  await fs.cp(from, to, { recursive: true })
+  await fs.cp(from, to, { recursive: true, filter: (src) => path.basename(src) !== SERVER_LOCK_FILE })
   return { method: 'copy' }
 }

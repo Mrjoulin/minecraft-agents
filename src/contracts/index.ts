@@ -148,6 +148,7 @@ export {
   ScenarioSchema,
   SCENARIO_KINDS,
   LLM_MODES,
+  LLM_TRANSPORTS,
   PERSONA_MODES,
   DRAGON_GOAL,
   defineScenario,
@@ -157,6 +158,7 @@ export {
   type ScenarioView,
   type ScenarioPredicate,
   type LlmMode,
+  type LlmTransport,
 } from './scenario.js'
 export {
   RUN_FILES,

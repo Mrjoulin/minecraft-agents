@@ -25,6 +25,7 @@ function fixture() {
     game: { gameMode: 'survival', dimension: 'overworld' },
     health: 20,
     food: 20,
+    oxygenLevel: 20,
     isSleeping: false,
   })
   let now = 0

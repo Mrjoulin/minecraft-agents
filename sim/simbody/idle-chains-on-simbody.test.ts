@@ -3,7 +3,12 @@
 // the next round's steps and goes straight on. Real minds, buses and runtime on SimBody; the LLM replies
 // are scripted (a real model is what issue #157 measures against).
 import { describe, expect, it } from 'vitest'
-import { createAgentRuntime, createWorkerMind, WORKER_RUNTIME_OPTIONS } from '../../src/agents/index.js'
+import {
+  createAgentRuntime,
+  createWorkerMind,
+  idleShare,
+  WORKER_RUNTIME_OPTIONS,
+} from '../../src/agents/index.js'
 import type {
   EventData,
   EventKind,
@@ -69,10 +74,15 @@ function scriptedLlm(replies: readonly Reply[]) {
 
 const persona = { name: WORKER, publicBio: 'a miner', hiddenPrompt: 'You are diligent.' }
 
-/** One worker near the commander on a real bus; `onEvent` sees every event and may stop the run. */
+/**
+ * One worker near the commander on a real bus; `onEvent` sees every event and may stop the run.
+ * `askDelaysMs` gives the n-th LLM call a latency on the world clock (a slow brain), recorded as an
+ * `llm` event with its duration the way the real client records one, so idle share can see it.
+ */
 function team(
   replies: readonly Reply[],
   onEvent?: (kind: EventKind, data: EventData, stop: AbortController) => void,
+  askDelaysMs: readonly number[] = [],
 ) {
   const events: RunEvent[] = []
   const stop = new AbortController()
@@ -96,10 +106,30 @@ function team(
   const missions = createMissionBus({ speech, record, clock: world.clock, positions: (n) => places.get(n) })
   const body = world.bodyFor(WORKER)
   const { llm, prompts } = scriptedLlm(replies)
+  let call = 0
+  const brain: LlmClient = {
+    askJson: async <T>(options: AskJsonOptions<T>) => {
+      const delayMs = askDelaysMs[call++] ?? 0
+      const started = world.clock.now()
+      if (delayMs > 0) await world.clock.sleep(delayMs)
+      const parsed = await llm.askJson(options)
+      // Recorded on completion with its full duration, like the real client: the interval then covers
+      // the pending call, which is what idle share counts as busy.
+      record('llm', {
+        agent: WORKER,
+        model: 'scripted',
+        mode: 'live',
+        ms: world.clock.now() - started,
+        tokens: 0,
+      })
+      return parsed
+    },
+    usage: () => llm.usage(),
+  }
   const mind = createWorkerMind({
     agent: WORKER,
     persona,
-    llm,
+    llm: brain,
     skills: simSkillPort(body),
     missions,
     inventory: () => body.look().inventory,
@@ -205,5 +235,60 @@ describe('a standing mission keeps the worker going on SimBody (A1)', () => {
       .map((e) => e['skill'])
     expect(worked).toContain('collect_logs')
     expect(worked.filter((s) => s === 'go_to').length).toBeGreaterThanOrEqual(2)
+  })
+})
+
+describe('a slow brain does not idle the worker on SimBody (A1 latency hiding)', () => {
+  it('asks for the next round while the last step runs, bridges late answers, and stays near 0 idle', async () => {
+    const pos = createSimWorld({ seed: 11, agents: [WORKER] })
+      .bodyFor(WORKER)
+      .look().positions
+    let dones = 0
+    // The mission take answers at once; the round asks take 8 s and 20 s. 8 s fits inside the last
+    // step of round 1 (the fresh round is ready before the stale one ends); 20 s outlasts round 2's
+    // only step, so the placeholder errand has to bridge it.
+    const t = team(
+      [
+        {
+          answer: 'accept',
+          steps: [
+            step('go_to', { position: pos.forest }, 'walk to the forest'),
+            step('collect_logs', { count: 8 }, 'gather logs'),
+          ],
+        },
+        { steps: [step('go_to', { position: pos.camp }, 'walk back to camp')] },
+      ],
+      (kind, _data, stop) => {
+        if (kind === 'mission.done' && ++dones === 2) stop.abort()
+      },
+      [0, 8_000, 20_000],
+    )
+    t.missions.sendMission(COMMANDER, WORKER, standingMission)
+    const summary = await t.run()
+
+    // The first round's ask was already answered while its last step was still running.
+    const llmEvents = t.events.filter((e) => e.kind === 'llm')
+    const roundAskAt = llmEvents[1]?.t ?? Number.MAX_SAFE_INTEGER
+    const collectEndAt = t.events.find((e) => e.kind === 'skill.end' && e['skill'] === 'collect_logs')?.t ?? 0
+    expect(llmEvents.length).toBeGreaterThanOrEqual(2)
+    expect(roundAskAt).toBeLessThan(collectEndAt)
+    expect(t.prompts.filter((p) => /standing mission/.test(p)).length).toBeGreaterThanOrEqual(2)
+    // The late round-2 answer was bridged by the placeholder walk instead of idling.
+    const lastCampArrivalAt =
+      t.events.filter((e) => e.kind === 'skill.end' && e['skill'] === 'go_to' && e['ok'] === true).at(-1)
+        ?.t ?? 0
+    const fallbackWalkAt = t.events.find(
+      (e) => e.kind === 'skill.start' && e['skill'] === 'approach_player',
+    )?.t
+    expect(fallbackWalkAt).toBeDefined()
+    expect(fallbackWalkAt ?? 0).toBeGreaterThan(lastCampArrivalAt)
+    // Round 2 ran (a second plan version) and both rounds were reported done.
+    const versions = t.events
+      .filter((e) => e.kind === 'plan.worker')
+      .map((e) => (e['plan'] as { version: number }).version)
+    expect(Math.max(...versions)).toBe(2)
+    // And the point of it all: with decisions pending, the worker is not standing still.
+    const share = idleShare(t.events, WORKER, summary.startedAt, summary.endedAt)
+    expect(share).toBeLessThan(0.1)
   })
 })

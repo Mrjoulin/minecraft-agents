@@ -60,7 +60,17 @@ describe('body skill registration', () => {
       record: vi.fn(),
     })
 
-    for (const name of ['eat', 'equip_best', 'flee', 'sleep', 'survive_night', 'fight', 'retreat', 'shoot']) {
+    for (const name of [
+      'eat',
+      'equip_best',
+      'flee',
+      'swim_out',
+      'sleep',
+      'survive_night',
+      'fight',
+      'retreat',
+      'shoot',
+    ]) {
       expect(handle.hasSkill(name), name).toBe(true)
     }
     await expect(handle.executeSkill('eat', {})).resolves.toMatchObject({ ok: true, out: { ate: null } })

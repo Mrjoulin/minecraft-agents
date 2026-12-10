@@ -57,7 +57,7 @@ function increasesSeparation(start: Vec3, end: Vec3, from: Vec3 | undefined): bo
   return !from || end.distanceTo(from) >= start.distanceTo(from) + THREAT_GAIN_BLOCKS
 }
 
-function candidates(bot: Bot, start: Vec3, from: Vec3 | undefined): Vec3[] {
+export function candidates(bot: Bot, start: Vec3, from: Vec3 | undefined): Vec3[] {
   const origin = start.floored()
   const points = SEARCH_RADII.flatMap((radius) =>
     DIRECTIONS.flatMap(([dx, dz]) => SEARCH_HEIGHTS.map((dy) => origin.offset(radius * dx, dy, radius * dz))),

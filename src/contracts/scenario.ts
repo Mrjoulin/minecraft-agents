@@ -6,6 +6,8 @@ import { MissionPacketSchema } from './missions.js'
 export const SCENARIO_KINDS = ['milestone', 'task', 'skill'] as const
 export const LLM_MODES = ['live', 'record', 'replay', 'replay-or-live', 'stub'] as const
 export const PERSONA_MODES = ['random', 'demo', 'none'] as const
+// How a live LLM call is produced: the OpenAI-compatible HTTP endpoint or the local Claude Code CLI.
+export const LLM_TRANSPORTS = ['http', 'claude-code'] as const
 export const DRAGON_GOAL = 'Defeat the Ender Dragon'
 
 const name = z.string().min(1).max(64)
@@ -72,6 +74,7 @@ export const ScenarioSchema = z
 
 export type ScenarioKind = (typeof SCENARIO_KINDS)[number]
 export type LlmMode = (typeof LLM_MODES)[number]
+export type LlmTransport = (typeof LLM_TRANSPORTS)[number]
 export type Scenario = z.infer<typeof ScenarioSchema>
 export type ScenarioInput = z.input<typeof ScenarioSchema>
 

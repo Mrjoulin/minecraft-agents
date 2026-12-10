@@ -1,7 +1,11 @@
 // The `--chain <id>` flag shared by the entries that play chains (`npm run chain`, `npm run experiments`).
-import { DRAGON_CHAIN, SKILL_SMOKE_CHAIN, type ChainConfig } from './chain.js'
+import { DRAGON_CHAIN, SKILL_SMOKE_CHAIN, SPEEDRUN_CHAIN, type ChainConfig } from './chain.js'
 
-export const KNOWN_CHAINS: readonly ChainConfig[] = Object.freeze([DRAGON_CHAIN, SKILL_SMOKE_CHAIN])
+export const KNOWN_CHAINS: readonly ChainConfig[] = Object.freeze([
+  DRAGON_CHAIN,
+  SPEEDRUN_CHAIN,
+  SKILL_SMOKE_CHAIN,
+])
 
 export const CHAIN_USAGE = `  --chain <id>           ${KNOWN_CHAINS.map((c) => c.id).join(' or ')} (default: ${DRAGON_CHAIN.id})`
 

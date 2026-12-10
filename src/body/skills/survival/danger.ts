@@ -10,11 +10,12 @@ import {
   decideReaction,
   HURT_MEMORY_MS,
   SHOOTER_REACH_BLOCKS,
-  type Reaction,
+  type ReactionKind,
 } from './reaction.js'
 import type { ReactionLog, TerrainKind } from './reaction-log.js'
 import { canSleepHere } from './sleep.js'
 import { holdBestWeapon } from './weapon.js'
+import { needsSwimOut, waterState } from './water.js'
 
 const HUNGER_THRESHOLD = 16
 const LOW_HEALTH_THRESHOLD = 6
@@ -27,11 +28,12 @@ export type Action =
       readonly terrain?: TerrainKind
     }
   | { readonly skill: 'fight' | 'brawl'; readonly args: { readonly id: number } }
-  | { readonly skill: 'eat' | 'equip_best' | 'sleep'; readonly args: Record<string, never> }
+  | { readonly skill: 'eat' | 'equip_best' | 'sleep' | 'swim_out'; readonly args: Record<string, never> }
 
-/** Which back-off the action falls under: running or hitting back; meals and gear are not logged. */
-export function reactionOf(action: Action): Reaction['kind'] | null {
+/** Which back-off the action falls under: running, hitting back or swimming; meals and gear are not logged. */
+export function reactionOf(action: Action): ReactionKind | null {
   if (action.skill === 'flee') return 'flee'
+  if (action.skill === 'swim_out') return 'swim'
   return action.skill === 'fight' || action.skill === 'brawl' ? 'fight' : null
 }
 
@@ -47,7 +49,7 @@ function mobAction(ctx: BodyContext, hurtAt: number | null, log: ReactionLog): A
     : { skill: 'flee', args: { from: reaction.from } }
 }
 
-/** What to do about danger right now: terrain first, then mobs, then a meal at low health. */
+/** What to do about danger right now: water first, then terrain, then mobs, then a meal at low health. */
 export function dangerAction(
   ctx: BodyContext,
   hurtAt: number | null,
@@ -55,10 +57,13 @@ export function dangerAction(
   log: ReactionLog,
 ): Action | undefined {
   const now = ctx.clock.now()
+  const blocked = log.blocked(now)
+  // Drowning kills faster than mobs, and a fleeing bot cannot run while swimming, so water goes first.
+  if (needsSwimOut(waterState(ctx.bot)) && !blocked.swim) return { skill: 'swim_out', args: {} }
   const terrain = observeTerrain(ctx.bot)
   // A flight that just failed is not tried again at once, whatever it flees from; a drop that keeps firing
   // although every flight "worked" is let alone for a while (the skill's own route leads past it).
-  if (terrain && !log.blocked(now).flee && !log.terrainQuiet(terrain.kind, now)) {
+  if (terrain && !blocked.flee && !log.terrainQuiet(terrain.kind, now)) {
     return { skill: 'flee', args: { from: terrain.from }, terrain: terrain.kind }
   }
   const mob = standDown ? undefined : mobAction(ctx, hurtAt, log)

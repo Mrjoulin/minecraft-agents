@@ -20,7 +20,7 @@ import {
   type WorldDeps,
 } from '../gm/index.js'
 import { createHutBlueprint, describeProgress, hutProgress } from '../knowledge/index.js'
-import { createLlmClient, type LlmClient } from '../llm/index.js'
+import { createClaudeCodeTransport, createLlmClient, type LlmClient } from '../llm/index.js'
 import { createGuard, createPersonaHooks, createSkillHooks } from '../personas/index.js'
 import { errorDetail, errorMessage, position, systemClock } from '../runtime/index.js'
 import { createRunLog, type RunLog } from '../telemetry/index.js'
@@ -74,7 +74,18 @@ function createSession(): Session {
       log.record('error', { agent: name, where: 'hear', message: errorMessage(err) }),
   })
   const stub = config.llm.mode === 'stub' ? createHutStubPolicy() : undefined
-  const llm = createLlmClient({ settings: config.llm, record: log.record, clock, stub })
+  // One shared brain client for the whole team: with LLM_TRANSPORT=claude-code every agent (the
+  // commander and the workers) thinks through a local headless Claude Code CLI instead of the
+  // HTTP endpoint, so the wiring stays at this single creation site.
+  const transport =
+    config.llm.transport === 'claude-code'
+      ? createClaudeCodeTransport({
+          defaultModel: config.llm.model,
+          defaultModelExplicit: config.llm.modelExplicit,
+          clock,
+        })
+      : undefined
+  const llm = createLlmClient({ settings: config.llm, record: log.record, clock, stub, transport })
   return { config, log, world, bus, llm, blueprint: createHutBlueprint(CAMP.hut) }
 }
 
@@ -118,9 +129,12 @@ async function prepareWorld(s: Session, crew: Crew): Promise<void> {
     commander: COMMANDER,
   })
   await world.clock.sleep(WORLD_SETTLE_MS)
-  startViewer(crew.commander.handle.bot, s.config.viewerPort)
-  await world.clock.sleep(VIEWER_SETTLE_MS)
-  world.record('viewer', { port: s.config.viewerPort })
+  // VIEWER_PORT=0 skips the in-process viewer: its meshing and websockets share the bots' physics loop.
+  if (s.config.viewerPort > 0) {
+    startViewer(crew.commander.handle.bot, s.config.viewerPort)
+    await world.clock.sleep(VIEWER_SETTLE_MS)
+    world.record('viewer', { port: s.config.viewerPort })
+  }
   const botNames = [...crew.workers.map((w) => w.worker.name), COMMANDER]
   manageSpectators(world, crew.commander.handle.bot, botNames)
   if (s.config.demo.waitForStart) await waitForStart(world, crew.commander.handle.bot, botNames)
@@ -159,13 +173,17 @@ async function playSession(s: Session, crew: Crew): Promise<void> {
 async function main(): Promise<void> {
   const session = createSession()
   await session.world.console.ready()
-  const dashboard = startDashboard({
-    subscribe: session.log.subscribe,
-    port: session.config.dashboardPort,
-    viewerPort: session.config.viewerPort,
-    team: DEMO_ROSTER.map((p) => p.name),
-    goal: GOAL,
-  })
+  // DASHBOARD_PORT=0 runs the demo without the spectator web server.
+  const dashboard =
+    session.config.dashboardPort > 0
+      ? startDashboard({
+          subscribe: session.log.subscribe,
+          port: session.config.dashboardPort,
+          viewerPort: session.config.viewerPort,
+          team: DEMO_ROSTER.map((p) => p.name),
+          goal: GOAL,
+        })
+      : undefined
   try {
     const crew = await assembleCrew(session)
     await prepareWorld(session, crew)
@@ -180,8 +198,7 @@ async function main(): Promise<void> {
     session.log.record('error', { where: 'main', message: errorDetail(err) })
     throw err
   } finally {
-    dashboard.close()
-    await session.world.console.close()
+    await Promise.all([dashboard?.close() ?? Promise.resolve(), session.world.console.close()])
   }
 }
 

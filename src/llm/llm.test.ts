@@ -7,7 +7,7 @@ import type { EventData, EventKind } from '../contracts/index.js'
 import { createLlmClient, type LlmSettings, type StubPolicy } from './client.js'
 import { openCassette } from './cassette.js'
 import { parseJsonBody, parseJsonReply } from './parse-json.js'
-import { LlmCancelledError } from './transport.js'
+import { LlmCancelledError, type CompletionTransport } from './transport.js'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -44,7 +44,12 @@ const reply = (content: string | null, status = 200) =>
     status,
   })
 
-function setup(responses: Response[], overrides: Partial<LlmSettings> = {}, stub?: StubPolicy) {
+function setup(
+  responses: Response[],
+  overrides: Partial<LlmSettings> = {},
+  stub?: StubPolicy,
+  transport?: CompletionTransport,
+) {
   const events: { kind: EventKind; data?: EventData }[] = []
   const record = (kind: EventKind, data?: EventData) => {
     events.push({ kind, data })
@@ -57,6 +62,7 @@ function setup(responses: Response[], overrides: Partial<LlmSettings> = {}, stub
     clock,
     fetch,
     stub,
+    transport,
   })
   return { client, events, fetch }
 }
@@ -125,6 +131,31 @@ describe('live mode', () => {
     const feedback = sentBody(fetch, 1).messages[1]?.content ?? ''
     expect(feedback).toContain('Invalid reply:')
     expect(feedback).toContain('a: got "x"; expected number')
+  })
+
+  it('routes live calls through an injected transport instead of the HTTP endpoint', async () => {
+    const transport = vi.fn<CompletionTransport>(() => Promise.resolve({ content: '{"a": 2}', tokens: 7 }))
+    const ok = setup([], {}, undefined, transport)
+    await expect(ok.client.askJson(ask)).resolves.toEqual({ a: 2 })
+    expect(ok.fetch).not.toHaveBeenCalled()
+    expect(transport).toHaveBeenCalledTimes(1)
+    expect(transport.mock.calls[0]?.[0]).toMatchObject({ agent: 'Bram', system: 's', user: 'u' })
+    expect(ok.events).toEqual([
+      { kind: 'llm', data: { agent: 'Bram', model: 'm', mode: 'live', ms: 0, tokens: 7 } },
+    ])
+  })
+
+  it('retries invalid transport replies like HTTP ones, appending the rejection feedback', async () => {
+    const contents = ['{"a": "nope"}', '{"a": 9}']
+    const transport = vi.fn<CompletionTransport>(() => {
+      const content = contents.shift() ?? ''
+      return Promise.resolve({ content, tokens: 3 })
+    })
+    const { client, fetch } = setup([], {}, undefined, transport)
+    await expect(client.askJson(ask)).resolves.toEqual({ a: 9 })
+    expect(transport).toHaveBeenCalledTimes(2)
+    expect(fetch).not.toHaveBeenCalled()
+    expect(transport.mock.calls[1]?.[0].user).toContain('Your last reply was rejected')
   })
 
   it('fails at once without an API key or when the budget is spent', async () => {

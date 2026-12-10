@@ -8,7 +8,7 @@ import { meetTrigger, waitTrigger } from '../../prompts/index.js'
 import type { Decision } from '../../runtime/index.js'
 import { beginStep, startErrand } from './errand.js'
 import { planLines } from './mission-state.js'
-import { describeMission, heard, usable } from './steps.js'
+import { describeMission, heard, usable } from './report.js'
 import type { MindCore } from './types.js'
 
 /** How close the worker walks to the one who asked, in blocks. */
@@ -120,11 +120,14 @@ export function endHoldOnMission(core: MindCore): void {
 export function errandDecision(core: MindCore): Decision | null {
   const errand = core.errand
   const step = errand?.steps[0]
-  if (errand && step) {
+  if (errand && step && !errand.running) {
     core.errand = beginStep(errand)
     core.runningStep = -1
     return { kind: 'act', skill: step.skill, args: step.args, why: step.do }
   }
+  // The runtime decides ahead now, so it can ask while an errand step is still running: answer with a
+  // short wait instead of handing the same step out twice; the step's end asks for the next decision.
+  if (errand?.running) return { kind: 'wait', ms: HOLD_SLICE_MS, why: 'an errand step is still running' }
   const left = core.holdUntil - core.deps.clock.now()
   return left > 0
     ? { kind: 'wait', ms: Math.min(left, HOLD_SLICE_MS), why: 'waiting for someone to arrive' }

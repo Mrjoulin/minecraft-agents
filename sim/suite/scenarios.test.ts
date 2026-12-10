@@ -11,6 +11,7 @@ import { MILESTONE_IDS } from './milestones.js'
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..')
 const paths = defaultRunPaths(ROOT)
+const FULL_RUN_ID = 'full-run'
 const PHASE_TAG = /^phase:m[0-8]$/
 const MIN_SCENARIOS = 25
 const SMOKE_RANGE = { min: 8, max: 14 }
@@ -95,7 +96,9 @@ describe('the scenario suite', () => {
 
 describe('milestone scenarios', () => {
   it('start one team at each of M0 to M8, with the usual goal and measured milestones', () => {
-    const milestones = ofKind('milestone')
+    // The L3 full run (`full-run`) starts at the beginning as well and is checked below; here each
+    // phase start gets exactly one scenario of its own.
+    const milestones = ofKind('milestone').filter((s) => s.id !== FULL_RUN_ID)
     const phases = milestones.map((s) => s.tags.find((t) => PHASE_TAG.test(t))?.slice('phase:'.length))
     expect(phases.slice().sort()).toEqual(MILESTONE_PHASES)
     const known = new Set<string>(Object.values(MILESTONE_IDS))
@@ -107,6 +110,39 @@ describe('milestone scenarios', () => {
       expect(s.setup, s.id).toContain('difficulty normal')
       expect(s.tags, s.id).toContain('suite:milestones')
     }
+  })
+})
+
+describe('the L3 full run', () => {
+  const fullRun = (): Scenario => {
+    const found = ofKind('milestone').find((s) => s.id === FULL_RUN_ID)
+    if (!found) throw new Error(`the ${FULL_RUN_ID} scenario is missing from the catalogue`)
+    return found
+  }
+  it('measures every milestone of M0-M8 and passes only on the death of the dragon', () => {
+    const s = fullRun()
+    expect(s.measure).toEqual(Object.values(MILESTONE_IDS))
+    expect(s.goal).toBe(DRAGON_GOAL)
+    expect(
+      s.success({
+        reached: (m) => m === MILESTONE_IDS.dragonKilled,
+        team: { count: () => 0, deaths: 0 },
+        gameMinutes: 59,
+      }),
+    ).toBe(true)
+    expect(s.success({ reached: () => false, team: { count: () => 0, deaths: 0 }, gameMinutes: 59 })).toBe(
+      false,
+    )
+    // The speedrun goal gives the whole run one game hour.
+    expect(s.timeout.gameMinutes).toBe(60)
+  })
+  it('starts empty-handed in a new world, tagged like the milestone scenarios', () => {
+    const s = fullRun()
+    expect('synthetic' in s.start && s.start.synthetic.agents.every((a) => a.kit === null)).toBe(true)
+    expect(s.world).toBe('dry-plains')
+    expect(s.tags).toContain('phase:m0')
+    expect(s.tags).toContain('suite:milestones')
+    expect(s.tags).toContain('suite:nightly')
   })
 })
 
@@ -128,7 +164,7 @@ describe('kits and places', () => {
       scenarios()
         .filter((s) => s.world !== 'local')
         .map((s) => s.id),
-    ).toEqual(['m0-camp', 'craft-planks-seed-42'])
+    ).toEqual(['full-run', 'm0-camp', 'craft-planks-seed-42'])
   })
 })
 

@@ -209,6 +209,7 @@ export async function runScenario(
   const { outcome, handles } = await execute(ctx)
   const { end } = outcome
   ctx.log.record('run.end', { runId: ctx.runId, status: end.status, reason: end.reason })
+  await ctx.log.close() // every event is on disk before result.json says the run is over
   const result = buildResult({
     runId: ctx.runId,
     scenario: ctx.loaded.scenario,

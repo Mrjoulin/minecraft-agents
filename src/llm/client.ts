@@ -12,6 +12,7 @@ import {
   postChat,
   type Completion,
   type CompletionRequest,
+  type CompletionTransport,
 } from './transport.js'
 
 const MAX_ATTEMPTS = 3
@@ -67,6 +68,9 @@ export interface LlmClientDeps {
   readonly clock: Clock
   readonly fetch?: typeof globalThis.fetch
   readonly stub?: StubPolicy
+  /** How live completions are produced; the HTTP chat endpoint when unset (LLM_TRANSPORT=claude-code
+   * wiring passes the local CLI transport here). Stub and replay modes never call it. */
+  readonly transport?: CompletionTransport
 }
 
 type Source = 'live' | 'cassette' | 'stub'
@@ -77,6 +81,7 @@ interface Gateway {
   readonly fetch: typeof globalThis.fetch
   readonly cassette: Cassette | null
   readonly stub: StubPolicy | undefined
+  readonly transport: CompletionTransport | null
   readonly queue: PQueue
 }
 
@@ -96,7 +101,9 @@ async function complete(
     mode === 'replay' || mode === 'replay-or-live' ? g.cassette?.get(cassetteKey(request)) : undefined
   if (recorded !== undefined) return { content: recorded, tokens: 0, source: 'cassette' }
   if (mode === 'replay') throw new LlmFatalError(`No recorded reply for ${request.agent} (LLM_MODE=replay)`)
-  const live = await g.queue.add(() => postChat(g.settings, g.fetch, request, signal))
+  const live = await g.queue.add(() =>
+    g.transport ? g.transport(request, signal) : postChat(g.settings, g.fetch, request, signal),
+  )
   return { ...live, source: 'live' }
 }
 
@@ -110,6 +117,7 @@ function createGateway(deps: LlmClientDeps): Gateway {
     fetch: deps.fetch ?? globalThis.fetch,
     cassette: usesCassette ? openCassette(settings.cassette) : null,
     stub: deps.stub,
+    transport: deps.transport ?? null,
     queue: new PQueue({
       concurrency: settings.concurrency,
       intervalCap: settings.ratePerMinute,
