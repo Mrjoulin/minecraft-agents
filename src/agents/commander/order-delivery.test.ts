@@ -20,6 +20,7 @@ function build(
   xs: { Commander: number; Lina: number },
   structured: boolean,
   arrivesAt: number | null = null,
+  quietApproach = false,
 ) {
   const t = { now: 0 }
   const clock = {
@@ -76,6 +77,7 @@ function build(
     clock: sleepingClock,
     note: (text) => w.notes.push(text),
     limits: { approachMs: 30_000, waitMs: 10_000, pollMs: 1_000 },
+    quietApproach,
   })
   return { w, delivery }
 }
@@ -107,6 +109,24 @@ describe('getting within order range', () => {
     expect(await delivery.reach('Lina')).toBe(true)
     expect(w.requests.map((r) => r.meet.kind)).toEqual(['wait_for_me'])
     expect(w.approach).toHaveBeenCalledWith('Lina', 4, 30_000, position(20, 64, 0))
+  })
+
+  it('walks up without asking the worker to wait when the approach is quiet', async () => {
+    const { w, delivery } = build({ Commander: 0, Lina: 20 }, true, null, true)
+    w.seen['Lina'] = position(20, 64, 0)
+    w.approach.mockImplementation(() => {
+      w.places['Commander'] = position(18, 64, 0)
+      return Promise.resolve(true)
+    })
+    expect(await delivery.reach('Lina')).toBe(true)
+    expect(w.requests).toEqual([])
+    expect(w.approach).toHaveBeenCalledWith('Lina', 4, 30_000, position(20, 64, 0))
+  })
+
+  it('still calls the worker over, without a wait request first, when a quiet approach fails', async () => {
+    const { w, delivery } = build({ Commander: 0, Lina: 30 }, true, 4_000, true)
+    expect(await delivery.reach('Lina')).toBe(true)
+    expect(w.requests.map((r) => r.meet.kind)).toEqual(['come_to_me'])
   })
 
   it('calls the worker over when it cannot catch it, and waits where it stands', async () => {

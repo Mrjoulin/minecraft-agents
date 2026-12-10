@@ -34,3 +34,6 @@ checkpoints/
 .claude/worktrees/
 # local portable JDK for headless runs (not in git)
 tools/
+
+# Run folders copied from other machines for debugging
+debug/

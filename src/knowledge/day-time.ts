@@ -17,3 +17,11 @@ export function describeTimeOfDay(ticks: number): string {
   if (t < SUNRISE) return `night, about ${minutesUntil(t, SUNRISE)} min until sunrise`
   return `sunrise, full day in about ${minutesUntil(t, TICKS_PER_DAY)} min`
 }
+
+/** The part of the day alone: "day", "sunset", "night" or "sunrise". */
+export function describeSkyPhase(ticks: number): string {
+  const t = ((Math.floor(ticks) % TICKS_PER_DAY) + TICKS_PER_DAY) % TICKS_PER_DAY
+  if (t < SUNSET) return 'day'
+  if (t < DARK) return 'sunset'
+  return t < SUNRISE ? 'night' : 'sunrise'
+}

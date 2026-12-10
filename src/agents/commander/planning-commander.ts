@@ -5,18 +5,13 @@
 import {
   commanderReviewSchema,
   type Belief,
-  type Camp,
   type CommanderDecision,
   type CommanderReview,
-  type RecordEvent,
-  type SpeechBus,
   type Strategy,
   type Task,
 } from '../../contracts/index.js'
-import type { MissionBus } from '../../coordination/index.js'
-import { describeTimeOfDay, EMERALD, type Facts } from '../../knowledge/index.js'
-import type { LlmClient } from '../../llm/index.js'
-import { distance, errorMessage, position, type Clock, type Position } from '../../runtime/index.js'
+import { createSkyReader, EMERALD } from '../../knowledge/index.js'
+import { distance, errorMessage, position } from '../../runtime/index.js'
 import {
   commanderObservePrompt,
   commanderSystemPrompt,
@@ -31,12 +26,15 @@ import {
   missionPacketOf,
   rendezvousRoute,
 } from './brief.js'
+import { sensesText } from './commander-senses.js'
+import { createIntentTracker, type IntentTracker } from './intent-orders.js'
+import { createOrderDelivery, type OrderDelivery } from './order-delivery.js'
 import {
-  createOrderDelivery,
-  DEFAULT_ORDER_LIMITS,
-  type OrderBody,
-  type OrderDelivery,
-} from './order-delivery.js'
+  DEFAULT_LIMITS,
+  type PlanningCommander,
+  type PlanningDeps,
+  type PlanningLimits,
+} from './planning-types.js'
 import {
   createStrategyMind,
   diffStrategy,
@@ -55,75 +53,7 @@ const HEARD_MEMORY = 20
 /** A worker asking for work (#185): matches the worker mind's ask text inside a heard line. */
 const ASK_FOR_WORK_RE = /no task right now|tell me what to do/i
 
-/** Narrow body surface the mind needs; the real Body satisfies it structurally. */
-export interface PlanningBody extends OrderBody {
-  readonly name: string
-  goNear(pos: Position, range?: number, timeoutMs?: number): Promise<boolean>
-  followPlayer(name: string, distance: number): boolean
-  holdNear(pos: Position, range: number): void
-  readChest(chest: Position, pattern: RegExp): Promise<number>
-  giveToPlayer(name: string, pattern: RegExp, count: number): Promise<number>
-  isDark(): boolean
-  /** Time of day in ticks (0–23999); the commander's prompts state it as a fact when given. */
-  readonly timeOfDay?: () => number
-}
-
-const timeSeen = (body: { readonly timeOfDay?: () => number }) =>
-  body.timeOfDay ? describeTimeOfDay(body.timeOfDay()) : undefined
-
-/** Every limit is a setting so E4 ablations can vary them (docs/dragon/03 §3.4). */
-interface PlanningLimits {
-  readonly reviewMs: number
-  readonly watchMs: number
-  readonly auditMs: number
-  /** No believed progress for this long forces a strategy review. */
-  readonly stallMs: number
-  readonly minRevisionMs: number
-  readonly orderPauseMs: number
-  /** Getting within order range of a worker: the longest walk after it and the longest wait for it. */
-  readonly orderApproachMs: number
-  readonly orderWaitMs: number
-}
-
-const DEFAULT_LIMITS: PlanningLimits = {
-  reviewMs: 35_000,
-  watchMs: 12_000,
-  auditMs: 30_000,
-  stallMs: 15 * 60 * 1000,
-  minRevisionMs: 3 * 60 * 1000,
-  orderPauseMs: 2500,
-  orderApproachMs: DEFAULT_ORDER_LIMITS.approachMs,
-  orderWaitMs: DEFAULT_ORDER_LIMITS.waitMs,
-}
-
-export interface PlanningDeps {
-  readonly goal: string
-  readonly team: readonly string[]
-  readonly body: PlanningBody
-  readonly bus: SpeechBus
-  readonly camp: Camp
-  readonly facts: Facts
-  readonly llm: LlmClient
-  readonly record: RecordEvent
-  readonly clock: Clock
-  readonly limits?: Partial<PlanningLimits>
-  /** Structured evidence about the workers from the commander's own perceptions (A6 belief tracker). */
-  readonly evidence?: () => readonly string[]
-  /**
-   * The mission bus (A2). With it, an order in person also hands the worker its task as a mission packet,
-   * so a worker mind (A3) can plan it; without it the order is only the spoken briefing line.
-   */
-  readonly missions?: Pick<MissionBus, 'sendMission'> & Partial<Pick<MissionBus, 'requestMeet'>>
-}
-
-export interface PlanningCommander {
-  readonly name: string
-  beliefs(): Readonly<Record<string, Belief>>
-  strategy(): Strategy | null
-  tasks(): readonly Task[]
-  run(durationMs: number): Promise<CommanderReview | null>
-  stop(): void
-}
+export type { PlanningBody, PlanningCommander, PlanningDeps } from './planning-types.js'
 
 interface CommanderState {
   strategy: Strategy | null
@@ -144,7 +74,12 @@ interface CommanderState {
   stallFired: boolean
 }
 
-function buildSituation(state: CommanderState, deps: PlanningDeps, reason: string | null): StrategySituation {
+function buildSituation(
+  state: CommanderState,
+  deps: PlanningDeps,
+  reason: string | null,
+  time: string | undefined,
+): StrategySituation {
   return {
     goal: deps.goal,
     team: deps.team,
@@ -155,7 +90,9 @@ function buildSituation(state: CommanderState, deps: PlanningDeps, reason: strin
     audits: state.audits,
     beliefs: state.beliefs,
     reason,
-    time: timeSeen(deps.body),
+    time,
+    style: deps.style,
+    senses: sensesText(deps.senses),
   }
 }
 
@@ -165,6 +102,9 @@ class PlanningCommanderAgent implements PlanningCommander {
   private readonly mind: StrategyMind
   private readonly limits: PlanningLimits
   private readonly orders: OrderDelivery
+  private readonly intent: IntentTracker = createIntentTracker()
+  private readonly isIntent: boolean
+  private readonly timeSeen: () => string | undefined
   private readonly state: CommanderState = {
     strategy: null,
     tasks: [],
@@ -186,7 +126,11 @@ class PlanningCommanderAgent implements PlanningCommander {
   private readonly stillRunning = (): boolean => this.running
 
   constructor(private readonly deps: PlanningDeps) {
-    this.system = commanderSystemPrompt(deps.goal, deps.team)
+    this.isIntent = deps.style === 'intent'
+    this.system = commanderSystemPrompt(deps.goal, deps.team, deps.style)
+    const ticks = deps.body.timeOfDay
+    const sky = ticks ? createSkyReader(deps.clock, ticks) : undefined
+    this.timeSeen = () => sky?.()
     this.mind = createStrategyMind(deps.llm, deps.facts, this.system)
     this.limits = { ...DEFAULT_LIMITS, ...deps.limits }
     this.orders = createOrderDelivery({
@@ -198,12 +142,15 @@ class PlanningCommanderAgent implements PlanningCommander {
       clock: deps.clock,
       note: this.note.bind(this),
       limits: { approachMs: this.limits.orderApproachMs, waitMs: this.limits.orderWaitMs },
+      quietApproach: this.isIntent,
     })
     deps.bus.register(NAME, {
       getPos: () => deps.body.position(),
       onHear: (msg) => {
         const line = `${msg.speaker}${msg.to ? ` (to ${msg.to})` : ''}: "${msg.text}"`
         this.state.heard = [...this.state.heard, line].slice(-HEARD_MEMORY)
+        if (this.isIntent && ASK_FOR_WORK_RE.test(line))
+          this.intent.noteAsk(line, msg.speaker, deps.clock.now())
       },
     })
   }
@@ -230,10 +177,12 @@ class PlanningCommanderAgent implements PlanningCommander {
     this.state.lastProgressAt = clock.now()
     await this.writePlan(null)
     await this.brief(this.state.tasks)
+    this.intent.firstBriefingDone(clock.now())
     const until = clock.now() + durationMs
     let nextReview = clock.now() + this.limits.reviewMs
     let nextAudit = clock.now() + this.limits.auditMs
-    const rotation = [...this.deps.team, 'camp']
+    // The intent style does not follow workers around: it stays at camp between reviews.
+    const rotation = this.isIntent ? ['camp'] : [...this.deps.team, 'camp']
     let watchIndex = 0
     while (this.stillRunning() && clock.now() < until) {
       if (clock.now() >= nextAudit) {
@@ -265,6 +214,7 @@ class PlanningCommanderAgent implements PlanningCommander {
   private async orderInPerson(agent: string, text: string, task?: Task): Promise<boolean> {
     const { bus, clock, missions } = this.deps
     if (!(await this.orders.reach(agent))) return false
+    if (task) this.intent.delivered(agent, task, clock.now())
     if (task && missions) {
       missions.sendMission(NAME, agent, missionPacketOf(task, this.state.strategy?.version ?? 1), { text })
     } else {
@@ -277,7 +227,7 @@ class PlanningCommanderAgent implements PlanningCommander {
   private async writePlan(reason: string | null): Promise<void> {
     const { record, clock } = this.deps
     const previous = this.state.strategy
-    const draft = await this.mind.write(buildSituation(this.state, this.deps, reason))
+    const draft = await this.mind.write(buildSituation(this.state, this.deps, reason, this.timeSeen()))
     this.state.strategy = draft.strategy
     this.state.tasks = draft.tasks
     // The first write is not a revision: the anti-thrash window starts at the first real revision.
@@ -301,12 +251,14 @@ class PlanningCommanderAgent implements PlanningCommander {
     const { body, bus } = this.deps
     const me = body.position()
     if (!me) return
-    const stops = tasks.flatMap((task) => {
+    // Intent style speaks only to owners whose order is new or changed.
+    const due = this.isIntent ? this.intent.needingOrder(tasks) : tasks
+    const stops = due.flatMap((task) => {
       const pos = body.playerPosition(task.owner)
       return pos ? [{ name: task.owner, pos }] : []
     })
     for (const owner of rendezvousRoute(me, stops)) {
-      const task = tasks.find((t) => t.owner === owner)
+      const task = due.find((t) => t.owner === owner)
       if (task && !(await this.orderInPerson(owner, briefingLine(task), task)))
         bus.say(NAME, `${owner} is out of reach. Rendezvous at camp.`, { volume: 'shout' })
     }
@@ -357,7 +309,8 @@ class PlanningCommanderAgent implements PlanningCommander {
       return { reason: urgent, critical: true }
     }
     const asking = this.state.heard.find(
-      (line) => ASK_FOR_WORK_RE.test(line) && !this.state.askedFired.has(line),
+      (line) =>
+        ASK_FOR_WORK_RE.test(line) && !this.state.askedFired.has(line) && !this.intent.isStaleAsk(line),
     )
     if (asking) {
       // Consume the ask only when a revision may actually happen: a throttled skip must not swallow
@@ -399,7 +352,9 @@ class PlanningCommanderAgent implements PlanningCommander {
       heard: this.state.heard,
       beliefs: this.state.beliefs,
       final,
-      time: timeSeen(this.deps.body),
+      time: this.timeSeen(),
+      style: this.deps.style,
+      senses: sensesText(this.deps.senses),
     }
     const schema = commanderReviewSchema(team)
     const d = await llm.askJson({
@@ -420,6 +375,7 @@ class PlanningCommanderAgent implements PlanningCommander {
     const { body, record } = this.deps
     // An order naming a task re-issues it as a mission packet, so the worker plans it in person.
     const task = decision.task ? this.state.tasks.find((t) => t.id === decision.task) : undefined
+    if (this.isIntent && decision.kind === 'order' && task && this.intent.holds(decision.agent, task)) return
     if (!(await this.orderInPerson(decision.agent, decision.say, task))) return
     if (decision.kind === 'reward') {
       const paid = await body.giveToPlayer(decision.agent, EMERALD, Math.min(MAX_REWARD, decision.amount))

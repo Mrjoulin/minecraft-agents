@@ -12,3 +12,11 @@ export {
   type WorkerMindDeps,
   type WorkerMindOptions,
 } from './mind/index.js'
+export {
+  createAutonomousWorkerMind,
+  wakeOnCall,
+  type AutonomousWorkerDeps,
+  type NearbyThing,
+  type WorkerSenses,
+  type WorkerSnapshot,
+} from './autonomous/index.js'

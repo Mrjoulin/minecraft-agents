@@ -6,6 +6,8 @@ import { runCommands, type StepResult } from './setup.js'
 import type { DemoSettings } from './types.js'
 
 const LOOPBACK = '127.0.0.1'
+/** Operators may teleport and change game mode, but not stop the server or hand out operator rights. */
+const WATCHER_OP_LEVEL = 2
 const WILDCARD_HOSTS: readonly string[] = ['0.0.0.0', '::', '[::]']
 
 /** Sent after the scenario's own setup. mobGriefing is left alone: piglin bartering needs it. */
@@ -25,8 +27,11 @@ const DEMO_ASSIST_TEXT =
 export function demoProperties(demo: DemoSettings | undefined): {
   readonly serverIp?: string | null
   readonly viewDistance?: number | null
+  readonly opPermissionLevel?: number
 } {
-  return demo ? { serverIp: demo.publicHost, viewDistance: demo.viewDistance } : {}
+  if (!demo) return {}
+  const ops = (demo.operators?.length ?? 0) > 0 ? { opPermissionLevel: WATCHER_OP_LEVEL } : {}
+  return { serverIp: demo.publicHost, viewDistance: demo.viewDistance, ...ops }
 }
 
 /** Where bots and RCON connect: the server only answers on its `server-ip`; a wildcard is reached by loopback. */

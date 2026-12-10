@@ -5,7 +5,7 @@ import type { KnownNames } from '../../../contracts/index.js'
 import type { BodyContext } from '../../context.js'
 import type { SkillRegistry } from '../../skill-registry.js'
 import { bridge } from './bridge.js'
-import { explore } from './explore.js'
+import { explore, exploreRadius } from './explore.js'
 import { DIRECTIONS } from './math.js'
 import { pillarUp } from './pillar-up.js'
 import { checkPlace, placeNamesOf, returnTo } from './return-to.js'
@@ -59,7 +59,7 @@ export function registerNavigationSkills(registry: SkillRegistry<BodyContext>) {
       args: ExploreArgs,
       preconditions: () => [],
       estimate: (_, { radius }) => ({
-        seconds: TRAVEL_OVERHEAD_SECONDS + (radius ?? 256) * SECONDS_PER_BLOCK,
+        seconds: TRAVEL_OVERHEAD_SECONDS + exploreRadius(radius) * SECONDS_PER_BLOCK,
       }),
       run: (ctx, args, signal) => explore({ ...ctx, signal }, args),
     }),

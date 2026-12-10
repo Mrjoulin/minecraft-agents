@@ -89,7 +89,19 @@ tmux new -s demo
 ```
 
 ```bash
-npm run chain -- --player scenario --llm record --world pool-1 --demo --public-host <ip> --view-distance 10 --continue-on-fail --stage-budgets m0=15,m1=20,m2=25,m3=20,m4=15,m5=25,m6=25,m7=30,m8=30 --port 25600 --rcon-port 25601
+LLM_TIMEOUT_MS=120000 npm run chain -- --player scenario --llm record --world pool-1 --variant autonomous-personas-none --demo --public-host <ip> --view-distance 10 --continue-on-fail --stage-budgets m0=15,m1=20,m2=25,m3=20,m4=15,m5=25,m6=25,m7=30,m8=30 --port 25600 --rcon-port 25601
+```
+
+`--variant autonomous-personas-none` runs the autonomous team (A7, [design](dragon/10-autonomous-workers.md)):
+workers take orders as intent, pick each action from what they see, and find work themselves; no personas, so
+the run shows the team at work. Leave `--variant` out for the classic team. `LLM_TIMEOUT_MS=120000` gives the
+commander's first strategy call time to finish: it took over 60 s in the 2026-12-09 runs and timed out twice.
+Agents' speech shows in the game chat during a demo run.
+
+Try the camp stage alone first (about 12 game minutes when it works; it passed on 2026-12-09 in 11.3):
+
+```bash
+LLM_TIMEOUT_MS=120000 npm run sim -- run m0-camp --world pool-1 --variant autonomous-personas-none --demo --public-host <ip> --llm record --port 25600 --rcon-port 25601
 ```
 
 At most about 3.5 hours (one game minute is one real minute). Each stage saves a checkpoint when it
@@ -99,7 +111,7 @@ ends and prints its name. Run logs and LLM tapes are in `runs/<id>/`, chain resu
 - **Restart a broken stage** from the last good checkpoint (Ctrl-C stops the chain and its server):
 
 ```bash
-npm run chain -- --player scenario --llm record --world pool-1 --demo --public-host <ip> --view-distance 10 --continue-on-fail --stages m6,m7,m8 --from-checkpoint <name printed at the end of m5> --port 25600 --rcon-port 25601
+LLM_TIMEOUT_MS=120000 npm run chain -- --player scenario --llm record --world pool-1 --variant autonomous-personas-none --demo --public-host <ip> --view-distance 10 --continue-on-fail --stages m6,m7,m8 --from-checkpoint <name printed at the end of m5> --port 25600 --rcon-port 25601
 ```
 
 - **Save a checkpoint now**, during a stage: write
@@ -116,8 +128,15 @@ npm run sim -- report runs/<run id>
 - Minecraft **Java 1.21.4** client (choose the version in the launcher), connect to `<ip>:25600`.
 - You are put into spectator mode and next to the team a moment after joining. Between stages the
   server restarts for a few seconds: reconnect.
-- Do not type in chat; agents do not read it, but it clutters the run log and the recording.
-- The agents' speech, plans and status are in Mission Control.
+- **To teleport and change game mode yourself**, start the run with `--ops <your names>` (comma-separated,
+  e.g. `--ops matthew,anna`). Those players become operators when they join, with permission level 2:
+  `/tp`, `/gamemode`, `/give` and `/time` work, `/stop`, `/op` and `/ban` do not. The server is in offline
+  mode, so anyone who knows the address can join under one of those names: keep the port closed to others
+  (Tailscale or a firewall). Changing the world (giving items, breaking blocks, leaving spectator mode near
+  the agents) changes the run.
+- Agents' speech appears in the game chat. Do not type in chat yourself; agents do not read it, but it
+  clutters the run log and the recording.
+- The agents' plans and status are in Mission Control.
 
 ## What to expect
 

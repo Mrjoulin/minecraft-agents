@@ -95,7 +95,18 @@ async function cancelCollect(ctx: BodyContext): Promise<void> {
     await withTimeout(cancelling, CANCEL_TIMEOUT_MS, 'mining.cancel')
   } catch (err) {
     noteBodyIssue(ctx, 'mining.cancel', err)
+    dropStrayTargets(ctx)
   }
+}
+
+/**
+ * A task that never finishes keeps its targets, and the plugin then keeps steering the bot towards them
+ * (`mining.cancel timed out`). Its target list is private, so empty it through the runtime object.
+ */
+function dropStrayTargets(ctx: BodyContext): void {
+  const plugin = ctx.bot.collectBlock as unknown as { targets?: { clear?: () => void } }
+  plugin.targets?.clear?.()
+  ctx.bot.pathfinder.setGoal(null)
 }
 
 /** Digs one block with the best tool; drops are picked up by walking over them later. */

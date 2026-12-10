@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyDemoRules, connectHost, DEMO_WORLD_RULES } from './demo.js'
+import { applyDemoRules, connectHost, DEMO_WORLD_RULES, demoProperties } from './demo.js'
 import type { ServerConsole } from '../../src/gm/index.js'
 import type { DemoSettings } from './types.js'
 
@@ -40,5 +40,12 @@ describe('demo world rules', () => {
     expect(connectHost(undefined)).toBe('127.0.0.1')
     expect(connectHost({ ...DEMO, publicHost: '0.0.0.0' })).toBe('127.0.0.1')
     expect(connectHost({ ...DEMO, publicHost: '192.168.1.5' })).toBe('192.168.1.5')
+  })
+})
+
+describe('demo properties', () => {
+  it('lowers the operator level only when watchers are made operators', () => {
+    expect(demoProperties(DEMO)).not.toHaveProperty('opPermissionLevel')
+    expect(demoProperties({ ...DEMO, operators: ['anna'] })).toMatchObject({ opPermissionLevel: 2 })
   })
 })
