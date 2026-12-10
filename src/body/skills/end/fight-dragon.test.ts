@@ -216,10 +216,13 @@ describe('fight_dragon encounter', () => {
     fixture.inspectFooting.mockReturnValue('unknown')
     fixture.events.emit('entityUpdate', cloud)
     await vi.advanceTimersByTimeAsync(250)
+    expect(fixture.walkStep).toHaveBeenCalledOnce()
+
+    fixture.controller.abort()
+    await vi.advanceTimersByTimeAsync(250)
     await expect(result).resolves.toMatchObject({
       ok: false,
-      code: 'DANGER',
-      detail: 'No verified supported retreat from observed dragon breath',
+      code: 'CANCELLED',
     })
     expect(fixture.walkStep).toHaveBeenCalledOnce()
     expect(fixture.events.listenerCount('physicsTick')).toBe(0)

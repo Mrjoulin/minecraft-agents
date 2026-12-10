@@ -43,7 +43,7 @@ const POLL_MS = 200
 const MELEE_COOLDOWN_MS = 700
 const END_REST_SPEED = 0.02
 const SETTLE_POLL_MS = 50
-const SETTLE_LIMIT_MS = 1_000
+const SETTLE_LIMIT_MS = 3_000
 const MS_PER_SECOND = 1_000
 const ENCOUNTER_SECONDS = 8 * 60
 const FLIGHT_PHASES = new Set(['circling', 'strafing', 'charging', 'hovering'])
@@ -234,7 +234,7 @@ async function retreat(
   const { ctx, hasStepFooting } = encounter
   if (!hasSettled(ctx.bot)) return
   const to = chooseBreathRetreat(from, clouds, (to) => hasStepFooting(ctx.bot, from, to))
-  if (!to) return failed('DANGER', 'No verified supported retreat from observed dragon breath', 0)
+  if (!to) return
   const result = await walkOrRecover(encounter, { from, to }, signal)
   if (!result || result.ok || !RETRYABLE_FAILURES.has(result.code)) return result
   if (inDragonBreath(ctx.bot.entity.position, observeDragonBreath(ctx.bot)))

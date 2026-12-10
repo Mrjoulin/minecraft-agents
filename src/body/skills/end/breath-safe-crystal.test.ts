@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { failed, succeeded, type SkillResult, type SkillSpec } from '../../../contracts/index.js'
 import { position, systemClock } from '../../../runtime/index.js'
 import type { BodyContext } from '../../context.js'
-import { protectCrystalFromBreath } from './breath-safe-crystal.js'
+import { dangerAt, interruptForNearbyDragon, protectCrystalFromBreath } from './breath-safe-crystal.js'
 import { protectEndTravel } from './index.js'
 
 type Bot = BodyContext['bot']
@@ -98,19 +98,105 @@ it('releases the draw before dodging a fireball and verifies new footing after d
   f.player.onGround = false
   f.player.position.y += 0.25
   f.bot.emit('physicsTick')
+  f.projectile.isValid = false
   await vi.advanceTimersByTimeAsync(100)
   expect(f.inputs.has('forward')).toBe(false)
+  expect(f.run).toHaveBeenCalledOnce()
+  await vi.advanceTimersByTimeAsync(1_250)
   expect(f.run).toHaveBeenCalledOnce()
 
   const landing = new Vec3(0.75, FLOOR_Y - 1, 0.5)
   f.player.position.update(landing)
   f.player.onGround = true
-  f.projectile.isValid = false
   await vi.advanceTimersByTimeAsync(100)
   expect(f.inspectFooting).toHaveBeenCalledWith(f.bot, landing, landing)
   await expect(result).resolves.toMatchObject({ ok: true })
   expect(f.run.mock.calls.map(([, invocation]) => invocation)).toEqual([args, args])
   expect(f.bot.listenerCount('entityMoved')).toBe(0)
+  expect(f.bot.listenerCount('physicsTick')).toBe(0)
+})
+
+it('uses available food to recover before another crystal attack at low health', async () => {
+  const f = setup()
+  Object.assign(f.bot, { health: 8 })
+  const calls: string[] = []
+  const recovery = {
+    canEat: vi.fn(() => true),
+    run: vi.fn(() => {
+      calls.push('eat')
+      return Promise.resolve(succeeded({ ate: 'cooked_beef' }, 0))
+    }),
+  }
+  const spec = protectCrystalFromBreath(
+    {
+      name: 'destroy_crystal',
+      description: 'Destroy one crystal',
+      args: Args,
+      preconditions: () => [],
+      run: vi.fn(() => {
+        calls.push('attack')
+        return Promise.resolve(succeeded(null, 0))
+      }),
+    },
+    f.inspectFooting,
+    recovery,
+  )
+
+  await spec.run(
+    { bot: f.bot as unknown as Bot, clock: systemClock },
+    { crystalId: CRYSTAL_ID },
+    new AbortController().signal,
+  )
+
+  expect(calls).toEqual(['eat', 'attack'])
+  expect((f.bot as unknown as Bot).health).toBe(8)
+  expect(recovery.canEat).toHaveBeenCalledOnce()
+  expect(f.inspectFooting).toHaveBeenCalled()
+  expect(recovery.run).toHaveBeenCalledOnce()
+})
+
+it('treats a nearby dragon as an unsafe crystal attack position', () => {
+  const f = setup()
+  const dragon = {
+    id: PROJECTILE_ID + 1,
+    name: 'ender_dragon',
+    isValid: true,
+    position: new Vec3(0.5, FLOOR_Y, 12),
+    velocity: new Vec3(0, 0, 0),
+  }
+  Object.assign(f.bot, { entities: { ...f.entities, [dragon.id]: dragon } })
+
+  expect(dangerAt(f.bot as unknown as Bot)).toBe(true)
+})
+
+it('interrupts End travel when the dragon enters the nearby attack range', async () => {
+  const f = setup()
+  const dragon = {
+    id: PROJECTILE_ID + 1,
+    name: 'ender_dragon',
+    isValid: true,
+    position: new Vec3(0.5, FLOOR_Y, 12),
+    velocity: new Vec3(0, 0, 0),
+  }
+  Object.assign(f.bot, { entities: { ...f.entities, [dragon.id]: dragon } })
+  const traveling = interruptForNearbyDragon(
+    f.bot as unknown as Bot,
+    new AbortController().signal,
+    (signal) =>
+      new Promise((resolve) => {
+        signal.addEventListener(
+          'abort',
+          () => {
+            resolve('stopped')
+          },
+          { once: true },
+        )
+      }),
+  )
+
+  f.bot.emit('physicsTick')
+
+  await expect(traveling).resolves.toBe('dragon')
   expect(f.bot.listenerCount('physicsTick')).toBe(0)
 })
 

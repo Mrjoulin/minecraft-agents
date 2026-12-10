@@ -1,11 +1,31 @@
 import { errorMessage, type Position } from '../../../runtime/index.js'
 import { SKILL_TIMEOUT_MS, type BodyContext } from '../../context.js'
-import { createDragonHazardAvoidance, dangerAt } from './breath-safe-crystal.js'
+import { createDragonHazardAvoidance, dangerAt, interruptForNearbyDragon } from './breath-safe-crystal.js'
 import { interruptForDragonBreath } from './dragon-breath.js'
 import { FIREBALL_INTERRUPTION, interruptForFireball } from './dragon-fireball.js'
 import { inspectEndFooting } from './end-footing.js'
 
 type Travel = (ctx: BodyContext, target: Position, range?: number, timeoutMs?: number) => Promise<boolean>
+
+interface TravelAttempt {
+  readonly ctx: BodyContext
+  readonly travel: Travel
+  readonly target: Position
+  readonly range: number | undefined
+  readonly timeout: number
+  readonly signal: AbortSignal
+}
+
+function travelWithHazards({ ctx, travel, target, range, timeout, signal }: TravelAttempt) {
+  const { bot } = ctx
+  return interruptForNearbyDragon(bot, signal, (active) =>
+    interruptForFireball(bot, active, (fireballSafe) =>
+      interruptForDragonBreath(bot, fireballSafe, (safe) =>
+        travel({ ...ctx, signal: safe }, target, range, timeout),
+      ),
+    ),
+  )
+}
 
 /** Interrupts ordinary End travel for a checked dodge, then replans the same destination. */
 export function protectEndTravel(travel: Travel): Travel {
@@ -39,12 +59,8 @@ export function protectEndTravel(travel: Travel): Travel {
         }
         const remaining = deadline - clock.now()
         if (remaining <= 0 || !stillTraveling()) return false
-        // Both hazard guards wait for goNear to release its own path and controls when aborted.
-        const reached = await interruptForFireball(bot, signal, (active) =>
-          interruptForDragonBreath(bot, active, (safe) =>
-            travel({ ...ctx, signal: safe }, target, range, remaining),
-          ),
-        )
+        const reached = await travelWithHazards({ ctx, travel, target, range, timeout: remaining, signal })
+        if (reached === 'dragon') continue
         if (reached !== FIREBALL_INTERRUPTION && reached !== 'breath') return reached && stillTraveling()
       }
       return false
