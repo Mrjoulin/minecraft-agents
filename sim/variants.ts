@@ -19,7 +19,15 @@ export interface TeamSetupOverrides {
   readonly revisionLimits?: 'default' | 'loose' | 'off'
   /** Route knowledge a briefing variant hands the commander (#172); the baseline is told nothing. */
   readonly commanderBriefing?: 'none' | 'speedrun-route'
+  /**
+   * How the team works (A7): `classic` workers plan a fixed step list per task and wait for the next one;
+   * `autonomous` workers take the commander's order as intent, decide one action at a time from what they
+   * see, and pick useful work toward the goal themselves when they have no order.
+   */
+  readonly teamMode?: TeamMode
 }
+
+export type TeamMode = 'classic' | 'autonomous'
 
 export interface Variant {
   readonly description: string
@@ -73,6 +81,15 @@ export const VARIANTS: Readonly<Record<string, Variant>> = Object.freeze({
     description:
       'The commander is handed the speedrun route briefing; following it is measured, not forced (#172).',
     overrides: Object.freeze({ commanderBriefing: 'speedrun-route' as const }),
+  }),
+  autonomous: Object.freeze({
+    description:
+      'Workers take orders as intent, decide each action themselves and find work on their own (A7).',
+    overrides: Object.freeze({ teamMode: 'autonomous' as const }),
+  }),
+  'autonomous-personas-none': Object.freeze({
+    description: 'Autonomous workers (A7) with no personas, for demos of the team at work.',
+    overrides: Object.freeze({ teamMode: 'autonomous' as const, personas: 'none' as const }),
   }),
 })
 

@@ -4,6 +4,7 @@ import path from 'node:path'
 import { RUN_FILES } from '../../src/contracts/index.js'
 import { CHECKPOINT_AGENTS, loadCheckpoint } from './checkpoints.js'
 import { AGENT_JOIN_MS, type Handles, type RunContext } from './run-context.js'
+import { connectHost, demoProperties } from './demo.js'
 import { prepareServerFolder } from './prepare-server.js'
 import {
   BASE_COMMANDS,
@@ -80,6 +81,7 @@ export async function bootServer(ctx: RunContext, start: StartResolution): Promi
     server,
     ports: options.ports,
     rconPassword,
+    ...demoProperties(options.demo),
     cloneFolder: services.cloneFolder,
   })
   if (!prepared.ok) return prepared
@@ -94,6 +96,7 @@ export async function bootServer(ctx: RunContext, start: StartResolution): Promi
     logFile: path.join(ctx.runDir, RUN_FILES.serverLog),
     ports: options.ports,
     rconPassword,
+    host: connectHost(options.demo),
     startTimeoutMs: ctx.limits.serverStartMs,
     stopTimeoutMs: ctx.limits.serverStopMs,
     signal: ctx.signal,
@@ -121,6 +124,7 @@ export async function joinAgents(
   if (scenario.kind === 'skill') {
     const connected = await services.connectAgents({
       names,
+      host: connectHost(ctx.options.demo),
       port: ctx.options.ports.game,
       mcVersion: ctx.options.mcVersion,
       record: ctx.log.record,
@@ -136,7 +140,11 @@ export async function joinAgents(
   const launched = await services.teamLauncher.launch({
     scenario: ctx.options.llm ? { ...scenario, llm: ctx.options.llm } : scenario,
     names,
-    server: { host: '127.0.0.1', port: ctx.options.ports.game, version: ctx.options.mcVersion },
+    server: {
+      host: connectHost(ctx.options.demo),
+      port: ctx.options.ports.game,
+      version: ctx.options.mcVersion,
+    },
     rcon: server.console,
     record: ctx.log.record,
     clock: services.clock,

@@ -10,6 +10,7 @@ import {
   type SurvivalBot,
   type SurvivalItem,
 } from './inventory.js'
+import { pickGoldSlot, type SlotGold } from './gold-slot.js'
 
 const ARMOR_SLOTS = [
   { destination: 'head', suffix: '_helmet' },
@@ -84,14 +85,39 @@ function betterArmor(first: ArmorChoice, second: ArmorChoice): boolean {
   )
 }
 
+const isGold = (item: SurvivalItem) => item.name.startsWith('golden_')
+
+function slotGold(bot: SurvivalBot, slot: number): SlotGold | undefined {
+  const destination = ARMOR_SLOTS[slot]?.destination
+  if (!destination) return undefined
+  const current = bot.inventory.slots[bot.getEquipmentDestSlot(destination)]
+  const owned = [...(current ? [current] : []), ...bot.inventory.items()]
+  const choices = owned.flatMap((item) => scoreArmor(bot, item, slot) ?? [])
+  const gold = choices.find((choice) => isGold(choice.item))
+  if (!gold) return undefined
+  const others = choices.filter((choice) => !isGold(choice.item)).map((choice) => choice.points)
+  return { goldPoints: gold.points, bestOtherPoints: Math.max(0, ...others), worn: gold.item === current }
+}
+
+/** In the Nether the slot that keeps a golden piece on (piglins ignore gold wearers); undefined elsewhere. */
+function goldSlotToKeep(bot: SurvivalBot): number | undefined {
+  if (!(bot.game.dimension as string | undefined)?.includes('nether')) return undefined
+  return pickGoldSlot(ARMOR_SLOTS.map((_, slot) => slotGold(bot, slot)))
+}
+
 function findUpgrade(
   bot: SurvivalBot,
   slot: number,
   current: SurvivalItem | null | undefined,
+  goldSlot: number | undefined,
 ): SurvivalItem | undefined {
   let best = current ? scoreArmor(bot, current, slot) : undefined
   // Keep worn utility items, including an Elytra or carved pumpkin, and anything bound to its slot.
   if (current && (!best || best.binding)) return undefined
+  if (slot === goldSlot) {
+    if (current && isGold(current)) return undefined
+    return bot.inventory.items().find((item) => isGold(item) && scoreArmor(bot, item, slot))
+  }
   for (const item of bot.inventory.items()) {
     const candidate = scoreArmor(bot, item, slot)
     if (candidate && !candidate.binding && (!best || betterArmor(candidate, best))) best = candidate
@@ -101,13 +127,12 @@ function findUpgrade(
 
 /** Indicates whether carried general-purpose armour improves an eligible equipment slot. */
 export function hasArmorUpgrade({ bot }: BodyContext): boolean {
-  return (
-    !inventoryIsBusy(bot) &&
-    ARMOR_SLOTS.some(({ destination }, slot) => {
-      const current = bot.inventory.slots[bot.getEquipmentDestSlot(destination)]
-      return findUpgrade(bot, slot, current) !== undefined
-    })
-  )
+  if (inventoryIsBusy(bot)) return false
+  const goldSlot = goldSlotToKeep(bot)
+  return ARMOR_SLOTS.some(({ destination }, slot) => {
+    const current = bot.inventory.slots[bot.getEquipmentDestSlot(destination)]
+    return findUpgrade(bot, slot, current, goldSlot) !== undefined
+  })
 }
 
 type EquipOutcome = { readonly equipped: readonly EquipmentUpdate[] }
@@ -124,11 +149,12 @@ const equipBest: SkillSpec<BodyContext, Record<string, never>, EquipOutcome> = {
     const took = () => clock.now() - started
     const equipped: EquipmentUpdate[] = []
     try {
+      const goldSlot = goldSlotToKeep(bot)
       for (const [slot, { destination }] of ARMOR_SLOTS.entries()) {
         signal.throwIfAborted()
         if (inventoryIsBusy(bot)) return failed('INTERNAL', 'Player inventory is busy', took())
         const inventorySlot = bot.getEquipmentDestSlot(destination)
-        const upgrade = findUpgrade(bot, slot, bot.inventory.slots[inventorySlot])
+        const upgrade = findUpgrade(bot, slot, bot.inventory.slots[inventorySlot], goldSlot)
         if (!upgrade) continue
         await equipItem(bot, upgrade, destination)
         signal.throwIfAborted()

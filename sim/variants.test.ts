@@ -15,7 +15,15 @@ describe('the variant registry', () => {
   })
 
   it('gives every other variant at least one override on a known axis', () => {
-    const axes = ['personas', 'factTools', 'commanderModel', 'workers', 'revisionLimits', 'commanderBriefing']
+    const axes = [
+      'personas',
+      'factTools',
+      'commanderModel',
+      'workers',
+      'revisionLimits',
+      'commanderBriefing',
+      'teamMode',
+    ]
     for (const [id, variant] of Object.entries(VARIANTS)) {
       if (id === BASELINE_VARIANT) continue
       expect(Object.keys(variant.overrides).length, id).toBeGreaterThan(0)

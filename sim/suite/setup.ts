@@ -20,7 +20,7 @@ export const NATURAL_WORLD: WorldRules = Object.freeze({ mobs: true, daylightCyc
 export function worldRules(rules: WorldRules): string[] {
   return [
     'difficulty normal',
-    'gamemode survival @a',
+    'gamemode survival @a[gamemode=!spectator]',
     `gamerule doMobSpawning ${rules.mobs}`,
     `gamerule doDaylightCycle ${rules.daylightCycle}`,
     'gamerule doWeatherCycle false',

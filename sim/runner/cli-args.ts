@@ -2,6 +2,8 @@
 import { SERVER_FLAVOURS, type ServerFlavour } from '../../src/config/index.js'
 import { LLM_MODES, type LlmMode } from '../../src/contracts/index.js'
 import { DEFAULT_PORTS } from './run-context.js'
+import { parseOperators } from './spectators.js'
+import type { DemoSettings } from './types.js'
 
 export const USAGE = `Usage: npm run sim -- run <scenario id or path> [options]
 
@@ -16,7 +18,14 @@ Options:
   --llm <mode>          LLM mode for a team run: ${LLM_MODES.join(', ')} (default: the scenario's)
   --cassette <file>     LLM tape to replay from (default: llm-cassette.jsonl in the run folder)
   --keep-server         keep runs/<id>/server (the world clone) after the run
-  --checkpoint-at-end   save a checkpoint just before the server stops`
+  --checkpoint-at-end   save a checkpoint just before the server stops
+  --demo                assisted demo run: easy, keepInventory, fixed daytime, immediate respawn, no phantoms
+                        (logged as a gm.assist, never a success); players who join and are not on the team
+                        become spectators and are taken to the team
+  --public-host <ip>    address the server listens on (server-ip), so spectators on the network can join
+  --view-distance <n>   view-distance of the server (2 to 32)
+  --ops <names>         with --demo: these watchers (comma-separated) become operators when they join, so they
+                        can /tp and /gamemode (permission level 2: no /stop, /op or /ban)`
 
 export interface RunArgs {
   readonly scenario: string
@@ -33,6 +42,8 @@ export interface RunArgs {
   readonly cassette: string | null
   readonly keepServer: boolean
   readonly checkpointAtEnd: boolean
+  /** Null for a normal run. */
+  readonly demo: DemoSettings | null
 }
 
 export type ParsedArgs =
@@ -60,6 +71,53 @@ interface Draft {
   cassette: string | null
   keepServer: boolean
   checkpointAtEnd: boolean
+  demo: boolean
+  publicHost: string | null
+  viewDistance: number | null
+  operators: readonly string[]
+}
+
+const HOST_PATTERN = /^[A-Za-z0-9.:-]{1,253}$/
+const MIN_VIEW_DISTANCE = 2
+const MAX_VIEW_DISTANCE = 32
+
+/** The demo settings the flags ask for; null when none was given. */
+function demoOf(draft: Draft): DemoSettings | null {
+  if (!draft.demo && draft.publicHost === null && draft.viewDistance === null) return null
+  return {
+    worldRules: draft.demo,
+    publicHost: draft.publicHost,
+    viewDistance: draft.viewDistance,
+    spectators: draft.demo,
+    ...(draft.operators.length > 0 ? { operators: draft.operators } : {}),
+  }
+}
+
+/** The demo flags (`--demo`, `--public-host`, `--view-distance`, `--ops`); anything else is an unknown option. */
+function applyDemoFlag(draft: Draft, flag: string, value: string | undefined): string | 1 | 2 {
+  switch (flag) {
+    case '--demo':
+      draft.demo = true
+      return 1
+    case '--public-host':
+      if (!value || !HOST_PATTERN.test(value)) return '--public-host needs an IP address or host name'
+      draft.publicHost = value
+      return 2
+    case '--ops': {
+      const names = parseOperators(value)
+      if (typeof names === 'string') return names
+      draft.operators = names
+      return 2
+    }
+    case '--view-distance': {
+      const n = integer(value, flag, MIN_VIEW_DISTANCE, MAX_VIEW_DISTANCE)
+      if (typeof n === 'string') return n
+      draft.viewDistance = n
+      return 2
+    }
+    default:
+      return `unknown option ${flag}`
+  }
 }
 
 /** Applies one flag (and its value, if it takes one); returns an error message or the number of args used. */
@@ -108,16 +166,13 @@ function applyFlag(draft: Draft, flag: string, value: string | undefined): strin
       draft.checkpointAtEnd = true
       return 1
     default:
-      return `unknown option ${flag}`
+      return applyDemoFlag(draft, flag, value)
   }
 }
 
-/** `argv` is everything after the script name: `['run', 'craft-planks', '--port', '25700']`. */
-export function parseRunArgs(argv: readonly string[]): ParsedArgs {
-  const [command, ...rest] = argv
-  if (command !== 'run')
-    return { ok: false, message: command ? `unknown command "${command}"` : 'missing command' }
-  const draft: Draft = {
+/** An empty draft: every flag at its default. */
+function newDraft(): Draft {
+  return {
     scenario: null,
     variant: undefined,
     seed: null,
@@ -129,7 +184,19 @@ export function parseRunArgs(argv: readonly string[]): ParsedArgs {
     cassette: null,
     keepServer: false,
     checkpointAtEnd: false,
+    demo: false,
+    publicHost: null,
+    viewDistance: null,
+    operators: [],
   }
+}
+
+/** `argv` is everything after the script name: `['run', 'craft-planks', '--port', '25700']`. */
+export function parseRunArgs(argv: readonly string[]): ParsedArgs {
+  const [command, ...rest] = argv
+  if (command !== 'run')
+    return { ok: false, message: command ? `unknown command "${command}"` : 'missing command' }
+  const draft = newDraft()
   for (let i = 0; i < rest.length;) {
     const item = rest[i] ?? ''
     if (!item.startsWith('--')) {
@@ -144,6 +211,7 @@ export function parseRunArgs(argv: readonly string[]): ParsedArgs {
   }
   if (draft.scenario === null) return { ok: false, message: 'missing scenario id or path' }
   if (draft.game === draft.rcon) return { ok: false, message: '--port and --rcon-port must differ' }
+  if (draft.operators.length > 0 && !draft.demo) return { ok: false, message: '--ops needs --demo' }
   return {
     ok: true,
     args: {
@@ -157,6 +225,7 @@ export function parseRunArgs(argv: readonly string[]): ParsedArgs {
       cassette: draft.cassette,
       keepServer: draft.keepServer,
       checkpointAtEnd: draft.checkpointAtEnd,
+      demo: demoOf(draft),
     },
   }
 }

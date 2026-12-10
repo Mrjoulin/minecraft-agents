@@ -117,6 +117,7 @@ lists every skill that exists on a lane branch (checked 2026-12-06: S1 prototype
 | `barter` (S10)                                             | `{ piglinId }` (one ingot per call)                          | `{ piglinId }` of the nearest `piglin`, one call per ingot |
 | `find_fortress` (S10)                                      | `{ direction?: 'north' \| 'south' }`                         | `{}`                                                       |
 | `craft` (S4)                                               | `{ item, count }`                                            | `{ item, count }`                                          |
+| `place_block`                                              | `{ item, position? }`; sets a carried block down nearby      | `{ item: 'chest' }`                                        |
 | `smelt` (S4)                                               | `{ item, count }`; `item` is the product, coal is the fuel   | `{ item, count }`                                          |
 
 Entity ids come from the agent's own body at the moment of the call (`sim/suite/skill-args.ts`), never from a
@@ -134,7 +135,6 @@ lands one of them, that pull request changes the real schema, the SimBody spec, 
 | -------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------ |
 | `explore` (S5)                                     | `{ target, radius? }`, `target` is a place or feature         | `{ target: 'village', radius: 700 }` |
 | `return_to` (S5)                                   | `{ place }`, a known place name                               | `{ place: 'test-area' }`             |
-| `place_block`                                      | `{ item, position? }`                                         | not called                           |
 | `use_portal` (S9)                                  | `{}`, the nearest lit portal (remembered one if none seen)    | `{}`                                 |
 | `mine_block` (S3)                                  | `{ block, count }`                                            | `{ block: 'stone', count }`          |
 | `branch_mine` (S3)                                 | `{ ore, count, y? }`, `ore` is `coal`/`iron`/`gold`/`diamond` | `{ ore: 'iron', y, count }`          |

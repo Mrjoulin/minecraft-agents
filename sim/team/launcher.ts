@@ -56,7 +56,8 @@ function connect(
       deaths.note(name, cause)
     },
     hooks: persona
-      ? ({ body, entityName }) => createSkillHooks(persona, { isDark: () => body.isDark(), entityName })
+      ? ({ body, entityName, isAreaLit }) =>
+          createSkillHooks(persona, { isDark: () => body.isDark(), isAreaLit, entityName })
       : undefined,
   })
 }
@@ -186,6 +187,7 @@ function recordSetup(
     factTools: setup.factTools,
     commanderModel: setup.commanderModel,
     revisionLimits: setup.overrides.revisionLimits ?? 'default',
+    teamMode: setup.overrides.teamMode ?? 'classic',
   })
 }
 
@@ -221,9 +223,10 @@ async function launchTeam(o: TeamLauncherOptions, ctx: TeamLaunchContext): Promi
   )
   const llm = createLlmClient({ settings: llmSettings, record, clock, stub: o.stub })
   const factTools = overrides.factTools ?? true
+  const teamMode = overrides.teamMode ?? 'classic'
   const mcVersion = ctx.server.version
   const units = unitsOf(
-    { llm, speech, missions, record, clock, mcVersion, factTools },
+    { llm, speech, missions, record, clock, mcVersion, factTools, teamMode, goal: scenario.goal },
     workerHandles,
     personas,
   )
@@ -242,6 +245,7 @@ async function launchTeam(o: TeamLauncherOptions, ctx: TeamLaunchContext): Promi
     limits: revisionLimitsOf(overrides.revisionLimits),
     personaTruth: overrides.personas === 'oracle' ? personas : undefined,
     commanderBriefing: overrides.commanderBriefing,
+    teamMode,
   })
   recordSetup(record, ctx, {
     name,

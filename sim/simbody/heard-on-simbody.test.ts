@@ -171,13 +171,17 @@ describe('a blocked worker hears the commander from afar (A2, #128)', () => {
     expect(t.events.filter((e) => e.kind === 'mission.answered')).toHaveLength(1)
   })
 
-  it('stays blocked when nobody says anything, and backs off its unheard blocked report', async () => {
+  it('stays blocked when nobody says anything, and its unheard report escalates to a heard shout (#198)', async () => {
     const t = await play(null)
     expect(t.events.some((e) => e.kind === 'plan.revision' && /said/.test(String(e['reason'])))).toBe(false)
-    const reports = t.sent.filter((m) => m.payload?.type === 'report' && m.heardBy.length === 0)
-    // 480 s blocked: every 10 s would be about 48 tries; doubling waits give a handful.
-    expect(reports.length).toBeGreaterThanOrEqual(3)
-    expect(reports.length).toBeLessThanOrEqual(10)
+    const reports = t.sent.filter((m) => m.payload?.type === 'report')
+    // The first try is talk: 30 blocks is beyond the talk radius of 14, so nobody heard it. The
+    // retry comes after the back-off wait at shout volume (40), which does reach the commander:
+    // delivery achieved, so the retries stop (#198) instead of chaining unheard.
+    expect(reports.length).toBe(2)
+    expect(reports[0]).toMatchObject({ volume: 'talk', heardBy: [] })
+    expect(reports[1]).toMatchObject({ volume: 'shout' })
+    expect(reports.at(1)?.heardBy).toContain(COMMANDER)
   })
 
   it('ignores words addressed to someone else or without a payload from itself', () => {

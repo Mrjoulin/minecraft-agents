@@ -56,7 +56,29 @@ export interface RunLimits {
   readonly wallCapMs: number | null
 }
 
+/**
+ * Settings of an assisted demo run (watched by people in spectator mode). The world rules are a Game Master
+ * assist: a run with them is logged as assisted and never counts as success.
+ */
+export interface DemoSettings {
+  /** Easy, keepInventory, always day, immediate respawn, no phantoms (logged as one `gm.assist`). */
+  readonly worldRules: boolean
+  /** Address the server listens on for spectators (`server-ip`); null keeps 127.0.0.1. */
+  readonly publicHost: string | null
+  /** `view-distance` for spectators; null keeps the lean profile's value. */
+  readonly viewDistance: number | null
+  /** Players who are not on the team are put into spectator mode when they join. */
+  readonly spectators: boolean
+  /**
+   * Watchers made server operators when they join, so they can `/tp` and `/gamemode` themselves. They get
+   * permission level 2 (no `/stop`, `/op` or `/ban`). Absent or empty: nobody is made an operator.
+   */
+  readonly operators?: readonly string[]
+}
+
 export interface RunOptions {
+  /** Assisted demo run: world rules and spectator support; absent for normal runs. */
+  readonly demo?: DemoSettings
   /** Scenario id (searched in `scenariosDir`), a path to a scenario module, or an already loaded scenario. */
   readonly scenario: string | LoadedScenario
   readonly variant?: string
@@ -120,6 +142,8 @@ export interface ServerStartOptions {
   readonly logFile: string
   readonly ports: RunPorts
   readonly rconPassword: string
+  /** Host RCON connects to; absent means 127.0.0.1 (a demo run with a public `server-ip` sets it). */
+  readonly host?: string
   readonly startTimeoutMs: number
   readonly stopTimeoutMs: number
   readonly signal: AbortSignal
@@ -140,6 +164,8 @@ export interface RunAgent {
 
 export interface ConnectOptions {
   readonly names: readonly string[]
+  /** Server host; absent means 127.0.0.1. */
+  readonly host?: string
   readonly port: number
   readonly mcVersion: string
   readonly record: RecordEvent

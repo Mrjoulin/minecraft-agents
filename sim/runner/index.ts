@@ -3,6 +3,7 @@
 export { runScenario } from './run-scenario.js'
 export { loadScenario } from './scenario-loader.js'
 export { loadWorldManifest, resolvePlace, type WorldManifest } from './world-manifest.js'
+export { forceloadCommand, teleportCommand, type Place } from './world-manifest.js'
 export { defaultRunPaths } from './paths.js'
 export { parseRunArgs, USAGE, type RunArgs, type ParsedArgs } from './cli-args.js'
 export { resolveCheckedServer } from './server-spec.js'
@@ -26,6 +27,7 @@ export {
   TEAM_RUNS_UNAVAILABLE,
 } from './services.js'
 export type {
+  DemoSettings,
   RunOptions,
   ServerSpec,
   RunPaths,
@@ -45,3 +47,4 @@ export type {
   AgentStateStore,
 } from './types.js'
 export * from './orchestrator/index.js'
+export { parseOperators } from './spectators.js'

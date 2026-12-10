@@ -176,6 +176,8 @@ async function finishMission(core: MindCore, mission: MissionState, signal?: Abo
   publishPlan(core, core.mission)
   sendReport(core, statusReportOf(core.mission))
   core.mission = null
+  // A new mission starts with no blocked episodes behind it (#197).
+  core.blockedEpisodes = 0
   if (!mission.packet.standing) return { kind: 'wait', ms: HOLD_SLICE_MS, why: 'mission done' }
   return nextRoundOf(core, mission, signal)
 }

@@ -18,7 +18,7 @@ const HuntArgs = z.object({
 })
 
 const ShearArgs = z.object({
-  count: z.number().int().min(1).max(8),
+  count: z.number().int().min(1).max(32),
 })
 
 const BreedArgs = z.object({

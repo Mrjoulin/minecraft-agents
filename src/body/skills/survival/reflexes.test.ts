@@ -106,7 +106,7 @@ describe('survival reflexes', () => {
       expect(f.execute).not.toHaveBeenCalled()
       await run(danger)
       expect(f.execute).toHaveBeenCalledExactlyOnceWith(
-        { skill: 'flee', args: { from: { x: 0.5, y: 65.5, z: 0.5 } } },
+        { skill: 'flee', args: { from: { x: 0.5, y: 65.5, z: 0.5 } }, terrain: 'lava' },
         expect.any(AbortSignal),
       )
     } finally {

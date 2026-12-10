@@ -3,6 +3,8 @@ import mineflayer, { type Bot } from 'mineflayer'
 import pathfinderPkg from 'mineflayer-pathfinder'
 import { plugin as collectBlockPlugin } from 'mineflayer-collectblock'
 
+import { attachBreathReflex } from './breath.js'
+
 const { pathfinder, Movements } = pathfinderPkg
 
 const THINK_TIMEOUT_MS = 4000
@@ -27,7 +29,12 @@ export interface ServerAddress {
 }
 
 // Fields the pathfinder reads at runtime but its typings omit.
-type UntypedMovements = InstanceType<typeof Movements> & { scafoldingBlocks: number[]; liquidCost: number }
+type UntypedMovements = InstanceType<typeof Movements> & {
+  scafoldingBlocks: number[]
+  liquidCost: number
+  canSwim: boolean
+  infiniteLiquidDropdownDistance: boolean
+}
 type UntypedPathfinder = Bot['pathfinder'] & { searchRadius: number }
 
 /** Applies the movement rules above; exported so tests can assert the limits on a stub bot. */
@@ -38,6 +45,8 @@ export function configureMovement(bot: Bot): void {
   moves.allowParkour = true
   moves.liquidCost = LIQUID_PATH_COST
   moves.scafoldingBlocks = []
+  moves.canSwim = true
+  moves.infiniteLiquidDropdownDistance = false
   // Bots may dig to get unstuck, but never through anything the team built or placed.
   bot.registry.blocksArray
     .filter((b) => PROTECTED_BLOCKS.test(b.name))
@@ -47,6 +56,7 @@ export function configureMovement(bot: Bot): void {
   bot.pathfinder.tickTimeout = PATHFINDER_TICK_TIMEOUT_MS
   // Unlimited A* on an unreachable goal explores the whole loaded world and exhausts the heap.
   ;(bot.pathfinder as UntypedPathfinder).searchRadius = PATH_SEARCH_RADIUS
+  attachBreathReflex(bot)
 }
 
 /** Creates a bot; `ready` resolves once it has spawned and movement is configured. */

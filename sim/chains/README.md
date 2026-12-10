@@ -59,6 +59,39 @@ A stage player plays one stage from the end state of the previous one (`StagePla
 
 Checkpoints are never deleted by the chain, so a stage can be replayed; remove `checkpoints/` by hand.
 
+## Demo run
+
+An assisted end-to-end run for a live demo: the dragon chain in one world, stage after stage, going
+on past stages the team does not reach. It is a Game Master assist throughout (never a success).
+
+```bash
+npm run chain -- --player scenario --llm record --world pool-1 --demo --public-host 0.0.0.0 \
+  --view-distance 10 --continue-on-fail \
+  --stage-budgets m0=15,m1=20,m2=25,m3=20,m4=15,m5=25,m6=25,m7=30,m8=30 --port 25600 --rcon-port 25601
+```
+
+- `--world <id>` starts the first stage in that world template (every later stage continues in the
+  world its checkpoint holds). `--demo`, `--public-host <ip>` and `--view-distance <n>` become the
+  runner's `DemoSettings` and are passed to every stage. `--stage-budgets m0=15,...` sets the in-game
+  minute budget per stage (it beats `--budget-game-min`).
+- `--port` / `--rcon-port` are reused by every stage, so spectators reconnect to one address between
+  stages (a stage ends, its server stops, the next one starts on the same ports).
+- `--continue-on-fail` keeps going after a stage that is not reached. A checkpoint is saved at the end
+  of every stage, passed or not, the last one included. The next stage starts from the previous
+  checkpoint. If the previous stage was reached nothing else happens. If it was not reached the hand-over
+  is a Game Master assist (`handover.ts`): before any agent acts, every team member is teleported to the
+  next scenario's start place (right dimension) and gets its kit, and the stage is marked assisted
+  and logged as `gm.assist` with the reason and what was given. A previous stage that left no checkpoint
+  makes the next stage start from its own scenario start. For the End the vanilla obsidian platform is
+  placed first. L3 chains refuse `--continue-on-fail`.
+- `--from-checkpoint <name>` starts the first stage from a saved checkpoint instead of its scenario start,
+  to redo a broken stage: `--from-checkpoint <m7 checkpoint> --stages m8`. The checkpoint name of every
+  stage is printed when it is saved (`stage m7 (8/9): checkpoint saved: <name>`) and listed in
+  `logs/chains/<chain id>/`.
+
+Progress lines (stderr, prefix `[chain]`) per stage: `start, budget`, then the player's line (which
+checkpoint, assisted or not), then `REACHED`/`NOT reached` and `checkpoint saved: <name>`.
+
 ## Limits today
 
 - The default measurer reports no milestones (lane 5's `src/gm/measure/` is not wired into the
@@ -69,8 +102,9 @@ Checkpoints are never deleted by the chain, so a stage can be replayed; remove `
 ## Files
 
 - `chain.ts` — schemas, the dragon, speedrun and `skill-smoke` chains, the stage-to-scenario map
-- `runner.ts` — runs stages back to back, stops at the first failure, refuses assists in L3
+- `runner.ts` — runs stages back to back, stops at the first failure (or goes on with `continueOnFail`), refuses assists in L3
 - `scenario-player.ts` — the real stage player; `stage-scenario.ts` and `stage-outcome.ts` are its pure parts
+- `chain-flags.ts` — the demo flags; `stage-start.ts` — where a stage starts from; `handover.ts` — the assisted hand-over commands
 - `assist-player.ts` — the Game Master assist player
 - `player-args.ts`, `chain-select.ts`, `real-player.ts` — flags and wiring of the entries
 - `store.ts` — stored chain results; `report.ts` — per-milestone aggregation and the markdown table

@@ -18,6 +18,8 @@ describe('configureMovement', () => {
     let moves: MovementRules | undefined
     const bot = {
       registry: mc('1.21.4'),
+      // The breath reflex subscribes to physics ticks; the stub only needs to accept the listener.
+      on: () => undefined,
       pathfinder: {
         setMovements: (next: MovementRules) => {
           moves = next
@@ -38,6 +40,8 @@ describe('configureMovement', () => {
     expect(moves?.canDig).toBe(true)
     expect(moves?.allow1by1towers).toBe(false)
     expect(moves?.scafoldingBlocks).toEqual([])
+    // Water: swimming allowed, crossings priced so a dry route wins (#202, #205).
+    expect((moves as unknown as { liquidCost: number }).liquidCost).toBe(8)
     const data = mc('1.21.4')
     expect([...(moves?.blocksCantBreak ?? [])]).toContain(data.blocksByName.crafting_table?.id)
   })

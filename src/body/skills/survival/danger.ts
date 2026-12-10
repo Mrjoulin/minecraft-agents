@@ -12,7 +12,7 @@ import {
   SHOOTER_REACH_BLOCKS,
   type ReactionKind,
 } from './reaction.js'
-import type { ReactionLog } from './reaction-log.js'
+import type { ReactionLog, TerrainKind } from './reaction-log.js'
 import { canSleepHere } from './sleep.js'
 import { holdBestWeapon } from './weapon.js'
 import { needsSwimOut, waterState } from './water.js'
@@ -21,7 +21,12 @@ const HUNGER_THRESHOLD = 16
 const LOW_HEALTH_THRESHOLD = 6
 
 export type Action =
-  | { readonly skill: 'flee'; readonly args: { readonly from: Position } }
+  | {
+      readonly skill: 'flee'
+      readonly args: { readonly from: Position }
+      /** Set when the flight is from terrain, so a flight that keeps recurring can be silenced. */
+      readonly terrain?: TerrainKind
+    }
   | { readonly skill: 'fight' | 'brawl'; readonly args: { readonly id: number } }
   | { readonly skill: 'eat' | 'equip_best' | 'sleep' | 'swim_out'; readonly args: Record<string, never> }
 
@@ -56,8 +61,11 @@ export function dangerAction(
   // Drowning kills faster than mobs, and a fleeing bot cannot run while swimming, so water goes first.
   if (needsSwimOut(waterState(ctx.bot)) && !blocked.swim) return { skill: 'swim_out', args: {} }
   const terrain = observeTerrain(ctx.bot)
-  // A flight that just failed is not tried again at once, whatever it flees from.
-  if (terrain && !blocked.flee) return { skill: 'flee', args: { from: terrain.from } }
+  // A flight that just failed is not tried again at once, whatever it flees from; a drop that keeps firing
+  // although every flight "worked" is let alone for a while (the skill's own route leads past it).
+  if (terrain && !blocked.flee && !log.terrainQuiet(terrain.kind, now)) {
+    return { skill: 'flee', args: { from: terrain.from }, terrain: terrain.kind }
+  }
   const mob = standDown ? undefined : mobAction(ctx, hurtAt, log)
   if (mob) return mob
   if (!ctx.bot.isSleeping && ctx.bot.health <= LOW_HEALTH_THRESHOLD && isMealAvailable(ctx)) {

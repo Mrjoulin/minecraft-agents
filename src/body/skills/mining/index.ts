@@ -37,6 +37,11 @@ const FillBucketArgs = z.object({
   liquid: z.enum(['water', 'lava']),
 })
 
+/** Stair steps from the bot's feet down to `y`; none when `y` is absent or not below the bot. */
+function stairSteps(ctx: BodyContext, y: number | undefined): number {
+  return y === undefined ? 0 : Math.max(0, Math.floor(ctx.bot.entity.position.y) - y)
+}
+
 /** Registers the mining skills on the body's skill registry. */
 export function registerMiningSkills(registry: SkillRegistry<BodyContext>) {
   return {
@@ -45,7 +50,8 @@ export function registerMiningSkills(registry: SkillRegistry<BodyContext>) {
       description: 'Mine visible blocks of a named block and collect their drops',
       args: MineBlockArgs,
       preconditions: () => [],
-      estimate: (_, { count }) => ({ seconds: count * SECONDS_PER_BLOCK }),
+      // The overhead covers a staircase dug to buried stone (A7): 8 s a block alone timed out first.
+      estimate: (_, { count }) => ({ seconds: MINING_OVERHEAD_SECONDS + count * SECONDS_PER_BLOCK }),
       run: (ctx, args, signal) => mineBlock({ ...ctx, signal }, args),
     }),
     branchMine: registry.register({
@@ -53,7 +59,11 @@ export function registerMiningSkills(registry: SkillRegistry<BodyContext>) {
       description: 'Descend to a layer and mine ore from a tunnel and its side probes',
       args: BranchMineArgs,
       preconditions: () => [],
-      estimate: (_, { count }) => ({ seconds: MINING_OVERHEAD_SECONDS + count * SECONDS_PER_BLOCK }),
+      // The staircase down to the layer counts too (A7): without it every deep call timed out on the way down.
+      estimate: (ctx, { count, y }) => ({
+        seconds:
+          stairSteps(ctx, y) * SECONDS_PER_STAIR_STEP + MINING_OVERHEAD_SECONDS + count * SECONDS_PER_BLOCK,
+      }),
       run: (ctx, args, signal) => branchMine({ ...ctx, signal }, args),
     }),
     digDownSafe: registry.register({
@@ -61,9 +71,7 @@ export function registerMiningSkills(registry: SkillRegistry<BodyContext>) {
       description: 'Dig a safe staircase down to a target height, avoiding lava and holes',
       args: DigDownArgs,
       preconditions: () => [],
-      estimate: (ctx, { y }) => ({
-        seconds: Math.max(1, Math.floor(ctx.bot.entity.position.y) - y) * SECONDS_PER_STAIR_STEP,
-      }),
+      estimate: (ctx, { y }) => ({ seconds: Math.max(1, stairSteps(ctx, y)) * SECONDS_PER_STAIR_STEP }),
       run: (ctx, args, signal) => digDownSafe({ ...ctx, signal }, args.y),
     }),
     fillBucket: registry.register({
